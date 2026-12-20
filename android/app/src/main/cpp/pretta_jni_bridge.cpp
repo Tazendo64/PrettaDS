@@ -126,6 +126,7 @@ static void initOpenSL(int rate) {
 }
 
 static GLuint glProg = 0, glTex = 0;
+static unsigned glTexW = 0, glTexH = 0;
 static int glViewW = 0, glViewH = 0;
 static const char* VS_SRC = R"(#version 300 es
 layout(location=0) in vec2 aPos;
@@ -319,7 +320,15 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
     glBindTexture(GL_TEXTURE_2D, glTex);
     GLint filt = (g_shaderMode == 3) ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
-    if (g_frameDirty) { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)g_frameW, (GLsizei)g_frameH, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data()); g_frameDirty = false; }
+    if (g_frameDirty) {
+        if (glTexW != g_frameW || glTexH != g_frameH) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)g_frameW, (GLsizei)g_frameH, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
+            glTexW = g_frameW; glTexH = g_frameH;
+        } else {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)g_frameW, (GLsizei)g_frameH, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
+        }
+        g_frameDirty = false;
+    }
     float aspectTex = (float)g_frameW / (float)g_frameH;
     float aspectView = (glViewH > 0) ? ((float)glViewW / (float)glViewH) : aspectTex;
     float sx = 1.0f, sy = 1.0f;

@@ -9,3 +9,5 @@ find_library(opensles-lib OpenSLES)
 find_library(glesv3-lib GLESv3)
 
 target_link_libraries(prettads_core ${log-lib} ${android-lib} ${opensles-lib} ${glesv3-lib} dl)
+
+target_compile_options(prettads_core PRIVATE -O3 -ffast-math -fomit-frame-pointer)

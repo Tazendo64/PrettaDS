@@ -77,7 +77,7 @@ object PrettaCoreBridge {
             val out = File(cacheRomDir, name)
             val expectedLen = doc?.length() ?: -1L
             if (!out.exists() || out.length() == 0L || (expectedLen > 0L && out.length() != expectedLen)) {
-                ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
+                ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos, 262144) } }
             }
             if (name.lowercase().endsWith(".zip") && out.exists()) {
                 java.util.zip.ZipInputStream(out.inputStream()).use { zis ->
@@ -86,7 +86,7 @@ object PrettaCoreBridge {
                         val zn = ze.name.lowercase()
                         if (!ze.isDirectory && (zn.endsWith(".nds") || zn.endsWith(".dsi") || zn.endsWith(".gba") || zn.endsWith(".3ds") || zn.endsWith(".cci") || zn.endsWith(".cxi"))) {
                             val extracted = File(cacheRomDir, File(ze.name).name)
-                            FileOutputStream(extracted).use { fos -> zis.copyTo(fos) }
+                            FileOutputStream(extracted).use { fos -> zis.copyTo(fos, 262144) }
                             if (extracted.exists() && extracted.length() > 0L) return extracted
                         }
                         zis.closeEntry(); ze = zis.nextEntry

@@ -60,7 +60,9 @@ class MainActivity : AppCompatActivity() {
                 putExtra("rom_uri", scUri)
             })
         }
-        PrettaBiosManager.syncFromCommonFolders(this)
+        PrettaStore.restoreLibrarySnapshot(this)
+        buildSketchUi()
+        Thread { PrettaBiosManager.syncFromCommonFolders(this) }.start()
         reloadLibrary()
     }
 

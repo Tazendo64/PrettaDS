@@ -403,6 +403,7 @@ class GamePlayActivity : AppCompatActivity() {
         val targetFrameMs = if (batterySaver) 22L else 16L
 
         emuThread = Thread {
+            try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) {}
             while (running) {
                 if (paused) { try { Thread.sleep(40L) } catch (_: Exception) {}; continue }
                 val t0 = System.nanoTime()

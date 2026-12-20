@@ -1,0 +1,3 @@
+-keep class com.prettads.emu.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-dontwarn androidx.**
