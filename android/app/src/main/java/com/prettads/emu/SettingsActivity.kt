@@ -11,62 +11,38 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
     private var subPage = -1
 
-    private var pendingBaseRomUri: Uri? = null
+        private var pendingBaseRomUri: Uri? = null
     private val patchFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { patchUri ->
         val baseUri = pendingBaseRomUri
         if (baseUri != null && patchUri != null) {
-            Toast.makeText(this, "Aplicando parche de ROM Hack...", Toast.LENGTH_SHORT).show()
             Thread {
                 val out = PrettaRomPatcher.applyPatch(this, baseUri, patchUri)
                 runOnUiThread {
                     if (out != null) {
                         val tag = PrettaStore.detectConsole(out.name) ?: "GBA"
-                            .setTitle("ROM Hack Creado")
-                            .setMessage("Archivo: " + out.name + " (" + tag + ") - Deseas jugarlo ahora?")
-                            .setPositiveButton("Jugar Ahora") { _, _ ->
-                                startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                                    putExtra("rom_title", out.nameWithoutExtension)
-                                    putExtra("rom_tag", tag)
-                                    putExtra("rom_uri", Uri.fromFile(out).toString())
-                                })
-                            }
-                            .setNegativeButton("Guardar", null)
-                            .show()
-                    } else {
-                        Toast.makeText(this, "No se pudo aplicar el parche (usa .ips, .ups o .bps válido)", Toast.LENGTH_LONG).show()
-                    }
+                        AlertDialog.Builder(this).setTitle("ROM Hack Creado").setMessage("Archivo: " + out.name + " (" + tag + ")").setPositiveButton("Jugar") { _, _ ->
+                            startActivity(Intent(this, GamePlayActivity::class.java).apply { putExtra("rom_title", out.nameWithoutExtension); putExtra("rom_tag", tag); putExtra("rom_uri", Uri.fromFile(out).toString()) })
+                        }.setNegativeButton("Cerrar", null).show()
+                    } else Toast.makeText(this, "Parche .ips/.ups/.bps inválido", Toast.LENGTH_LONG).show()
                 }
             }.start()
         }
     }
     private val patchRomBaseLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { baseUri ->
-        if (baseUri != null) {
-            pendingBaseRomUri = baseUri
-            Toast.makeText(this, "Ahora selecciona el archivo de parche (.ips, .ups o .bps)", Toast.LENGTH_LONG).show()
-            patchFileLauncher.launch(arrayOf("*/*"))
-        }
+        if (baseUri != null) { pendingBaseRomUri = baseUri; Toast.makeText(this, "Selecciona el parche (.ips, .ups o .bps)", Toast.LENGTH_LONG).show(); patchFileLauncher.launch(arrayOf("*/*")) }
     }
     private val exportBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) {
-            Thread {
-                val n = PrettaBackupManager.exportFullBackup(this, uri)
-                runOnUiThread { Toast.makeText(this, "Backup exportado ($n archivos incluidos)", Toast.LENGTH_LONG).show() }
-            }.start()
-        }
+        if (uri != null) Thread { val n = PrettaBackupManager.exportFullBackup(this, uri); runOnUiThread { Toast.makeText(this, "Backup exportado ($n archivos)", Toast.LENGTH_LONG).show() } }.start()
     }
     private val restoreBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            Thread {
-                val n = PrettaBackupManager.restoreFullBackup(this, uri)
-                runOnUiThread { Toast.makeText(this, "Backup restaurado ($n archivos recuperados)", Toast.LENGTH_LONG).show() }
-            }.start()
-        }
+        if (uri != null) Thread { val n = PrettaBackupManager.restoreFullBackup(this, uri); runOnUiThread { Toast.makeText(this, "Backup restaurado ($n archivos)", Toast.LENGTH_LONG).show() } }.start()
     }
     private val coreSoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
@@ -258,10 +234,11 @@ class SettingsActivity : AppCompatActivity() {
             switchCard("dev_mic", "Usar Micrófono del Dispositivo", "Permite soplar o hablar en juegos de DS y 3DS", true)
         } else if (subPage == 5) {
             val statusTxt = PrettaBiosManager.getStatusSummary(this)
-            choiceCard("Parchear ROM Hack (.ips / .ups / .bps)", "Combina una ROM base limpia con un parche de fan-game o traducción", "Crear ROM Hack") { Toast.makeText(this, "Paso 1: Selecciona la ROM base limpia (.gba, .nds, .3ds)", Toast.LENGTH_LONG).show(); patchRomBaseLauncher.launch(arrayOf("*/*")) }
+            choiceCard("Parchear ROM Hack (.ips / .ups / .bps)", "Combina ROM base con parche de fan-game o traducción", "Crear ROM Hack") { Toast.makeText(this, "Paso 1: Selecciona la ROM base", Toast.LENGTH_LONG).show(); patchRomBaseLauncher.launch(arrayOf("*/*")) }
             choiceCard("Importar Núcleos Externos (.so)", "Carga melonds, citra o mgba_libretro_android.so desde tu almacenamiento", PrettaBiosManager.getCoresSummary(this)) { coreSoPicker.launch(arrayOf("*/*")) }
             choiceCard("Importar Carpeta de BIOS y Firmware", "Escanea y copia bios7.bin, bios9.bin, firmware.bin, dsi_nand.bin, gba_bios.bin y aes_keys.txt", statusTxt) { biosPicker.launch(null) }
             choiceCard("Ver Estado y Ruta Interna de BIOS", "Comprueba qué archivos ya están detectados en /system y /sysdata", "Inspeccionar") {
+                AlertDialog.Builder(this)
                     .setTitle("Estado de Archivos BIOS / Firmware")
                     .setMessage(PrettaBiosManager.getDetailedReport(this))
                     .setPositiveButton("Entendido", null)
@@ -305,6 +282,7 @@ class SettingsActivity : AppCompatActivity() {
         } else if (subPage == 7) {
             val dnsList = listOf("Wiimmfi (DS/DSi - 95.217.77.181)", "Kaeru WFC (178.62.43.212)", "Sudomemo DSi (104.248.0.110)", "Pretendo Network (3DS)"); val cDns = PrettaStore.getInt(this, "dns_srv", 0)
             choiceCard("Transferencia Wi-Fi Local (Tablet ↔ PC)", "Abre servidor web en puerto 8080 para descargar .sav y estados desde tu PC sin cables", "Iniciar Wi-Fi") { PrettaProTools.startWifiTransferServer(this) }
+            choiceCard("Transferencia Wi-Fi Host (Puerto 8080)", "Servidor dedicado en segundo plano para descargar .sav sin cables", "Iniciar Host") { PrettaProTools.startWifiTransferServer(this) }
             choiceCard("Servidor Online / Comunidad Activa", "Red comunitaria para juego en línea y eventos", dnsList[cDns]) { PrettaStore.setInt(this, "dns_srv", (cDns + 1) % 4) }
             switchCard("ap_host_auto", "Host Universal AP (Multijugador Local)", "Permite jugar entre consolas cercanas por Wi-Fi/Hotspot", true)
             switchCard("unzip_rom", "Descomprimir .zip Automáticamente", "Extrae ROMs comprimidas antes de iniciar", true)
@@ -318,6 +296,7 @@ class SettingsActivity : AppCompatActivity() {
                 val uEt = EditText(this).apply { hint = "Usuario RetroAchievements"; setText(raU) }
                 val pEt = EditText(this).apply { hint = "Contraseña o API Token"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
                 box.addView(uEt); box.addView(pEt)
+                AlertDialog.Builder(this).setTitle("Vincular RetroAchievements").setView(box).setPositiveButton("Guardar") { _, _ ->
                     PrettaStore.setStr(this, "ra_username", uEt.text.toString().trim())
                     PrettaStore.setBool(this, "ra_en", true); renderSettings()
                 }.setNegativeButton("Cancelar", null).show()
