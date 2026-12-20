@@ -8,32 +8,37 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
+import android.view.*
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 
 class GamePlayActivity : AppCompatActivity() {
+    @Volatile private var running = false
+    private var emuThread: Thread? = null
+    private var fastForward = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
+
         if (uriStr.isEmpty()) {
-            android.widget.Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", android.widget.Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", Toast.LENGTH_LONG).show()
             finish()
             return
         }
-        showAnimatedLoadingSplash(title, tag)
+
+        showAnimatedLoadingSplash(title, tag, uriStr)
     }
 
-    private fun showAnimatedLoadingSplash(title: String, tag: String) {
+    private fun showAnimatedLoadingSplash(title: String, tag: String, uriStr: String) {
         val hex = when (tag) { "3DS" -> "#F27328"; "GBA" -> "#735AE1"; "DSi" -> "#35A7FF"; else -> "#2D9BEB" }
         val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0D0F14")) }
 
@@ -76,39 +81,72 @@ class GamePlayActivity : AppCompatActivity() {
         }
         textCol.addView(loadingRow)
 
-        val statusDataTv = TextView(this).apply { text = "Verificando cabecera ROM ($tag)..."; textSize = 13f; setTextColor(Color.parseColor("#9AA0AB")) }
+        val statusDataTv = TextView(this).apply { text = "Preparando ROM ($tag) y núcleo nativo..."; textSize = 13f; setTextColor(Color.parseColor("#9AA0AB")) }
         textCol.addView(statusDataTv)
         bannerBox.addView(textCol); root.addView(bannerBox); setContentView(root)
 
-        bannerBox.animate().translationX(0f).alpha(1f).setDuration(520L).setInterpolator(DecelerateInterpolator()).start()
+        bannerBox.animate().translationX(0f).alpha(1f).setDuration(480L).setInterpolator(DecelerateInterpolator()).start()
         dots.forEachIndexed { idx, dotView ->
             ObjectAnimator.ofFloat(dotView, "translationY", 0f, -12f, 0f).apply { duration = 600L; startDelay = (idx * 140).toLong(); repeatCount = ValueAnimator.INFINITE; start() }
         }
 
-        val handler = Handler(Looper.getMainLooper())
-        handler.postDelayed({ statusDataTv.text = "Cargando BIOS, Firmware y memoria..." }, 480L)
-        handler.postDelayed({ statusDataTv.text = "Sincronizando Drive Saves y RetroAchievements..." }, 960L)
-        handler.postDelayed({
-            bannerBox.animate().translationX(120f).alpha(0f).setDuration(260L).withEndAction { showGameScreen(title, tag) }.start()
-        }, 1450L)
+        // Cargar ROM y nucleo real en hilo secundario
+        Thread {
+            val romFile = PrettaCoreBridge.prepareLocalRom(this, uriStr, tag)
+            val coreSo = PrettaCoreBridge.resolveCoreSo(this, tag)
+            val sysDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }.absolutePath
+            val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
+
+            runOnUiThread { statusDataTv.text = "Iniciando motor $tag (${File(coreSo).name})..." }
+            val loaded = if (romFile != null && File(coreSo).exists()) {
+                PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir)
+            } else {
+                false
+            }
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!loaded) {
+                    val msg = if (romFile == null) "Error al cargar ROM, por favor seleccione un archivo válido"
+                              else "No se pudo iniciar $tag (verifica BIOS/Firmware en Ajustes o núcleo)"
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    finish()
+                } else {
+                    bannerBox.animate().translationX(120f).alpha(0f).setDuration(240L).withEndAction {
+                        showGameScreen(title, tag)
+                    }.start()
+                }
+            }, 650L)
+        }.start()
     }
 
     private fun showGameScreen(title: String, tag: String) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0D0F14")) }
 
-        val screensCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        // 1. SurfaceView en vivo conectado al motor C++ / Libretro
+        val surfaceView = SurfaceView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(h: SurfaceHolder) {
+                    PrettaCoreBridge.nativeSetSurface(h.surface)
+                    startEmuLoop()
+                }
+                override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+                    PrettaCoreBridge.nativeSetSurface(h.surface)
+                }
+                override fun surfaceDestroyed(h: SurfaceHolder) {
+                    running = false
+                    PrettaCoreBridge.nativeSetSurface(null)
+                }
+            })
+            setOnTouchListener { v, ev ->
+                val nx = (((ev.x / v.width.coerceAtLeast(1)) * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
+                val ny = (((ev.y / v.height.coerceAtLeast(1)) * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
+                val down = (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE)
+                PrettaCoreBridge.nativeSetTouch(nx, ny, down)
+                true
+            }
         }
-        val topScr = View(this).apply {
-            background = GradientDrawable().apply { cornerRadius = 18f; setColor(Color.parseColor("#141923")); setStroke(4, Color.parseColor("#E59A3C")) }
-            layoutParams = LinearLayout.LayoutParams(680, 310).apply { topMargin = 72; bottomMargin = 14 }
-        }
-        val botScr = View(this).apply {
-            background = GradientDrawable().apply { cornerRadius = 18f; setColor(Color.parseColor("#181E2B")); setStroke(4, Color.parseColor("#F28BB2")) }
-            layoutParams = LinearLayout.LayoutParams(620, 290)
-        }
-        screensCol.addView(topScr); screensCol.addView(botScr); frame.addView(screensCol)
+        frame.addView(surfaceView)
 
         var touchVisible = PrettaStore.getBool(this, "touch_vis", true)
         val padLayer = FrameLayout(this).apply {
@@ -116,28 +154,29 @@ class GamePlayActivity : AppCompatActivity() {
             visibility = if (touchVisible) View.VISIBLE else View.GONE
         }
 
+        // Barra rapida superior
         val topHud = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 14 }
         }
         fun hudBtn(txt: String, onClick: () -> Unit) = TextView(this).apply {
             text = txt; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(24, 12, 24, 12)
-            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#252830")) }
+            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#AA252830")) }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 10 }
             setOnClickListener { onClick() }
         }
-        topHud.addView(hudBtn("Swap") {})
         topHud.addView(hudBtn("Touch") { touchVisible = !touchVisible; padLayer.visibility = if (touchVisible) View.VISIBLE else View.GONE })
-        topHud.addView(hudBtn("FF 2x") {})
-        topHud.addView(hudBtn("Salir") { finish() })
+        topHud.addView(hudBtn("FF 2x") { fastForward = !fastForward })
+        topHud.addView(hudBtn("Salir") { running = false; PrettaCoreBridge.nativeUnload(); finish() })
         frame.addView(topHud)
 
+        // IDs estandar Libretro Joypad: B=0, Y=1, SELECT=2, START=3, UP=4, DOWN=5, LEFT=6, RIGHT=7, A=8, X=9, L=10, R=11
         val styleIdx = PrettaStore.getInt(this, "pad_style", 0)
         val btnFill = when (styleIdx) { 1 -> "#422A2C30"; 2 -> "#66F27328"; else -> "#55F28BB2" }
         val btnStroke = when (styleIdx) { 1 -> "#66FFFFFF"; 2 -> "#E59A3C"; else -> "#E59A3C" }
 
-        fun touchPadBtn(label: String, circle: Boolean, size: Int) = TextView(this).apply {
-            text = label; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        fun realPadBtn(label: String, retroId: Int, circle: Boolean, size: Int) = TextView(this).apply {
+            text = label; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = if (circle) GradientDrawable.OVAL else GradientDrawable.RECTANGLE
                 if (!circle) cornerRadius = 22f
@@ -145,29 +184,60 @@ class GamePlayActivity : AppCompatActivity() {
             }
             layoutParams = FrameLayout.LayoutParams(size, size)
             setOnTouchListener { v, ev ->
-                if (ev.action == MotionEvent.ACTION_DOWN) v.alpha = 0.55f
-                else if (ev.action == MotionEvent.ACTION_UP || ev.action == MotionEvent.ACTION_CANCEL) v.alpha = 1.0f
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> { v.alpha = 0.55f; PrettaCoreBridge.nativeSetButton(retroId, true) }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.alpha = 1.0f; PrettaCoreBridge.nativeSetButton(retroId, false) }
+                }
                 true
             }
         }
 
-        padLayer.addView(touchPadBtn("L", false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
-        padLayer.addView(touchPadBtn("R", false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
+        padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
+        padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
 
         val dpadBox = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(280, 280, Gravity.BOTTOM or Gravity.START).apply { leftMargin = 32; bottomMargin = 32 } }
-        dpadBox.addView(touchPadBtn("▲", false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
-        dpadBox.addView(touchPadBtn("▼", false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) })
-        dpadBox.addView(touchPadBtn("◀", false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.CENTER_VERTICAL or Gravity.START) })
-        dpadBox.addView(touchPadBtn("▶", false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.CENTER_VERTICAL or Gravity.END) })
+        dpadBox.addView(realPadBtn("▲", 4, false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
+        dpadBox.addView(realPadBtn("▼", 5, false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) })
+        dpadBox.addView(realPadBtn("◀", 6, false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.CENTER_VERTICAL or Gravity.START) })
+        dpadBox.addView(realPadBtn("▶", 7, false, 86).apply { layoutParams = FrameLayout.LayoutParams(86, 86, Gravity.CENTER_VERTICAL or Gravity.END) })
         padLayer.addView(dpadBox)
 
         val abxyBox = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(290, 290, Gravity.BOTTOM or Gravity.END).apply { rightMargin = 32; bottomMargin = 32 } }
-        abxyBox.addView(touchPadBtn("X", true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
-        abxyBox.addView(touchPadBtn("B", true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) })
-        abxyBox.addView(touchPadBtn("Y", true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.CENTER_VERTICAL or Gravity.START) })
-        abxyBox.addView(touchPadBtn("A", true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.CENTER_VERTICAL or Gravity.END) })
+        abxyBox.addView(realPadBtn("X", 9, true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
+        abxyBox.addView(realPadBtn("B", 0, true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) })
+        abxyBox.addView(realPadBtn("Y", 1, true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.CENTER_VERTICAL or Gravity.START) })
+        abxyBox.addView(realPadBtn("A", 8, true, 92).apply { layoutParams = FrameLayout.LayoutParams(92, 92, Gravity.CENTER_VERTICAL or Gravity.END) })
         padLayer.addView(abxyBox)
 
+        val midBtns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 22 }
+        }
+        midBtns.addView(realPadBtn("SELECT", 2, false, 110).apply { layoutParams = LinearLayout.LayoutParams(126, 56).apply { marginEnd = 16 } })
+        midBtns.addView(realPadBtn("START", 3, false, 110).apply { layoutParams = LinearLayout.LayoutParams(126, 56) })
+        padLayer.addView(midBtns)
+
         frame.addView(padLayer); setContentView(frame)
+    }
+
+    private fun startEmuLoop() {
+        if (running) return
+        running = true
+        emuThread = Thread {
+            while (running) {
+                val t0 = System.nanoTime()
+                PrettaCoreBridge.nativeStepFrame()
+                if (fastForward) PrettaCoreBridge.nativeStepFrame()
+                val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+                val sleepMs = (16L - elapsedMs).coerceAtLeast(1L)
+                try { Thread.sleep(sleepMs) } catch (_: Exception) {}
+            }
+        }.apply { start() }
+    }
+
+    override fun onDestroy() {
+        running = false
+        PrettaCoreBridge.nativeUnload()
+        super.onDestroy()
     }
 }
