@@ -1,3 +1,4 @@
+#include "pretta_desktop_core.hpp"
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include "imgui.h"
