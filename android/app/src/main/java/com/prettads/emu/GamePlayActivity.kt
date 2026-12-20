@@ -24,6 +24,12 @@ class GamePlayActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
+        val uriStr = intent.getStringExtra("rom_uri") ?: ""
+        if (uriStr.isEmpty()) {
+            android.widget.Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         showAnimatedLoadingSplash(title, tag)
     }
 

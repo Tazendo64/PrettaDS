@@ -71,14 +71,28 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onResume() { super.onResume(); reloadGames() }
 
-    private fun importUriFile(uri: Uri, subFolder: String) {
+    private fun importUriFile(uri: Uri, subFolder: String): Boolean {
         try {
             val doc = DocumentFile.fromSingleUri(this, uri)
-            val name = doc?.name ?: "archivo_importado.nds"
+            val name = doc?.name ?: ""
+            val low = name.lowercase()
+            val validExt = low.endsWith(".nds") || low.endsWith(".dsi") || low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".gba") || low.endsWith(".app") || low.endsWith(".zip")
+            if (subFolder == "ROMs" && (!validExt || (doc?.length() ?: 0L) <= 0L)) {
+                AlertDialog.Builder(this)
+                    .setTitle("Aviso")
+                    .setMessage("Error al cargar ROM, por favor seleccione un archivo válido (.nds, .dsi, .3ds, .gba).")
+                    .setPositiveButton("Aceptar", null)
+                    .show()
+                return false
+            }
             val dir = File(getExternalFilesDir(null), subFolder).apply { mkdirs() }
-            val out = File(dir, name)
+            val out = File(dir, if (name.isEmpty()) "archivo_importado.nds" else name)
             contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
-        } catch (_: Exception) {}
+            return out.exists() && out.length() > 0L
+        } catch (_: Exception) {
+            Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", Toast.LENGTH_LONG).show()
+            return false
+        }
     }
 
     private fun buildSketchUi() {
