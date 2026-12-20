@@ -40,6 +40,7 @@ class GamePlayActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
@@ -148,15 +149,7 @@ class GamePlayActivity : AppCompatActivity() {
             setOnTouchListener { v, ev ->
                 val edgeZone = v.width * 0.08f
                 if (ev.action == MotionEvent.ACTION_DOWN) gestureStartY = ev.y
-                if (ev.x < edgeZone && ev.action == MotionEvent.ACTION_MOVE) {
-                    val delta = (gestureStartY - ev.y) / v.height.coerceAtLeast(1)
-                    gestureStartY = ev.y
-                    val lp = window.attributes
-                    val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
-                    lp.screenBrightness = (cur + delta * 1.5f).coerceIn(0.05f, 1.0f)
-                    window.attributes = lp
-                    return@setOnTouchListener true
-                }
+
                 if (ev.x > v.width - edgeZone && ev.action == MotionEvent.ACTION_MOVE) {
                     val dy = gestureStartY - ev.y
                     if (kotlin.math.abs(dy) > 35f) {
