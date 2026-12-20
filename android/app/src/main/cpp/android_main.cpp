@@ -382,9 +382,3 @@ else { const char* lics[6]={"PrettaDS - Owner & Creator: Tazendo64","Pretta Masc
 ImGui::EndChild(); dl->AddText(ImVec2((float)w*0.5f-140, (float)h-28), IM_COL32(142,147,156,255), "Navigate    (A) Change    (B) Back");
 } ImGui::End(); }
 
-}
-ImGui::Render(); glViewport(0,0,w,h); glClearColor(lightTheme?0.95f:0.08f, lightTheme?0.94f:0.09f, lightTheme?0.91f:0.10f, 1.0f); glClear(GL_COLOR_BUFFER_BIT); ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); SDL_GL_SwapWindow(win);
-}
-cleanup:
-ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplSDL2_Shutdown(); ImGui::DestroyContext(); SDL_GL_DeleteContext(glCtx); SDL_DestroyWindow(win); SDL_Quit(); return 0;
-}
