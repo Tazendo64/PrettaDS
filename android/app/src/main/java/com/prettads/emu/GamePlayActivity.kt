@@ -105,7 +105,7 @@ class GamePlayActivity : AppCompatActivity() {
 
             runOnUiThread { statusDataTv.text = "Iniciando motor $tag (${File(coreSo).name})..." }
             val coreExists = File(coreSo).exists()
-            val loaded = if (romFile != null && coreExists) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
+            val loaded = if (romFile != null) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {

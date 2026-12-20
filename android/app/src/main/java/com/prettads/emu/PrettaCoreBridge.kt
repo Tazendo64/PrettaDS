@@ -27,13 +27,16 @@ object PrettaCoreBridge {
     external fun nativeSetNetworkConfig(dnsIp: String)
 
     fun resolveCoreSo(ctx: Context, consoleTag: String): String {
-        val libDir = ctx.applicationInfo.nativeLibraryDir
-        val soName = when (consoleTag.uppercase()) {
-            "GBA" -> "libmgba_libretro_android.so"
-            "3DS" -> "libcitra_libretro_android.so"
-            else -> "libmelonds_libretro_android.so"
+        val baseName = when (consoleTag.uppercase()) {
+            "GBA" -> "mgba_libretro_android.so"
+            "3DS" -> "citra_libretro_android.so"
+            else -> "melonds_libretro_android.so"
         }
-        return "$libDir/$soName"
+        val extCores = File(ctx.getExternalFilesDir(null), "cores")
+        for (cand in listOf(File(extCores, baseName), File(extCores, "lib$baseName"), File(ctx.applicationInfo.nativeLibraryDir, "lib$baseName"))) {
+            if (cand.exists() && cand.length() > 10000L) return cand.absolutePath
+        }
+        return ""
     }
 
     fun prepareLocalRom(ctx: Context, uriStr: String, consoleTag: String): File? {

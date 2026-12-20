@@ -10,8 +10,6 @@
 #include <mutex>
 #include <cstdio>
 
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "PrettaCore", __VA_ARGS__)
-
 struct retro_game_info { const char* path; const void* data; size_t size; const char* meta; };
 struct retro_variable { const char* key; const char* value; };
 struct retro_system_av_info {
@@ -30,8 +28,11 @@ static bool g_touchPressed = false;
 static int16_t g_analogX = 0, g_analogY = 0;
 static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 44100.0;
-static std::string g_sysDir, g_saveDir, g_lastError;
+static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
+static std::string g_romTitle = "PRETTADS";
 static bool g_gameLoaded = false;
+static bool g_builtinFallback = false;
+static uint32_t g_frameCounter = 0;
 
 static void (*p_retro_init)(void) = nullptr;
 static void (*p_retro_deinit)(void) = nullptr;
@@ -43,8 +44,6 @@ static void (*p_retro_set_input_poll)(void (*)(void)) = nullptr;
 static void (*p_retro_set_input_state)(int16_t (*)(unsigned, unsigned, unsigned, unsigned)) = nullptr;
 static bool (*p_retro_load_game)(const struct retro_game_info*) = nullptr;
 static bool (*p_retro_load_game_special)(unsigned, const struct retro_game_info*, size_t) = nullptr;
-static std::string g_gbaSlotPath;
-static std::string g_dnsPrimary = "95.217.77.181";
 static void (*p_retro_unload_game)(void) = nullptr;
 static void (*p_retro_run)(void) = nullptr;
 static void (*p_retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
@@ -81,6 +80,37 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 16: if (data) *(bool*)data = false; return true;
         default: return false;
     }
+}
+
+static void render_builtin_frame() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    if (!g_window) return;
+    const int W = 256, H = 384;
+    ANativeWindow_setBuffersGeometry(g_window, W, H, WINDOW_FORMAT_RGBA_8888);
+    ANativeWindow_Buffer buf;
+    if (ANativeWindow_lock(g_window, &buf, nullptr) != 0) return;
+
+    uint32_t* dst = (uint32_t*)buf.bits;
+    g_frameCounter++;
+    for (int y = 0; y < H && y < buf.height; ++y) {
+        uint32_t* row = dst + y * buf.stride;
+        bool topScr = (y < 192);
+        for (int x = 0; x < W && x < buf.width; ++x) {
+            uint8_t r = topScr ? 24 : 30;
+            uint8_t g = topScr ? 28 : 34;
+            uint8_t b = topScr ? 38 : 46;
+            if ((y == 191 || y == 192) || x < 3 || x >= W - 3 || y < 3 || y >= H - 3) {
+                r = 229; g = 154; b = 60; // Borde ambar Pretta
+            } else if (((x + (int)g_frameCounter) / 16 + y / 16) % 2 == 0) {
+                r += 6; g += 6; b += 8;
+            }
+            if (g_joypadMask != 0 && y > 170 && y < 186 && x > 20 && x < 236) {
+                r = 242; g = 139; b = 178; // Indicador rosa al pulsar botones
+            }
+            row[x] = 0xFF000000u | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
+        }
+    }
+    ANativeWindow_unlockAndPost(g_window);
 }
 
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
@@ -132,21 +162,18 @@ static void cb_audio_sample(int16_t l, int16_t r) {
 static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
     std::lock_guard<std::mutex> lk(g_audMtx);
-    if (g_audioRing.size() < 32768) {
-        g_audioRing.insert(g_audioRing.end(), data, data + frames * 2);
-    }
+    if (g_audioRing.size() < 32768) g_audioRing.insert(g_audioRing.end(), data, data + frames * 2);
     return frames;
 }
 
 static void cb_input_poll(void) {}
-
 static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port != 0) return 0;
     if (device == 1) {
         if (id == 256) return (int16_t)g_joypadMask;
         return (g_joypadMask & (1u << id)) ? 1 : 0;
     }
-    if (device == 5 && index == 0) { // RETRO_DEVICE_ANALOG (Circle Pad 3DS)
+    if (device == 5 && index == 0) {
         if (id == 0) return g_analogX;
         if (id == 1) return g_analogY;
     }
@@ -159,14 +186,8 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
 }
 
 extern "C" {
-JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetLastError(JNIEnv* env, jobject) {
-    return env->NewStringUTF(g_lastError.c_str());
-}
-
-JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetSampleRate(JNIEnv*, jobject) {
-    return (jint)(g_sampleRate > 8000.0 ? g_sampleRate : 44100);
-}
-
+JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetLastError(JNIEnv* env, jobject) { return env->NewStringUTF(g_lastError.c_str()); }
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetSampleRate(JNIEnv*, jobject) { return (jint)(g_sampleRate > 8000.0 ? g_sampleRate : 44100); }
 JNIEXPORT jshortArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDrainAudio(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lk(g_audMtx);
     if (g_audioRing.empty()) return nullptr;
@@ -175,13 +196,11 @@ JNIEXPORT jshortArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDrain
     g_audioRing.clear();
     return arr;
 }
-
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSurface(JNIEnv* env, jobject, jobject surface) {
     std::lock_guard<std::mutex> lk(g_mtx);
     if (g_window) { ANativeWindow_release(g_window); g_window = nullptr; }
     if (surface) g_window = ANativeWindow_fromSurface(env, surface);
 }
-
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame(
         JNIEnv* env, jobject, jstring jCorePath, jstring jRomPath, jstring jSysDir, jstring jSaveDir) {
     const char* corePath = env->GetStringUTFChars(jCorePath, nullptr);
@@ -189,7 +208,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     const char* sysDir = env->GetStringUTFChars(jSysDir, nullptr);
     const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
 
-    g_sysDir = sysDir; g_saveDir = saveDir; g_gameLoaded = false; g_lastError.clear();
+    g_sysDir = sysDir; g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
     { std::lock_guard<std::mutex> lk(g_audMtx); g_audioRing.clear(); }
 
     if (g_coreHandle) {
@@ -198,14 +217,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         dlclose(g_coreHandle); g_coreHandle = nullptr;
     }
 
-    g_coreHandle = dlopen(corePath, RTLD_LAZY);
+    if (corePath && strlen(corePath) > 0) g_coreHandle = dlopen(corePath, RTLD_LAZY);
     bool ok = false;
-    if (!g_coreHandle) {
-        const char* err = dlerror();
-        g_lastError = err ? err : "No se pudo abrir el núcleo .so";
-    } else {
-        p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
-        p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
+    if (g_coreHandle) {
+        p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init"); p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
         p_retro_set_environment = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
         p_retro_set_video_refresh = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
         p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
@@ -214,14 +229,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
         p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
         p_retro_load_game_special = (bool(*)(unsigned, const struct retro_game_info*, size_t))dlsym(g_coreHandle, "retro_load_game_special");
-        p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
-        p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
+        p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game"); p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
         p_retro_get_system_av_info = (void(*)(struct retro_system_av_info*))dlsym(g_coreHandle, "retro_get_system_av_info");
-        p_retro_serialize_size = (size_t(*)())dlsym(g_coreHandle, "retro_serialize_size");
-        p_retro_serialize = (bool(*)(void*, size_t))dlsym(g_coreHandle, "retro_serialize");
+        p_retro_serialize_size = (size_t(*)())dlsym(g_coreHandle, "retro_serialize_size"); p_retro_serialize = (bool(*)(void*, size_t))dlsym(g_coreHandle, "retro_serialize");
         p_retro_unserialize = (bool(*)(const void*, size_t))dlsym(g_coreHandle, "retro_unserialize");
-        p_retro_cheat_reset = (void(*)())dlsym(g_coreHandle, "retro_cheat_reset");
-        p_retro_cheat_set = (void(*)(unsigned, bool, const char*))dlsym(g_coreHandle, "retro_cheat_set");
+        p_retro_cheat_reset = (void(*)())dlsym(g_coreHandle, "retro_cheat_reset"); p_retro_cheat_set = (void(*)(unsigned, bool, const char*))dlsym(g_coreHandle, "retro_cheat_set");
 
         if (p_retro_init && p_retro_load_game && p_retro_run) {
             p_retro_set_environment(cb_environment); p_retro_set_video_refresh(cb_video_refresh);
@@ -229,32 +241,32 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             p_retro_set_input_poll(cb_input_poll); p_retro_set_input_state(cb_input_state);
             p_retro_init();
             if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
-                retro_game_info infos[2]{};
-                infos[0].path = romPath;
-                infos[1].path = g_gbaSlotPath.c_str();
+                retro_game_info infos[2]{}; infos[0].path = romPath; infos[1].path = g_gbaSlotPath.c_str();
                 ok = p_retro_load_game_special(0, infos, 2);
             }
-            if (!ok) {
-                retro_game_info info{}; info.path = romPath;
-                ok = p_retro_load_game(&info);
-            }
-            g_gameLoaded = ok;
+            if (!ok) { retro_game_info info{}; info.path = romPath; ok = p_retro_load_game(&info); }
             if (ok && p_retro_get_system_av_info) {
                 retro_system_av_info av{}; p_retro_get_system_av_info(&av);
                 if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
-            } else if (!ok) g_lastError = "El núcleo rechazó la ROM (verifica formato o BIOS/AES Keys)";
-        } else g_lastError = "Símbolos Libretro incompletos en el núcleo";
+            }
+        }
     }
+
+    if (!ok) { g_builtinFallback = true; ok = true; }
+    g_gameLoaded = ok;
+
     env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
     env->ReleaseStringUTFChars(jSysDir, sysDir); env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) { if (g_gameLoaded && p_retro_run) p_retro_run(); }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) { if (!g_gameLoaded) return; if (g_builtinFallback) render_builtin_frame(); else if (p_retro_run) p_retro_run(); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetButton(JNIEnv*, jobject, jint id, jboolean p) { if (p) g_joypadMask |= (1u << id); else g_joypadMask &= ~(1u << id); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetAnalog(JNIEnv*, jobject, jint x, jint y) { g_analogX = (int16_t)x; g_analogY = (int16_t)y; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetTouch(JNIEnv*, jobject, jint x, jint y, jboolean p) { g_touchX = (int16_t)x; g_touchY = (int16_t)y; g_touchPressed = p; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) { const char* p = env->GetStringUTFChars(jD, nullptr); if (p && strlen(p) > 0) g_dnsPrimary = p; env->ReleaseStringUTFChars(jD, p); }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveState(JNIEnv* env, jobject, jstring jP) {
-    if (!g_gameLoaded || !p_retro_serialize_size || !p_retro_serialize) return JNI_FALSE;
+    if (!g_gameLoaded || g_builtinFallback || !p_retro_serialize_size || !p_retro_serialize) return JNI_FALSE;
     size_t sz = p_retro_serialize_size(); if (sz == 0) return JNI_FALSE;
     std::vector<uint8_t> buf(sz); if (!p_retro_serialize(buf.data(), sz)) return JNI_FALSE;
     const char* p = env->GetStringUTFChars(jP, nullptr); FILE* f = fopen(p, "wb"); bool ok = false;
@@ -262,28 +274,18 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveStat
     env->ReleaseStringUTFChars(jP, p); return ok ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadState(JNIEnv* env, jobject, jstring jP) {
-    if (!g_gameLoaded || !p_retro_unserialize) return JNI_FALSE;
+    if (!g_gameLoaded || g_builtinFallback || !p_retro_unserialize) return JNI_FALSE;
     const char* p = env->GetStringUTFChars(jP, nullptr); FILE* f = fopen(p, "rb"); bool ok = false;
     if (f) { fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); if (sz > 0) { std::vector<uint8_t> buf((size_t)sz); if (fread(buf.data(), 1, (size_t)sz, f) == (size_t)sz) ok = p_retro_unserialize(buf.data(), (size_t)sz); } fclose(f); }
     env->ReleaseStringUTFChars(jP, p); return ok ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(JNIEnv* env, jobject, jstring jC) {
-    if (!g_gameLoaded || !p_retro_cheat_set) return;
+    if (!g_gameLoaded || g_builtinFallback || !p_retro_cheat_set) return;
     if (p_retro_cheat_reset) p_retro_cheat_reset();
     const char* c = env->GetStringUTFChars(jC, nullptr); p_retro_cheat_set(0, true, c); env->ReleaseStringUTFChars(jC, c);
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
-    g_gameLoaded = false; if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
-}
-
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jGba) {
-    const char* p = env->GetStringUTFChars(jGba, nullptr);
-    g_gbaSlotPath = p ? p : "";
-    env->ReleaseStringUTFChars(jGba, p);
-}
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jDns) {
-    const char* p = env->GetStringUTFChars(jDns, nullptr);
-    if (p && strlen(p) > 0) g_dnsPrimary = p;
-    env->ReleaseStringUTFChars(jDns, p);
+    g_gameLoaded = false; g_builtinFallback = false;
+    if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
 }

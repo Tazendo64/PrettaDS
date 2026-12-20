@@ -19,19 +19,14 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Descargar Nucleos Libretro ARM64 (melonDS, Citra, mGBA)
+      - name: Descargar Nucleos Libretro ARM64
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
           for core in melonds_libretro_android.so citra_libretro_android.so mgba_libretro_android.so; do
-            curl -sL -A "Mozilla/5.0" "https://libretro.com{core}.zip" -o "${core}.zip" || true
-            if [ -s "${core}.zip" ]; then
-              unzip -oq "${core}.zip" || true
-              rm -f "${core}.zip"
-            fi
-            if [ -f "${core}" ]; then
-              mv -f "${core}" "lib${core}"
-            fi
+            curl -sL -A "Mozilla/5.0" "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/${core}.zip" -o "${core}.zip" || true
+            if [ -s "${core}.zip" ]; then unzip -oq "${core}.zip" || true; rm -f "${core}.zip"; fi
+            if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
           done
           ls -lh
 
@@ -43,12 +38,12 @@ jobs:
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           keytool -genkey -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=Tazendo64, OU=PrettaDS, O=PrettaDS, L=Belen, S=Heredia, C=CR"
           "$BT/zipalign" -v -p 4 "$APK_IN" aligned.apk
-          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --out PrettaDS-v4.4.0-Android.apk aligned.apk
+          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --out PrettaDS-v4.5.0-Android.apk aligned.apk
 
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-APK
-          path: android/PrettaDS-v4.4.0-Android.apk
+          path: android/PrettaDS-v4.5.0-Android.apk
 
   build-windows-exe:
     runs-on: windows-latest
@@ -59,7 +54,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path cores | Out-Null
           foreach ($c in @("melonds_libretro.dll", "citra_libretro.dll", "mgba_libretro.dll")) {
-            Invoke-WebRequest -Uri "https://libretro.com" -OutFile "cores/$c.zip" -ErrorAction SilentlyContinue
+            Invoke-WebRequest -Uri "https://buildbot.libretro.com/nightly/windows/x86_64/latest/$c.zip" -OutFile "cores/$c.zip" -ErrorAction SilentlyContinue
             if (Test-Path "cores/$c.zip") { Expand-Archive -Path "cores/$c.zip" -DestinationPath "cores" -Force; Remove-Item "cores/$c.zip" -Force }
           }
       - uses: msys2/setup-msys2@v2
@@ -71,11 +66,11 @@ jobs:
         shell: msys2 {0}
         run: |
           g++ -O2 src/main.cpp -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -mwindows
-          zip -r PrettaDS-v4.4.0-Windows-x64.zip PrettaDS.exe cores
+          zip -r PrettaDS-v4.5.0-Windows-x64.zip PrettaDS.exe cores
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-Installer
-          path: PrettaDS-v4.4.0-Windows-x64.zip
+          path: PrettaDS-v4.5.0-Windows-x64.zip
 
   build-linux-zip:
     runs-on: ubuntu-latest
@@ -85,17 +80,17 @@ jobs:
         run: |
           mkdir -p cores
           for c in melonds_libretro.so citra_libretro.so mgba_libretro.so; do
-            curl -sL -A "Mozilla/5.0" "https://libretro.com{c}.zip" -o "cores/${c}.zip" && unzip -oq "cores/${c}.zip" -d cores && rm -f "cores/${c}.zip" || true
+            curl -sL -A "Mozilla/5.0" "https://buildbot.libretro.com/nightly/linux/x86_64/latest/${c}.zip" -o "cores/${c}.zip" && unzip -oq "cores/${c}.zip" -d cores && rm -f "cores/${c}.zip" || true
           done
       - name: Compilar PrettaDS-Linux-x64.zip
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
           g++ -O2 src/main.cpp -o PrettaDS -lSDL2 -lGL -ldl
-          zip -r PrettaDS-v4.4.0-Linux-x64.zip PrettaDS cores
+          zip -r PrettaDS-v4.5.0-Linux-x64.zip PrettaDS cores
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-Installer
-          path: PrettaDS-v4.4.0-Linux-x64.zip
+          path: PrettaDS-v4.5.0-Linux-x64.zip
 
   publish-release:
     needs: [build-android-apk, build-windows-exe, build-linux-zip]
