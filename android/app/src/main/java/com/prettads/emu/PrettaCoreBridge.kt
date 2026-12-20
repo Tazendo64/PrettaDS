@@ -14,6 +14,7 @@ object PrettaCoreBridge {
     external fun nativeGlResize(w: Int, h: Int)
     external fun nativeGlDraw()
     external fun nativeSetShaderMode(mode: Int)
+    external fun nativeSetRunAhead(frames: Int)
     external fun nativeSetSwapScreens(sw: Boolean)
     external fun nativeSetCustomTextures(en: Boolean)
     external fun nativeSetBezelTheme(b: Int)
@@ -90,6 +91,10 @@ object PrettaCoreBridge {
                         zis.closeEntry(); ze = zis.nextEntry
                     }
                 }
+            }
+            if (name.lowercase().endsWith(".7z") && out.exists()) {
+                val ex7 = PrettaRomInspector.tryExtract7z(out, cacheRomDir)
+                if (ex7 != null) return ex7
             }
             if (out.exists() && out.length() > 0L) out else null
         } catch (_: Exception) { null }

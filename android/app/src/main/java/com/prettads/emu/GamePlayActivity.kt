@@ -111,6 +111,7 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
             PrettaCoreBridge.nativeSetScreenLayout(perGameLayout)
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
+            PrettaCoreBridge.nativeSetRunAhead(PrettaStore.getInt(this, "run_ahead_frames", 0))
             PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
             val rPath = if (romFile?.path == "BIOS_BOOT_MODE") "BIOS_BOOT_MODE" else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir) else false
@@ -265,9 +266,15 @@ class GamePlayActivity : AppCompatActivity() {
                                 setPausedState(false)
                             }
                             6 -> {
-                                layoutStr = if (layoutStr == "Left/Right") "Top/Bottom" else "Left/Right"
+                                layoutStr = when (layoutStr) {
+                                    "Left/Right" -> "Hybrid"
+                                    "Hybrid" -> "Top/Bottom"
+                                    "Top/Bottom" -> "Book"
+                                    else -> "Left/Right"
+                                }
                                 PrettaStore.setStr(this@GamePlayActivity, "pg_layout_$gameKey", layoutStr)
                                 PrettaCoreBridge.nativeSetScreenLayout(layoutStr)
+                                Toast.makeText(this@GamePlayActivity, "PANTALLA: $layoutStr", Toast.LENGTH_SHORT).show()
                                 setPausedState(false)
                             }
                             7 -> {

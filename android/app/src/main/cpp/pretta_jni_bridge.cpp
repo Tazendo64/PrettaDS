@@ -26,6 +26,7 @@ static bool g_frameDirty = false;
 static int g_shaderMode = 0;
 static bool g_customTextures = true, g_swapScreens = false;
 static int g_bezelTheme = 0;
+static int g_runAheadFrames = 0;
 static std::deque<std::vector<uint8_t>> g_rewindRing;
 static int g_rewindTick = 0;
 
@@ -192,6 +193,12 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
+            if (k == "citra_layout_option") {
+                if (g_screenLayout == "Hybrid") var->value = "Large Screen, Small Screen";
+                else if (g_screenLayout == "Top/Bottom") var->value = "Default Top-Bottom";
+                else var->value = "Side by Side";
+                return true;
+            }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
             if (k == "citra_resolution_factor") { var->value = "2x"; return true; }
             return false;
@@ -402,7 +409,22 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
     if (!g_gameLoaded) return;
     if (!g_builtinFallback && p_retro_run) {
-        p_retro_run();
+        if (g_runAheadFrames > 0 && p_retro_serialize_size && p_retro_serialize && p_retro_unserialize) {
+            size_t rsz = p_retro_serialize_size();
+            if (rsz > 0 && rsz < 4 * 1024 * 1024) {
+                static std::vector<uint8_t> raBuf;
+                raBuf.resize(rsz);
+                p_retro_run();
+                if (p_retro_serialize(raBuf.data(), rsz)) {
+                    for (int i = 0; i < g_runAheadFrames; ++i) p_retro_run();
+                    p_retro_unserialize(raBuf.data(), rsz);
+                }
+            } else {
+                p_retro_run();
+            }
+        } else {
+            p_retro_run();
+        }
         if (++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
             g_rewindTick = 0; size_t sz = p_retro_serialize_size();
             if (sz > 0 && sz < 8 * 1024 * 1024) {
@@ -450,4 +472,6 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEn
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
+
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
 }

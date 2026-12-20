@@ -229,6 +229,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         toggleRow("3DS", "custom_tex", "TEXTURAS PERSONALIZADAS HD", "CARGA PAQUETES DE TEXTURAS REMASTERIZADAS", true)
         toggleRow("GEAR", "fps_hud", "CONTADOR DE FPS EN PARTIDA", "MUESTRA VELOCIDAD EN TIEMPO REAL", true)
+        val raVal = PrettaStore.getInt(this, "run_ahead_frames", 0)
+        actionRow("GEAR", "RUN-AHEAD (CERO LATENCIA DE ENTRADA)", "ELIMINA RETARDO DE BOTONES TACTILES Y BLUETOOTH", if (raVal == 0) "OFF" else "${raVal} FRAME(S)") {
+            PrettaStore.setInt(this, "run_ahead_frames", (raVal + 1) % 3)
+            buildSettingsUi()
+        }
         toggleRow("GEAR", "battery_saver", "MODO AHORRO DE BATERIA", "REDUCE TEMPERATURA Y CONSUMO EN SESIONES LARGAS", false)
 
         // 3. CONTROLES Y AUDIO

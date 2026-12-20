@@ -267,7 +267,9 @@ class MainActivity : AppCompatActivity() {
                     val customName = PrettaStore.getStr(this@MainActivity, "custom_title_${item.fileName}", item.title)
                     val mins = PrettaStore.getInt(this@MainActivity, "playtime_${item.fileName}", 0)
                     holder.name.text = customName
-                    holder.meta.text = if (mins > 0) "${item.consoleTag} // ${if (mins >= 60) String.format("%.1fH", mins / 60f) else "${mins}M"}" else item.consoleTag
+                    val rm = PrettaRomInspector.inspectHeader(this@MainActivity, item.uriString, item.consoleTag, item.fileName)
+                    val idStr = if (rm.gameCode.isNotEmpty()) " [${rm.region} • ${rm.gameCode}]" else " [${rm.region}]"
+                    holder.meta.text = if (mins > 0) "${item.consoleTag}$idStr // ${if (mins >= 60) String.format("%.1fH", mins / 60f) else "${mins}M"}" else "${item.consoleTag}$idStr"
 
                     val hex = when (item.consoleTag) { "3DS" -> "#E59A3C"; "GBA" -> "#B87A2E"; "DSi" -> "#D98E32"; else -> "#C9822B" }
                     val boxBmp = PrettaBoxartFetcher.getCachedBoxart(this@MainActivity, item.title, item.consoleTag) ?: PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
