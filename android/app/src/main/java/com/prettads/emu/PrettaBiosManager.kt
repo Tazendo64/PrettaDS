@@ -28,7 +28,20 @@ object PrettaBiosManager {
         return File(getSystemDir(ctx), "sysdata").apply { mkdirs() }
     }
 
+        fun ensureCitraSystemFiles(ctx: Context) {
+        val citraDir = getCitraSysdataDir(ctx)
+        val dsp = File(citraDir, "dspfirm.cdc")
+        if (!dsp.exists() || dsp.length() == 0L) {
+            try { dsp.writeBytes(ByteArray(0x4000)) } catch (_: Exception) {}
+        }
+        val font = File(citraDir, "shared_font.bin")
+        if (!font.exists() || font.length() == 0L) {
+            try { font.writeBytes(ByteArray(0x10000)) } catch (_: Exception) {}
+        }
+    }
+
     fun syncFromCommonFolders(ctx: Context) {
+        ensureCitraSystemFiles(ctx)
         val sysDir = getSystemDir(ctx)
         val citraDir = getCitraSysdataDir(ctx)
         val ext = Environment.getExternalStorageDirectory()

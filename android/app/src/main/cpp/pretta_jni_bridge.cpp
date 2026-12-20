@@ -96,7 +96,19 @@ static bool cb_environment(unsigned cmd, void* data) {
                 return true;
             }
             if (k == "citra_use_hw_renderer") {
-                var->value = "disabled"; // Software render estable en ANativeWindow sin contexto EGL externo
+                var->value = "disabled";
+                return true;
+            }
+            if (k == "citra_use_cpu_jit" || k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
+                var->value = "enabled";
+                return true;
+            }
+            if (k == "citra_region_value") {
+                var->value = "Auto";
+                return true;
+            }
+            if (k == "citra_resolution_factor") {
+                var->value = "2x";
                 return true;
             }
             return false;

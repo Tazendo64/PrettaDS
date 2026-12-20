@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             val doc = DocumentFile.fromSingleUri(this, uri)
             val name = doc?.name ?: ""
             val low = name.lowercase()
-            val validExt = low.endsWith(".nds") || low.endsWith(".dsi") || low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".gba") || low.endsWith(".app") || low.endsWith(".zip")
+            val validExt = low.endsWith(".nds") || low.endsWith(".dsi") || low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".cxi") || low.endsWith(".cia") || low.endsWith(".3dsx") || low.endsWith(".gba") || low.endsWith(".app") || low.endsWith(".zip")
             if (subFolder == "ROMs" && (!validExt || (doc?.length() ?: 0L) <= 0L)) {
                 AlertDialog.Builder(this)
                     .setTitle("Aviso")
