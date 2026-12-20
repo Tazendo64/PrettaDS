@@ -214,7 +214,7 @@ class GamePlayActivity : AppCompatActivity() {
         }
 
         val menuPill = TextView(this).apply {
-            text = "II  PAUSA • MENÚ"; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
+            text = PrettaLocale.t(this, "PAUSE_MENU"); textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
             background = PrettaUiKit.glassHudDrawable(22f, "#77F28BB2")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 14 }
             setOnClickListener {
@@ -222,8 +222,8 @@ class GamePlayActivity : AppCompatActivity() {
                 val shaders = arrayOf("Nítido HD", "Matriz LCD", "Scanlines CRT", "Bilineal")
                 val opts = arrayOf(
                     " Reanudar Partida",
-                    "Guardar Estado (5 Ranuras + Miniatura)",
-                    "Cargar Estado (5 Ranuras + Miniatura)",
+                    PrettaLocale.t(this, "SAVE_STATE"),
+                    PrettaLocale.t(this, "LOAD_STATE"),
                     " Rebobinar Últimos Segundos (Rewind)",
                     " Captura de Pantalla HD (Galería)",
                     "Shader GPU (Perfil Juego): ${shaders[shaderMode]}",
@@ -238,7 +238,7 @@ class GamePlayActivity : AppCompatActivity() {
                     "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
                     "Transferencia Wi-Fi Local (Tablet ↔ PC)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
-                    "Guardar y Salir al Menú"
+                    PrettaLocale.t(this, "EXIT_MENU")
                 )
                 AlertDialog.Builder(this@GamePlayActivity)
                     .setTitle("JUEGO PAUSADO • $currentRomTitle")

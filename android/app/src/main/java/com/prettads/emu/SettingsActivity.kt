@@ -123,7 +123,7 @@ class SettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(4, 4, 4, 16)
         }
         val backBtn = TextView(this).apply {
-            text = "< VOLVER"; textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
+            text = PrettaLocale.t(this, "BACK"); textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
             setTextColor(Color.parseColor("#12100C")); setPadding(22, 12, 22, 12)
             background = PrettaUiKit.accentPillDrawable(16f); PrettaUiKit.attachPressBounce(this)
             setOnClickListener { finish() }
@@ -135,10 +135,10 @@ class SettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         titleCol.addView(TextView(this).apply {
-            text = "AJUSTES DE PRETTADS"; textSize = 19f; PrettaUiKit.applyPixelStyle(this, true); setTextColor(Color.WHITE)
+            text = PrettaLocale.t(this, "SETTINGS_TITLE"); textSize = 19f; PrettaUiKit.applyPixelStyle(this, true); setTextColor(Color.WHITE)
         })
         titleCol.addView(TextView(this).apply {
-            text = "CONFIGURACION DE SISTEMA, GPU, AUDIO Y SERVIDOR HOST"
+            text = PrettaLocale.t(this, "SETTINGS_SUB")
             textSize = 10f; PrettaUiKit.applyPixelStyle(this, false); setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
         })
         header.addView(titleCol)
@@ -182,7 +182,7 @@ class SettingsActivity : AppCompatActivity() {
 
         fun toggleRow(iconKey: String, prefKey: String, title: String, sub: String, defVal: Boolean) {
             var state = PrettaStore.getBool(this, prefKey, defVal)
-            actionRow(iconKey, title, sub, if (state) "ACTIVO" else "INACTIVO") {
+            actionRow(iconKey, title, sub, if (state) PrettaLocale.t(this, "ACTIVE") else PrettaLocale.t(this, "INACTIVE")) {
                 state = !state
                 PrettaStore.setBool(this, prefKey, state)
                 buildSettingsUi()
@@ -190,7 +190,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // 1. SISTEMA, BIOS Y ROM HACKS
-        list.addView(PrettaUiKit.sectionHeader(this, "1. SISTEMA, BIOS Y ROM HACKS", "GESTION DE FIRMWARE NATIVO, ARCHIVOS COMPLEMENTARIOS Y PARCHES"))
+        actionRow("STAR", PrettaLocale.t(this, "LANG_TITLE"), PrettaLocale.t(this, "LANG_SUB"), PrettaLocale.currentLangLabel(this)) { PrettaLocale.cycleLanguage(this); buildSettingsUi() }
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this, "SEC_1"), "GESTION DE FIRMWARE NATIVO, ARCHIVOS COMPLEMENTARIOS Y PARCHES"))
         val biosSummary = PrettaBiosManager.buildStatusSummary(this)
         actionRow("NDS", "IMPORTAR BIOS Y ARCHIVOS COMPLEMENTARIOS", biosSummary, "IMPORTAR") {
             biosFilePicker.launch(arrayOf("*/*"))
@@ -219,7 +220,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // 2. GRAFICOS Y RENDIMIENTO
-        list.addView(PrettaUiKit.sectionHeader(this, "2. GRAFICOS Y RENDIMIENTO", "MOTOR OPENGL ES 3.0, SHADERS GLSL Y CONTROL TERMICO"))
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this, "SEC_2"), "MOTOR OPENGL ES 3.0, SHADERS GLSL Y CONTROL TERMICO"))
         val shaders = arrayOf("NITIDO HD", "MATRIZ LCD", "SCANLINES CRT", "BILINEAL")
         val curSh = PrettaStore.getInt(this, "shader_idx", 0)
         actionRow("3DS", "SHADER GPU POR DEFECTO", "FILTRO DE IMAGEN AL INICIAR JUEGOS", shaders[curSh]) {
@@ -231,14 +232,14 @@ class SettingsActivity : AppCompatActivity() {
         toggleRow("GEAR", "battery_saver", "MODO AHORRO DE BATERIA", "REDUCE TEMPERATURA Y CONSUMO EN SESIONES LARGAS", false)
 
         // 3. CONTROLES Y AUDIO
-        list.addView(PrettaUiKit.sectionHeader(this, "3. CONTROLES Y AUDIO", "SONIDO OPENSL ES SINCRONIZADO Y MANDOS FISICOS"))
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this, "SEC_3"), "SONIDO OPENSL ES SINCRONIZADO Y MANDOS FISICOS"))
         toggleRow("GBA", "sound_en", "AUDIO NATIVO OPENSL ES", "SONIDO ESTEREO SINCRONIZADO A LA FRECUENCIA DEL NUCLEO", true)
         toggleRow("GBA", "rumble_en", "VIBRACION HAPTICA (RUMBLE PAK)", "RESPUESTA FISICA EN JUEGOS DE DS Y GBA", true)
         toggleRow("NDS", "touch_vis", "CONTROLES TACTILES EN PANTALLA", "MUESTRA BOTONES VIRTUALES SOBRE EL JUEGO", true)
         toggleRow("NDS", "auto_hide_pad", "OCULTAR TACTIL CON MANDO BLUETOOTH", "ESCONDE BOTONES EN PANTALLA AL USAR CONTROL FISICO", true)
 
         // 4. RESPALDO, NUBE Y SERVIDOR HOST
-        list.addView(PrettaUiKit.sectionHeader(this, "4. RESPALDO, NUBE Y SERVIDOR HOST", "EXPORTACION .ZIP, RED LOCAL Y ACTUALIZACIONES"))
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this, "SEC_4"), "EXPORTACION .ZIP, RED LOCAL Y ACTUALIZACIONES"))
         actionRow("HOST", "SERVIDOR HOST WI-FI (PUERTO 8080)", "USA TU TABLET COMO SERVIDOR PRINCIPAL DE PARTIDAS", "INICIAR HOST") {
             PrettaProTools.startWifiTransferServer(this)
         }
