@@ -1,4 +1,4 @@
-name: PrettaDS Instaladores (Windows, Linux y Android)
+name: PrettaDS Release (.exe, .apk, .zip)
 on:
   push:
     branches: [ main, master ]
@@ -29,40 +29,45 @@ jobs:
           mkdir -p build && cd build
           cmake .. -G Ninja -DCMAKE_PREFIX_PATH=C:/SDL2/install
           ninja
-      - name: Empaquetar Instalador Portable (Ejecutable + Assets + Servidor)
+      - name: Empaquetar .exe y .zip
         shell: bash
         run: |
           mkdir -p dist/PrettaDS
           cp build/PrettaDS* dist/PrettaDS/
-          cp -r assets server dist/PrettaDS/
-          cd dist && zip -r PrettaDS-${{ runner.os }}-Installer.zip PrettaDS
-      - name: Publicar Artefacto Descargable
+          cp -r assets server README.md dist/PrettaDS/
+          cd dist && zip -r PrettaDS-${{ runner.os }}-x64.zip PrettaDS
+      - name: Subir Artefactos (.exe / .zip)
         uses: actions/upload-artifact@v4
         with:
-          name: PrettaDS-${{ runner.os }}-Installer
-          path: dist/PrettaDS-${{ runner.os }}-Installer.zip
+          name: PrettaDS-${{ runner.os }}
+          path: |
+            dist/PrettaDS-${{ runner.os }}-x64.zip
+            dist/PrettaDS/PrettaDS.exe
 
-  build-android-arm64:
+  build-android-apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Setup Android NDK
-        uses: nttld/setup-ndk@v1
+      - name: Setup Java 17 & Android SDK
+        uses: actions/setup-java@v4
         with:
-          ndk-version: r26d
-      - name: Compilar Nucleo Nativo Android ARM64 (libmain.so)
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Descargar SDL2 Java Bridge para Android
         run: |
-          git clone https://github.com -b release-2.30.0 --depth 1 sdl2_src
-          mkdir -p build_android && cd build_android
-          cmake .. -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-24
-          echo "Estructura Android ARM64 y Manifiesto listos para Gradle APK"
-      - name: Subir Paquete Android Project
+          git clone https://github.com -b release-2.30.0 --depth 1 sdl2_repo
+          cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
+          cp -r sdl2_repo/include android/app/src/main/cpp_sdl_inc 2>/dev/null || true
+      - name: Compilar PrettaDS-Android.apk
+        run: |
+          cd android
+          gradle wrapper --gradle-version 8.5
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-Android.apk
+      - name: Subir PrettaDS-Android.apk
         uses: actions/upload-artifact@v4
         with:
-          name: PrettaDS-Android-Project
-          path: android/
+          name: PrettaDS-Android-APK
+          path: PrettaDS-Android.apk
