@@ -111,7 +111,7 @@ object PrettaStore {
             for (line in raw.lines()) {
                 val p = line.split("|")
                 if (p.size >= 4 && games.none { it.uriString == p[0] }) {
-                    games.add(GameRom(p[2], p[1], p[3], p[0], favSet.contains(p[0])))
+                    games.add(GameRom(p[2], p[1], p[3], p[0], "" , favSet.contains(p[0])))
                 }
             }
         }
@@ -141,7 +141,7 @@ object PrettaStore {
         val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, android.net.Uri.parse(uriStr))?.name ?: android.net.Uri.parse(uriStr).lastPathSegment ?: return false
         val tag = detectConsole(name) ?: return false
         if (games.none { it.uriString == uriStr }) {
-            games.add(GameRom(name.substringBeforeLast("."), name, tag, uriStr, false))
+            games.add(GameRom(name.substringBeforeLast("."), name, tag, uriStr, "", false))
         }
         return true
     }
