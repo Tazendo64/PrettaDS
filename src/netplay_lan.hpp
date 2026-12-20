@@ -224,7 +224,7 @@ public:
         NetPacket pkt{};
         sockaddr_in sender{};
         socklen_t len = sizeof(sender);
-        while (recvfrom(sock, (const char*)&pkt, sizeof(pkt), 0, (sockaddr*)&sender, &len) == sizeof(pkt)) {
+        while (recvfrom(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&sender, &len) == sizeof(pkt)) {
             if (pkt.magic != 0x4D454D34) continue;
             lastRxTick = (uint32_t)time(nullptr); reconnectAttempts = 0;
             if (mode == NetMode::HostLAN) {

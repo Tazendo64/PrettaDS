@@ -13,7 +13,7 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/backends/imgui_impl_opengl2.cpp
 )
 
-if(ANDROID)
+if(ANDROID AND NOT DEFINED ENV{TERMUX_VERSION})
     find_library(GLES_LIB GLESv1_CM)
     find_library(LOG_LIB log)
     add_library(main SHARED src/main.cpp ${IMGUI_SOURCES})
