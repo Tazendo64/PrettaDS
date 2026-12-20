@@ -9,7 +9,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
-import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -24,52 +24,59 @@ object PrettaUpdater {
                 val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "PrettaDS-Updater")
-                    connectTimeout = 8000
-                    readTimeout = 8000
+                    setRequestProperty("User-Agent", "PrettaDS-Android/3.8")
+                    connectTimeout = 10000
+                    readTimeout = 10000
                 }
-                if (conn.responseCode != 200) {
+                val code = conn.responseCode
+                if (code != 200) {
                     if (!silent) activity.runOnUiThread {
-                        Toast.makeText(activity, "No se pudo conectar con GitHub Releases", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, "GitHub respondió código $code. Verifica tu conexión.", Toast.LENGTH_LONG).show()
                     }
                     return@Thread
                 }
-                val json = JSONObject(conn.inputStream.bufferedReader().readText())
-                val latestTag = json.optString("tag_name", "").removePrefix("v")
-                val bodyNotes = json.optString("body", "Mejoras de rendimiento y estabilidad.")
-                val assets = json.optJSONArray("assets")
+                val arr = JSONArray(conn.inputStream.bufferedReader().readText())
+                if (arr.length() == 0) {
+                    if (!silent) activity.runOnUiThread {
+                        Toast.makeText(activity, "Aún no hay releases publicadas.", Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
+                val latest = arr.getJSONObject(0)
+                val latestTag = latest.optString("tag_name", "").removePrefix("v").trim()
+                val bodyNotes = latest.optString("body", "Mejoras en PrettaDS.")
+                val assets = latest.optJSONArray("assets")
                 var apkUrl = ""
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
-                        val name = a.optString("name", "")
-                        if (name.endsWith(".apk")) {
+                        if (a.optString("name", "").endsWith(".apk", ignoreCase = true)) {
                             apkUrl = a.optString("browser_download_url", "")
                             break
                         }
                     }
                 }
 
-                val currentVer = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "3.5.0"
+                val currentVer = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "3.6.2"
                 val hasNew = latestTag.isNotEmpty() && latestTag != currentVer && apkUrl.isNotEmpty()
 
                 activity.runOnUiThread {
                     if (hasNew) {
                         AlertDialog.Builder(activity)
-                            .setTitle("Nueva actualización disponible: v$latestTag")
-                            .setMessage("Versión instalada: v$currentVer\nNueva versión: v$latestTag\n\n$bodyNotes")
+                            .setTitle("Actualización disponible: v$latestTag")
+                            .setMessage("Instalada: v$currentVer\nDisponible: v$latestTag\n\n$bodyNotes")
                             .setPositiveButton("Descargar e Instalar") { _, _ ->
                                 downloadAndInstall(activity, apkUrl, latestTag)
                             }
-                            .setNegativeButton("Más tarde", null)
+                            .setNegativeButton("Después", null)
                             .show()
                     } else if (!silent) {
                         Toast.makeText(activity, "Ya tienes la última versión (v$currentVer)", Toast.LENGTH_SHORT).show()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 if (!silent) activity.runOnUiThread {
-                    Toast.makeText(activity, "Error al buscar actualizaciones", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, "Error de red: ${e.localizedMessage ?: "sin internet"}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -83,8 +90,8 @@ object PrettaUpdater {
         }
 
         val dlg = ProgressDialog(activity).apply {
-            setTitle("Actualizando PrettaDS a v$version")
-            setMessage("Descargando paquete desde GitHub...")
+            setTitle("Descargando PrettaDS v$version")
+            setMessage("Conectando con GitHub Releases...")
             setCancelable(false)
             show()
         }
@@ -94,12 +101,11 @@ object PrettaUpdater {
                 val outFile = File(activity.cacheDir, "PrettaDS-v$version.apk")
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "PrettaDS-Updater")
+                    setRequestProperty("User-Agent", "PrettaDS-Android/3.8")
                 }
                 conn.inputStream.use { inp ->
                     FileOutputStream(outFile).use { fos -> inp.copyTo(fos) }
                 }
-
                 val apkUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outFile)
                 val installIntent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -109,10 +115,10 @@ object PrettaUpdater {
                     dlg.dismiss()
                     activity.startActivity(installIntent)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 activity.runOnUiThread {
                     dlg.dismiss()
-                    Toast.makeText(activity, "Error durante la descarga", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, "Fallo al descargar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
