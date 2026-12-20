@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.materialswitch.MaterialSwitch
 
@@ -28,7 +27,6 @@ class SettingsActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (out != null) {
                         val tag = PrettaStore.detectConsole(out.name) ?: "GBA"
-                        androidx.appcompat.app.AlertDialog.Builder(this)
                             .setTitle("ROM Hack Creado")
                             .setMessage("Archivo: " + out.name + " (" + tag + ") - Deseas jugarlo ahora?")
                             .setPositiveButton("Jugar Ahora") { _, _ ->
@@ -264,7 +262,6 @@ class SettingsActivity : AppCompatActivity() {
             choiceCard("Importar Núcleos Externos (.so)", "Carga melonds, citra o mgba_libretro_android.so desde tu almacenamiento", PrettaBiosManager.getCoresSummary(this)) { coreSoPicker.launch(arrayOf("*/*")) }
             choiceCard("Importar Carpeta de BIOS y Firmware", "Escanea y copia bios7.bin, bios9.bin, firmware.bin, dsi_nand.bin, gba_bios.bin y aes_keys.txt", statusTxt) { biosPicker.launch(null) }
             choiceCard("Ver Estado y Ruta Interna de BIOS", "Comprueba qué archivos ya están detectados en /system y /sysdata", "Inspeccionar") {
-                AlertDialog.Builder(this)
                     .setTitle("Estado de Archivos BIOS / Firmware")
                     .setMessage(PrettaBiosManager.getDetailedReport(this))
                     .setPositiveButton("Entendido", null)
@@ -321,7 +318,6 @@ class SettingsActivity : AppCompatActivity() {
                 val uEt = EditText(this).apply { hint = "Usuario RetroAchievements"; setText(raU) }
                 val pEt = EditText(this).apply { hint = "Contraseña o API Token"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
                 box.addView(uEt); box.addView(pEt)
-                AlertDialog.Builder(this).setTitle("Vincular RetroAchievements").setView(box).setPositiveButton("Guardar") { _, _ ->
                     PrettaStore.setStr(this, "ra_username", uEt.text.toString().trim())
                     PrettaStore.setBool(this, "ra_en", true); renderSettings()
                 }.setNegativeButton("Cancelar", null).show()
