@@ -43,7 +43,7 @@ class MainActivity : AppCompatActivity() {
             var added = 0
             for (u in uris) {
                 try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-                if (PrettaStore.addSingleFileUriWithFallback(this, u.toString(), selectedConsole)) { PrettaStore.saveLibrarySnapshot(this); added++ }
+                added += PrettaStore.importAndExtractUri(this, u.toString(), selectedConsole)
             }
             Toast.makeText(this, if (added > 0) "$added JUEGO(S) AGREGADOS" else "SIN ARCHIVOS VALIDOS", Toast.LENGTH_SHORT).show()
             buildSketchUi()
