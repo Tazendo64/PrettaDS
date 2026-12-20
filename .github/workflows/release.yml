@@ -61,7 +61,7 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-zip
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 zip
       - name: Compilar PrettaDS-Windows-x64.zip
         shell: msys2 {0}
         run: |
@@ -85,7 +85,7 @@ jobs:
       - name: Compilar PrettaDS-Linux-x64.zip
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
-          g++ -O2 src/main.cpp -o PrettaDS -lSDL2 -lGL -ldl
+          g++ -O2 -I/usr/include/SDL2 src/main.cpp -o PrettaDS -lSDL2 -lGL -ldl
           zip -r PrettaDS-v4.5.0-Linux-x64.zip PrettaDS cores
       - uses: actions/upload-artifact@v5
         with:
