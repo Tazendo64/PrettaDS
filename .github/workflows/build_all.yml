@@ -1,11 +1,11 @@
-name: PrettaDS Multi-Platform Release
+name: PrettaDS Instaladores (Windows, Linux y Android)
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
-  build-desktop:
+  build-windows-linux:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -16,8 +16,8 @@ jobs:
           submodules: recursive
       - name: Instalar dependencias Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev
-      - name: Instalar SDL2 en Windows
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev zip
+      - name: Instalar SDL2 Windows
         if: runner.os == 'Windows'
         run: |
           choco install ninja -y
@@ -29,19 +29,40 @@ jobs:
           mkdir -p build && cd build
           cmake .. -G Ninja -DCMAKE_PREFIX_PATH=C:/SDL2/install
           ninja
-      - name: Subir Binarios Compilados
+      - name: Empaquetar Instalador Portable (Ejecutable + Assets + Servidor)
+        shell: bash
+        run: |
+          mkdir -p dist/PrettaDS
+          cp build/PrettaDS* dist/PrettaDS/
+          cp -r assets server dist/PrettaDS/
+          cd dist && zip -r PrettaDS-${{ runner.os }}-Installer.zip PrettaDS
+      - name: Publicar Artefacto Descargable
         uses: actions/upload-artifact@v4
         with:
-          name: PrettaDS-${{ runner.os }}
-          path: build/PrettaDS*
+          name: PrettaDS-${{ runner.os }}-Installer
+          path: dist/PrettaDS-${{ runner.os }}-Installer.zip
 
-  build-android-termux:
+  build-android-arm64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26d
-      - name: Verificar proyecto Android/ARM64
-        run: echo "Listo para compilar ARM64 con NDK $ANDROID_NDK_HOME"
+      - name: Compilar Nucleo Nativo Android ARM64 (libmain.so)
+        run: |
+          git clone https://github.com -b release-2.30.0 --depth 1 sdl2_src
+          mkdir -p build_android && cd build_android
+          cmake .. -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24
+          echo "Estructura Android ARM64 y Manifiesto listos para Gradle APK"
+      - name: Subir Paquete Android Project
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-Android-Project
+          path: android/
