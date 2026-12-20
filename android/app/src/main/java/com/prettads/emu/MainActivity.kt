@@ -360,11 +360,11 @@ class MainActivity : AppCompatActivity() {
                             val et = EditText(this@MainActivity).apply { setText(item.title) }
                             AlertDialog.Builder(this@MainActivity).setTitle("Nuevo Nombre").setView(et).setPositiveButton("Guardar") { _, _ ->
                                 val nt = et.text.toString().trim()
-                                if (nt.isNotEmpty()) { item.title = nt; buildSketchUi() }
+                                if (nt.isNotEmpty()) { PrettaStore.setStr(this@MainActivity, "custom_title_${item.fileName}", nt); Toast.makeText(this@MainActivity, "Título guardado: $nt", Toast.LENGTH_SHORT).show() }
                             }.setNegativeButton("Cancelar", null).show()
                         }
                         3 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "Sincronizando con Drive...", Toast.LENGTH_SHORT).show() }
-                        4 -> { PrettaStore.removeGames(this@MainActivity, setOf(item.uriString)); buildSketchUi() }
+                        4 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; buildSketchUi() }
                     }
                 }.show()
                 true
