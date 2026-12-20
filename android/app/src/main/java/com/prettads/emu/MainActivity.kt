@@ -143,19 +143,19 @@ class MainActivity : AppCompatActivity() {
                 favoritesOnly = false; historyOnly = false; deleteMode = false; selectedToDelete.clear(); selectedConsole = tag; buildSketchUi()
             })
         }
-        sideNav.addView(navPill("STAR", PrettaLocale.t(this, "FAVORITES"), favoritesOnly && !historyOnly) {
+        sideNav.addView(navPill("STAR", PrettaLocale.t(this@MainActivity, "FAVORITES"), favoritesOnly && !historyOnly) {
             favoritesOnly = true; historyOnly = false; deleteMode = false; selectedToDelete.clear(); buildSketchUi()
         })
-        sideNav.addView(navPill("NDS", PrettaLocale.t(this, "HISTORY"), historyOnly) {
+        sideNav.addView(navPill("NDS", PrettaLocale.t(this@MainActivity, "HISTORY"), historyOnly) {
             historyOnly = true; favoritesOnly = false; historyOnly = false; deleteMode = false; selectedToDelete.clear(); buildSketchUi()
         })
 
         sideNav.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) })
 
-        sideNav.addView(navPill("HOST", PrettaLocale.t(this, "HOST_SERVER"), false) {
+        sideNav.addView(navPill("HOST", PrettaLocale.t(this@MainActivity, "HOST_SERVER"), false) {
             PrettaProTools.startWifiTransferServer(this)
         })
-        sideNav.addView(navPill("TRASH", if (deleteMode) "${PrettaLocale.t(this, "DELETE")} (${selectedToDelete.size})" else PrettaLocale.t(this, "SELECT"), deleteMode) {
+        sideNav.addView(navPill("TRASH", if (deleteMode) "${PrettaLocale.t(this@MainActivity, "DELETE")} (${selectedToDelete.size})" else PrettaLocale.t(this@MainActivity, "SELECT"), deleteMode) {
             if (deleteMode && selectedToDelete.isNotEmpty()) {
                 PrettaStore.games.removeAll { selectedToDelete.contains(it.uriString) }
                 selectedToDelete.clear(); deleteMode = false
@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
             }
             buildSketchUi()
         })
-        sideNav.addView(navPill("GEAR", PrettaLocale.t(this, "SETTINGS"), false) {
+        sideNav.addView(navPill("GEAR", PrettaLocale.t(this@MainActivity, "SETTINGS"), false) {
             startActivity(Intent(this, SettingsActivity::class.java))
         })
 
@@ -190,13 +190,13 @@ class MainActivity : AppCompatActivity() {
             text = consoleFullName(selectedConsole); textSize = 20f; PrettaUiKit.applyPixelStyle(this, true); setTextColor(Color.WHITE)
         })
         titleStack.addView(TextView(this).apply {
-            text = "${list.size} ${PrettaLocale.t(this, "ROMS_AVAIL")}"
+            text = "${list.size} ${PrettaLocale.t(this@MainActivity, "ROMS_AVAIL")}"
             textSize = 10.5f; PrettaUiKit.applyPixelStyle(this, false); setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
         })
         topBar.addView(titleStack)
 
         val addBtn = TextView(this).apply {
-            text = PrettaLocale.t(this, "ADD_ROMS"); textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
+            text = PrettaLocale.t(this@MainActivity, "ADD_ROMS"); textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
             setTextColor(Color.parseColor("#12100C")); setPadding(26, 14, 26, 14)
             background = PrettaUiKit.accentPillDrawable(16f); PrettaUiKit.attachPressBounce(this)
             setOnClickListener {
@@ -210,7 +210,7 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(addBtn); mainCol.addView(topBar)
 
         val searchEt = EditText(this).apply {
-            hint = "${PrettaLocale.t(this, "SEARCH_IN")} ${consoleFullName(selectedConsole)}..."
+            hint = "${PrettaLocale.t(this@MainActivity, "SEARCH_IN")} ${consoleFullName(selectedConsole)}..."
             setText(searchQuery); setSelection(searchQuery.length)
             PrettaUiKit.applyPixelStyle(this, false)
             compoundDrawablePadding = 14

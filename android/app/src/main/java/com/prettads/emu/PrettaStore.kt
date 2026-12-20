@@ -111,7 +111,7 @@ object PrettaStore {
             for (line in raw.lines()) {
                 val p = line.split("|")
                 if (p.size >= 4 && games.none { it.uriString == p[0] }) {
-                    games.add(RomItem(p[2], p[1], p[3], p[0], favSet.contains(p[0])))
+                    games.add(GameRom(p[2], p[1], p[3], p[0], favSet.contains(p[0])))
                 }
             }
         }
@@ -126,9 +126,24 @@ object PrettaStore {
         setStr(ctx, "persisted_history_v1", prev.take(40).joinToString("\n"))
     }
 
-    fun historyGames(ctx: Context): List<RomItem> {
+    fun historyGames(ctx: Context): List<GameRom> {
         val order = getStr(ctx, "persisted_history_v1", "").lines().filter { it.isNotEmpty() }
         return order.mapNotNull { u -> games.find { it.uriString == u } }
+    }
+
+
+    fun filteredGames(consoleTag: String, favOnly: Boolean): List<GameRom> {
+        return games.filter { g -> if (favOnly) g.isFavorite else g.consoleTag.equals(consoleTag, ignoreCase = true) }
+    }
+
+
+    fun addSingleFileUri(ctx: Context, uriStr: String): Boolean {
+        val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, android.net.Uri.parse(uriStr))?.name ?: android.net.Uri.parse(uriStr).lastPathSegment ?: return false
+        val tag = detectConsole(name) ?: return false
+        if (games.none { it.uriString == uriStr }) {
+            games.add(GameRom(name.substringBeforeLast("."), name, tag, uriStr, false))
+        }
+        return true
     }
 
 }
