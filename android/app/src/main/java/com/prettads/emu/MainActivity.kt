@@ -23,6 +23,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedConsole = "DS"
     private var favoritesOnly = false
     private var deleteMode = false
+    private var searchQuery = ""
     private val selectedForDelete = mutableSetOf<String>()
     private lateinit var recycler: RecyclerView
     private lateinit var emptyHint: TextView
@@ -323,9 +324,47 @@ class MainActivity : AppCompatActivity() {
             val bmp = PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
             if (bmp != null) { holder.badge.text = ""; holder.badge.background = android.graphics.drawable.BitmapDrawable(resources, bmp) } else { holder.badge.text = item.consoleTag; holder.badge.background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor(hex)) } }
             holder.title.text = item.title
+            holder.card.setOnLongClickListener {
+                val gbaGames = PrettaStore.games.filter { it.consoleTag == "GBA" }
+                val opts = arrayOf(
+                    if (item.isFavorite) "Quitar de Favoritos" else "Añadir a Favoritos",
+                    "Vincular Cartucho GBA en Slot-2 (Dual-Slot)",
+                    "Renombrar Título en Biblioteca",
+                    "Respaldar Partida (.sav) en Drive",
+                    "Eliminar ROM del Dispositivo"
+                )
+                AlertDialog.Builder(this@MainActivity).setTitle(item.title).setItems(opts) { _, which ->
+                    when (which) {
+                        0 -> { PrettaStore.toggleFavorite(this@MainActivity, item); buildSketchUi() }
+                        1 -> {
+                            if (gbaGames.isEmpty()) Toast.makeText(this@MainActivity, "Importa primero un juego .gba en la pestaña GBA", Toast.LENGTH_LONG).show()
+                            else {
+                                val names = arrayOf("Ninguno (Desvincular)") + gbaGames.map { it.title }.toTypedArray()
+                                AlertDialog.Builder(this@MainActivity).setTitle("Elegir Cartucho Slot-2").setItems(names) { _, gIdx ->
+                                    val chosen = if (gIdx == 0) "" else gbaGames[gIdx - 1].uriString
+                                    PrettaStore.setStr(this@MainActivity, "slot2_${item.fileName}", chosen)
+                                    Toast.makeText(this@MainActivity, if (gIdx == 0) "Slot-2 desvinculado" else "Slot-2 vinculado: ${names[gIdx]}", Toast.LENGTH_SHORT).show()
+                                }.show()
+                            }
+                        }
+                        2 -> {
+                            val et = EditText(this@MainActivity).apply { setText(item.title) }
+                            AlertDialog.Builder(this@MainActivity).setTitle("Nuevo Nombre").setView(et).setPositiveButton("Guardar") { _, _ ->
+                                val nt = et.text.toString().trim()
+                                if (nt.isNotEmpty()) { item.title = nt; buildSketchUi() }
+                            }.setNegativeButton("Cancelar", null).show()
+                        }
+                        3 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "Sincronizando con Drive...", Toast.LENGTH_SHORT).show() }
+                        4 -> { PrettaStore.deleteGames(this@MainActivity, setOf(item.uriString)); buildSketchUi() }
+                    }
+                }.show()
+                true
+            }
+
             holder.card.setOnClickListener {
                 if (deleteMode) { if (selectedForDelete.contains(item.id)) selectedForDelete.remove(item.id) else selectedForDelete.add(item.id); notifyItemChanged(position); buildSketchUi() }
-                else startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", item.title); putExtra("rom_tag", item.consoleTag); putExtra("rom_uri", item.uriString) })
+                else startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", item.title); putExtra("rom_tag", item.consoleTag); putExtra("rom_uri", item.uriString)
+                        putExtra("slot2_uri", PrettaStore.getStr(this@MainActivity, "slot2_${item.fileName}", "")) })
             }
             holder.cfg.setOnClickListener { startActivity(Intent(this@MainActivity, GameDetailActivity::class.java).apply { putExtra("rom_id", item.id) }) }
         }

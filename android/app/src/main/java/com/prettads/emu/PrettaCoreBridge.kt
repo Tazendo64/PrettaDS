@@ -25,6 +25,9 @@ object PrettaCoreBridge {
     external fun nativeGetLastError(): String
     external fun nativeSetMuted(muted: Boolean)
     external fun nativeSetScreenLayout(layout: String)
+    external fun nativeSetLidClosed(closed: Boolean)
+    external fun nativeSetMicBlow(blowing: Boolean)
+    external fun nativeSetSolarLevel(level: Int)
     external fun nativeSetDualSlotGba(gbaPath: String)
     external fun nativeSetNetworkConfig(dnsIp: String)
 

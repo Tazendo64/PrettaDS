@@ -30,6 +30,7 @@ class GamePlayActivity : AppCompatActivity() {
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
+        val slot2Uri = intent.getStringExtra("slot2_uri") ?: ""
         currentRomTitle = title
 
         if (uriStr.isEmpty()) {
@@ -86,6 +87,8 @@ class GamePlayActivity : AppCompatActivity() {
             val coreSo = PrettaCoreBridge.resolveCoreSo(this, tag)
             val sysDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }.absolutePath
             val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
+            val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
+            PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
             PrettaCoreBridge.nativeSetScreenLayout("Left/Right")
             PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
             val loaded = if (romFile != null) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
@@ -104,7 +107,16 @@ class GamePlayActivity : AppCompatActivity() {
     private fun showGameScreen(title: String, tag: String) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0D0F14")) }
         val dm = resources.displayMetrics
-        var screenMode = 0 // 0=Horizontal Lado a Lado, 1=Vertical Centrado, 2=Amplio
+        var screenMode = 0
+        var lidClosed = false
+        var solarLevel = 5
+        val fpsBadge = TextView(this).apply {
+            text = "60 FPS"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C"))
+            setPadding(18, 8, 18, 8)
+            background = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.parseColor("#991E2025")) }
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { rightMargin = 160; topMargin = 18 }
+            visibility = if (PrettaStore.getBool(this@GamePlayActivity, "fps_hud", true)) View.VISIBLE else View.GONE
+        }
 
         val surfaceView = SurfaceView(this).apply {
             layoutParams = FrameLayout.LayoutParams(dm.widthPixels, (dm.heightPixels * 0.72f).toInt(), Gravity.CENTER)
@@ -151,6 +163,9 @@ class GamePlayActivity : AppCompatActivity() {
                     if (touchVisible) "Ocultar Controles Táctiles" else "Mostrar Controles Táctiles",
                     "Aplicar Código de Truco (Cheat)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
+                    if (lidClosed) "Abrir Tapa de la Consola (Lid Open)" else "Cerrar Tapa de la Consola (Lid Close)",
+                    "Soplar Micrófono (2 segundos)",
+                    "Sensor Solar GBA (Nivel: $solarLevel / 10)",
                     "Guardar y Salir al Menú"
                 )
                 AlertDialog.Builder(this@GamePlayActivity)
@@ -171,9 +186,13 @@ class GamePlayActivity : AppCompatActivity() {
                             3 -> {
                                 screenMode = (screenMode + 1) % 3
                                 when (screenMode) {
-                                    0 -> { PrettaCoreBridge.nativeSetScreenLayout("Left/Right"); surfaceView.layoutParams = FrameLayout.LayoutParams(dm.widthPixels, (dm.heightPixels * 0.72f).toInt(), Gravity.CENTER) }
+                                    0 -> { val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
+            PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
+            PrettaCoreBridge.nativeSetScreenLayout("Left/Right"); surfaceView.layoutParams = FrameLayout.LayoutParams(dm.widthPixels, (dm.heightPixels * 0.72f).toInt(), Gravity.CENTER) }
                                     1 -> { PrettaCoreBridge.nativeSetScreenLayout("Top/Bottom"); surfaceView.layoutParams = FrameLayout.LayoutParams((dm.heightPixels * 0.66f).toInt(), dm.heightPixels, Gravity.CENTER) }
-                                    2 -> { PrettaCoreBridge.nativeSetScreenLayout("Left/Right"); surfaceView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+                                    2 -> { val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
+            PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
+            PrettaCoreBridge.nativeSetScreenLayout("Left/Right"); surfaceView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
                                 }
                             }
                             4 -> fastForward = !fastForward
@@ -185,12 +204,25 @@ class GamePlayActivity : AppCompatActivity() {
                                 }.setNegativeButton("Cancelar", null).show()
                             }
                             7 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            8 -> exitGameCleanly()
+                            8 -> { lidClosed = !lidClosed; PrettaCoreBridge.nativeSetLidClosed(lidClosed); Toast.makeText(this@GamePlayActivity, if (lidClosed) "Tapa cerrada" else "Tapa abierta", Toast.LENGTH_SHORT).show() }
+                            9 -> {
+                                PrettaCoreBridge.nativeSetMicBlow(true)
+                                Toast.makeText(this@GamePlayActivity, "Soplando micrófono...", Toast.LENGTH_SHORT).show()
+                                Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 2000L)
+                            }
+                            10 -> {
+                                solarLevel = (solarLevel + 2) % 12
+                                if (solarLevel > 10) solarLevel = 0
+                                PrettaCoreBridge.nativeSetSolarLevel(solarLevel)
+                                Toast.makeText(this@GamePlayActivity, "Luz Solar GBA: $solarLevel / 10", Toast.LENGTH_SHORT).show()
+                            }
+                            11 -> exitGameCleanly()
                         }
                     }.show()
             }
         }
         frame.addView(menuPill)
+        frame.addView(fpsBadge)
 
         val styleIdx = PrettaStore.getInt(this, "pad_style", 0)
         val btnFill = when (styleIdx) { 1 -> "#422A2C30"; 2 -> "#66F27328"; else -> "#55F28BB2" }
@@ -307,12 +339,45 @@ class GamePlayActivity : AppCompatActivity() {
     private fun startEmuLoop() {
         if (running) return
         running = true
+        var fpsFrames = 0
+        var fpsLastMs = System.currentTimeMillis()
+        val fpsHud = findViewById<TextView>(android.R.id.text1)
         emuThread = Thread {
             while (running) {
                 if (paused) { try { Thread.sleep(40L) } catch (_: Exception) {}; continue }
                 val t0 = System.nanoTime()
                 PrettaCoreBridge.nativeStepFrame()
+                fpsFrames++
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - fpsLastMs >= 1000L) {
+                    val curFps = fpsFrames
+                    fpsFrames = 0; fpsLastMs = nowMs
+                    runOnUiThread {
+                        val rootV = window.decorView.findViewById<ViewGroup>(android.R.id.content)
+                        (rootV.getChildAt(0) as? FrameLayout)?.let { fl ->
+                            for (i in 0 until fl.childCount) {
+                                val tv = fl.getChildAt(i) as? TextView
+                                if (tv != null && tv.text.contains("FPS")) tv.text = "$curFps FPS"
+                            }
+                        }
+                    }
+                }
                 if (fastForward) PrettaCoreBridge.nativeStepFrame()
+                fpsFrames++
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - fpsLastMs >= 1000L) {
+                    val curFps = fpsFrames
+                    fpsFrames = 0; fpsLastMs = nowMs
+                    runOnUiThread {
+                        val rootV = window.decorView.findViewById<ViewGroup>(android.R.id.content)
+                        (rootV.getChildAt(0) as? FrameLayout)?.let { fl ->
+                            for (i in 0 until fl.childCount) {
+                                val tv = fl.getChildAt(i) as? TextView
+                                if (tv != null && tv.text.contains("FPS")) tv.text = "$curFps FPS"
+                            }
+                        }
+                    }
+                }
                 val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
                 val sleepMs = (16L - elapsedMs)
                 if (sleepMs > 0L) { try { Thread.sleep(sleepMs) } catch (_: Exception) {} }

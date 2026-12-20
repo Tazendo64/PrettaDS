@@ -24,6 +24,9 @@ static std::mutex g_mtx;
 static uint16_t g_joypadMask = 0;
 static int16_t g_touchX = 0, g_touchY = 0;
 static bool g_touchPressed = false;
+static bool g_lidClosed = false;
+static bool g_micBlow = false;
+static int g_solarLevel = 5;
 static int16_t g_analogX = 0, g_analogY = 0;
 static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 44100.0;
@@ -131,6 +134,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_screen_layout") { var->value = g_screenLayout.c_str(); return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
+            if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
+            if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
             if (k == "citra_resolution_factor") { var->value = "2x"; return true; }
@@ -219,7 +224,8 @@ static void cb_input_poll(void) {}
 static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port != 0) return 0;
     if (device == 1) {
-        if (id == 256) return (int16_t)g_joypadMask;
+        if (id == 14) return g_lidClosed ? 1 : 0;
+        if (id == 256) return (int16_t)(g_joypadMask | (g_lidClosed ? (1u << 14) : 0u));
         return (g_joypadMask & (1u << id)) ? 1 : 0;
     }
     if (device == 5 && index == 0) {
@@ -336,4 +342,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEn
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true;
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
+
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetLidClosed(JNIEnv*, jobject, jboolean c) { g_lidClosed = c; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl; }
 }
