@@ -32,6 +32,9 @@ class GamePlayActivity : AppCompatActivity() {
     private var editLayoutMode = false
     private var currentRomTitle = "PrettaDS"
     private var gameKey = "default"
+    private var romFileName = ""
+    private var sessionStartMs = 0L
+    @Volatile private var liveMicActive = false
     private var padLayerRef: FrameLayout? = null
     private var touchVisible = true
 
@@ -42,6 +45,7 @@ class GamePlayActivity : AppCompatActivity() {
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
         val slot2Uri = intent.getStringExtra("slot2_uri") ?: ""
         currentRomTitle = title
+        romFileName = android.net.Uri.parse(uriStr).lastPathSegment?.substringAfterLast('/') ?: title
         gameKey = title.replace(Regex("[^a-zA-Z0-9]"), "_")
 
         if (uriStr.isEmpty()) {
@@ -161,9 +165,26 @@ class GamePlayActivity : AppCompatActivity() {
                     }
                     return@setOnTouchListener true
                 }
-                val nx = (((ev.x / v.width.coerceAtLeast(1)) * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
-                val ny = (((ev.y / v.height.coerceAtLeast(1)) * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
-                PrettaCoreBridge.nativeSetTouch(nx, ny, ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE); true
+                val down = (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE)
+                if (!down) { PrettaCoreBridge.nativeSetTouch(0, 0, false); return@setOnTouchListener true }
+                val w = v.width.coerceAtLeast(1).toFloat(); val h = v.height.coerceAtLeast(1).toFloat()
+                var rx = ev.x / w; var ry = ev.y / h
+                if (tag != "GBA") {
+                    if (layoutStr == "Left/Right") {
+                        val touchOnRight = !swapScreens
+                        if (touchOnRight && rx < 0.5f) return@setOnTouchListener true
+                        if (!touchOnRight && rx > 0.5f) return@setOnTouchListener true
+                        rx = if (touchOnRight) (rx - 0.5f) * 2f else rx * 2f
+                    } else {
+                        val touchOnBottom = !swapScreens
+                        if (touchOnBottom && ry < 0.5f) return@setOnTouchListener true
+                        if (!touchOnBottom && ry > 0.5f) return@setOnTouchListener true
+                        ry = if (touchOnBottom) (ry - 0.5f) * 2f else ry * 2f
+                    }
+                }
+                val nx = ((rx * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
+                val ny = ((ry * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
+                PrettaCoreBridge.nativeSetTouch(nx, ny, true); true
             }
         }
         frame.addView(glView)
@@ -217,6 +238,7 @@ class GamePlayActivity : AppCompatActivity() {
                     if (fastForward) "Desactivar Avance Rápido (1x)" else "Activar Avance Rápido (2x)",
                     if (lidClosed) "Abrir Tapa (Lid Open)" else "Cerrar Tapa (Lid Close)",
                     "Soplar Micrófono • Solar GBA ($solarLevel/10)",
+                    if (liveMicActive) "Desactivar Micrófono Real en Vivo" else "Activar Micrófono Real en Vivo (Voz/Soplido)",
                     "Base de Datos de Trucos (.cht / Casillas)",
                     if (customTex) "Texturas Personalizadas HD: Activadas" else "Texturas Personalizadas HD: Desactivadas",
                     "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
@@ -266,12 +288,38 @@ class GamePlayActivity : AppCompatActivity() {
                                 Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1500L)
                                 setPausedState(false)
                             }
-                            11 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
-                            12 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
-                            13 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
-                            14 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
-                            15 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            16 -> exitGameCleanly()
+                            11 -> {
+                                liveMicActive = !liveMicActive
+                                if (liveMicActive) {
+                                    if (androidx.core.content.ContextCompat.checkSelfPermission(this@GamePlayActivity, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                        androidx.core.app.ActivityCompat.requestPermissions(this@GamePlayActivity, arrayOf(android.Manifest.permission.RECORD_AUDIO), 99)
+                                        liveMicActive = false
+                                    } else {
+                                        Thread {
+                                            try {
+                                                val rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, 16000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, 2048)
+                                                val buf = ShortArray(1024)
+                                                rec.startRecording()
+                                                while (liveMicActive && running) {
+                                                    val n = rec.read(buf, 0, buf.size)
+                                                    var peak = 0
+                                                    for (i in 0 until n) { val a = kotlin.math.abs(buf[i].toInt()); if (a > peak) peak = a }
+                                                    PrettaCoreBridge.nativeSetMicLevel(peak)
+                                                }
+                                                rec.stop(); rec.release(); PrettaCoreBridge.nativeSetMicBlow(false)
+                                            } catch (_: Exception) {}
+                                        }.start()
+                                        Toast.makeText(this@GamePlayActivity, "Micrófono real activo (habla o sopla)", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                setPausedState(false)
+                            }
+                            12 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
+                            13 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
+                            14 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
+                            15 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
+                            16 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            17 -> exitGameCleanly()
                         }
                     }.show()
             }
@@ -341,6 +389,7 @@ class GamePlayActivity : AppCompatActivity() {
     private fun startEmuLoop() {
         if (running) return
         running = true
+        if (sessionStartMs == 0L) sessionStartMs = System.currentTimeMillis()
         var fpsFrames = 0; var fpsLastMs = System.currentTimeMillis()
         val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         val rumbleOn = PrettaStore.getBool(this, "rumble_en", true)
@@ -382,7 +431,12 @@ class GamePlayActivity : AppCompatActivity() {
     }
 
     private fun exitGameCleanly() {
-        running = false
+        running = false; liveMicActive = false
+        if (sessionStartMs > 0L) {
+            val addedMins = ((System.currentTimeMillis() - sessionStartMs) / 60000L).toInt().coerceAtLeast(1)
+            val prev = PrettaStore.getInt(this, "playtime_$romFileName", 0)
+            PrettaStore.setInt(this, "playtime_$romFileName", prev + addedMins)
+        }
         PrettaSaveManager.saveSlot(this, currentRomTitle, 5)
         PrettaCoreBridge.nativeUnload()
         Thread { PrettaCoreBridge.syncSavesToDrive(this) }.start()

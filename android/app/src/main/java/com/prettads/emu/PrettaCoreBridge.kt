@@ -39,6 +39,7 @@ object PrettaCoreBridge {
     external fun nativeSetConsoleMode(mode: String)
     external fun nativeSetLidClosed(closed: Boolean)
     external fun nativeSetMicBlow(blowing: Boolean)
+    external fun nativeSetMicLevel(amp: Int)
     external fun nativeSetSolarLevel(level: Int)
     external fun nativeSetDualSlotGba(gbaPath: String)
     external fun nativeSetNetworkConfig(dnsIp: String)
@@ -73,6 +74,20 @@ object PrettaCoreBridge {
             val name = doc?.name ?: "game_run$ext"
             val out = File(cacheRomDir, name)
             ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
+            if (name.lowercase().endsWith(".zip") && out.exists()) {
+                java.util.zip.ZipInputStream(out.inputStream()).use { zis ->
+                    var ze = zis.nextEntry
+                    while (ze != null) {
+                        val zn = ze.name.lowercase()
+                        if (!ze.isDirectory && (zn.endsWith(".nds") || zn.endsWith(".dsi") || zn.endsWith(".gba") || zn.endsWith(".3ds") || zn.endsWith(".cci") || zn.endsWith(".cxi"))) {
+                            val extracted = File(cacheRomDir, File(ze.name).name)
+                            FileOutputStream(extracted).use { fos -> zis.copyTo(fos) }
+                            if (extracted.exists() && extracted.length() > 0L) return extracted
+                        }
+                        zis.closeEntry(); ze = zis.nextEntry
+                    }
+                }
+            }
             if (out.exists() && out.length() > 0L) out else null
         } catch (_: Exception) { null }
     }

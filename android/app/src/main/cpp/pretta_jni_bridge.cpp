@@ -467,4 +467,8 @@ JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumbl
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCustomTextures(JNIEnv*, jobject, jboolean en) { g_customTextures = en; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBezelTheme(JNIEnv*, jobject, jint b) { g_bezelTheme = b; }
+
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicLevel(JNIEnv*, jobject, jint amp) {
+    g_micBlow = (amp > 1800);
+}
 }
