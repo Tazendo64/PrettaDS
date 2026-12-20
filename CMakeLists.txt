@@ -24,3 +24,4 @@ target_include_directories(PrettaDS PRIVATE
     ${IMGUI_DIR}/backends
 )
 target_link_libraries(PrettaDS PRIVATE ${SDL2_LIBRARIES} OpenGL::GL dl)
+file(COPY ${CMAKE_SOURCE_DIR}/assets DESTINATION ${CMAKE_BINARY_DIR})

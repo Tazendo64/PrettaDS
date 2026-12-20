@@ -11,6 +11,8 @@
 #include "retro_achievements.hpp"
 #include "media_profiles.hpp"
 #include "hardware_tier.hpp"
+#include "modern_theme.hpp"
+#include "pretta_mascot.hpp"
 #include <filesystem>
 #include <vector>
 #include <string>
@@ -33,7 +35,8 @@ struct AppState {
     std::vector<std::string> romFiles;
     bool showMenu = true, showTouch = true;
     bool dsiMode = false;
-    int saveSlot = 1, targetFps = 60, fastForward = 1, slot2Idx = 0, linkedDsIdx = 0, listeningBtnId = -1, deviceProfile = 0;
+    int saveSlot = 1, targetFps = 60, fastForward = 1, slot2Idx = 0, linkedDsIdx = 0, listeningBtnId = -1, deviceProfile = 0, libFilterTab = 0;
+    char searchRomBuf[64] = "";
     float uiScaleFactor = 1.0f, btnScale = 1.0f;
     bool isFullscreen = false;
     std::string kbStatus = "Teclado USB / Bluetooth listo (F1-F11 y TAB)";
@@ -208,6 +211,9 @@ int main(int argc, char* argv[]) {
     ImGuiIO& io = ImGui::GetIO();
     io.FontGlobalScale = 1.35f;
     ImGui::StyleColorsDark();
+    ApplyPrettaModernTheme();
+    ApplyPrettaMascotColors();
+    SetPrettaWindowIcon(window);
 
     ImGui_ImplSDL2_InitForOpenGL(window, glContext);
     ImGui_ImplOpenGL2_Init();
@@ -350,7 +356,14 @@ int main(int argc, char* argv[]) {
             ImGui::SetNextWindowPos(ImVec2(10, 35), ImGuiCond_FirstUseEver);
             ImGui::SetNextWindowSize(ImVec2(340, 480), ImGuiCond_FirstUseEver);
             ImGui::Begin("Panel PrettaDS", &state.showMenu);
-            ImGui::TextWrapped("%s", state.statusMsg.c_str());
+            {
+                ImVec2 pPos = ImGui::GetCursorScreenPos();
+                DrawPrettaMascotBadge(ImGui::GetWindowDrawList(), ImVec2(pPos.x + 24.0f, pPos.y + 24.0f), 1.05f);
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 56.0f);
+                ImGui::TextColored(ImVec4(0.95f, 0.62f, 0.26f, 1.0f), "PrettaDS Mascot Edition");
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 56.0f);
+                ImGui::TextWrapped("%s", state.statusMsg.c_str());
+            }
             ImGui::TextColored({0.45f, 0.95f, 0.65f, 1.0f}, "%s (%d Nucleos)", state.tier.tierStatus.c_str(), state.tier.detectedCores);
             ImGui::Separator();
 
@@ -527,7 +540,52 @@ int main(int argc, char* argv[]) {
                 }
                 ImGui::TextWrapped("Vincular partida DS/DSi hacia 3DS (Trasladador / StreetPass):");
                 std::vector<std::string> dsList = { "Ninguna ROM DS/DSi" };
-                for (const auto& r : state.romFiles) {
+                ImGui::InputTextWithHint("##SearchRom", "Buscar juego en biblioteca...", state.searchRomBuf, 64);
+            ImGui::SameLine();
+            if (ImGui::Button("Refrescar", {95, 30})) RefreshRoms(state);
+            const char* filterTabs[] = { "Todos", "3DS", "DS", "DSi", "GBA" };
+            for (int ft = 0; ft < 5; ++ft) {
+                if (ft > 0) ImGui::SameLine();
+                if (state.libFilterTab == ft) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.95f, 0.48f, 0.16f, 1.0f));
+                if (ImGui::Button(filterTabs[ft], {62, 28})) state.libFilterTab = ft;
+                if (state.libFilterTab == ft) ImGui::PopStyleColor();
+            }
+            int cols = (w > 850 && !state.core.gameRunning) ? 3 : ((w > 550 && !state.core.gameRunning) ? 2 : 1);
+            int cardIdx = 0;
+            for (const auto& r : state.romFiles) {
+                std::string ext = fs::path(r).extension().string();
+                for (char& ch : ext) ch = (char)std::tolower((unsigned char)ch);
+                if (state.libFilterTab == 1 && ext != ".3ds" && ext != ".cci") continue;
+                if (state.libFilterTab == 2 && ext != ".nds") continue;
+                if (state.libFilterTab == 3 && ext != ".dsi" && ext != ".nds") continue;
+                if (state.libFilterTab == 4 && ext != ".gba") continue;
+                if (std::strlen(state.searchRomBuf) > 0 && r.find(state.searchRomBuf) == std::string::npos) continue;
+
+                if (cols > 1 && (cardIdx % cols) != 0) ImGui::SameLine();
+                cardIdx++;
+
+                ImVec4 badgeCol = (ext == ".3ds" || ext == ".cci") ? ImVec4(0.95f, 0.45f, 0.15f, 1.0f) :
+                                  (ext == ".gba" ? ImVec4(0.45f, 0.35f, 0.85f, 1.0f) : ImVec4(0.18f, 0.65f, 0.95f, 1.0f));
+                const char* badgeTxt = (ext == ".3ds" || ext == ".cci") ? "[N3DS]" : (ext == ".gba" ? "[GBA]" : "[NDS/DSi]");
+
+                ImGui::PushID(r.c_str());
+                ImGui::PushStyleColor(ImGuiCol_Button, state.selectedRom == r ? ImVec4(0.24f, 0.32f, 0.46f, 1.0f) : ImVec4(0.15f, 0.18f, 0.25f, 1.0f));
+                float cardW = cols > 1 ? ((ImGui::GetContentRegionAvail().x - (cols - 1) * 10.0f) / (float)cols) : -1.0f;
+                std::string btnLabel = std::string(badgeTxt) + "  " + fs::path(r).stem().string();
+                if (ImGui::Button(btnLabel.c_str(), {cardW, 48.0f})) {
+                    state.selectedRom = r;
+                    AutoDetectConsole(state, r);
+                    int lay = (int)state.layout;
+                    if (state.mp.LoadGameProfile(state.homeDir + "/PrettaDS", r,
+                        state.targetFps, state.vis.shaderIdx, state.hw.internalScale, lay, state.mp.masterVolume)) {
+                        state.layout = (LayoutMode)lay;
+                        LibretroCore::hdScaleFactor = state.hw.internalScale;
+                    }
+                }
+                ImGui::PopStyleColor();
+                ImGui::PopID();
+            }
+            if (false) for (const auto& r : state.romFiles) {
                     if (r.find(".nds") != std::string::npos || r.find(".dsi") != std::string::npos) dsList.push_back(r);
                 }
                 if (state.linkedDsIdx >= (int)dsList.size()) state.linkedDsIdx = 0;
