@@ -176,7 +176,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" || k == "melonds_threaded_renderer" ||
                 k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" ||
                 k == "melonds_jit_fast_memory" || k == "citra_use_cpu_jit" ||
-                k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
+                k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
                 var->value = "enabled"; return true;
             }
             if (k == "melonds_console_mode") { var->value = g_consoleMode.c_str(); return true; }

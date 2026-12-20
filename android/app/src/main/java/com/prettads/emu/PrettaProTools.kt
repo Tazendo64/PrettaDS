@@ -103,7 +103,28 @@ object PrettaProTools {
                                 val reqLine = reader.readLine() ?: ""
                                 val out = client.getOutputStream()
                                 val savDir = File(activity.getExternalFilesDir(null), "saves").apply { mkdirs() }
-                                if (reqLine.startsWith("GET /sav/")) {
+                                if (reqLine.startsWith("POST /upload/")) {
+                                    val fname = reqLine.removePrefix("POST /upload/").substringBefore(" ")
+                                    var contentLen = 0
+                                    var hLine = reader.readLine()
+                                    while (!hLine.isNullOrEmpty()) {
+                                        if (hLine.lowercase().startsWith("content-length:")) {
+                                            contentLen = hLine.substringAfter(":").trim().toIntOrNull() ?: 0
+                                        }
+                                        hLine = reader.readLine()
+                                    }
+                                    if (contentLen > 0 && fname.isNotEmpty()) {
+                                        val charBuf = CharArray(contentLen)
+                                        var readTotal = 0
+                                        while (readTotal < contentLen) {
+                                            val r = reader.read(charBuf, readTotal, contentLen - readTotal)
+                                            if (r <= 0) break
+                                            readTotal += r
+                                        }
+                                        File(savDir, fname).writeBytes(String(charBuf, 0, readTotal).toByteArray(Charsets.ISO_8859_1))
+                                    }
+                                    out.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK".toByteArray())
+                                } else if (reqLine.startsWith("GET /sav/")) {
                                     val fname = reqLine.removePrefix("GET /sav/").substringBefore(" ")
                                     val target = File(savDir, fname)
                                     if (target.exists()) {

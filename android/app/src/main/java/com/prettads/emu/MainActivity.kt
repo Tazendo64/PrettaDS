@@ -293,6 +293,7 @@ class MainActivity : AppCompatActivity() {
                             "EJECUTAR GBA EN MODO NINTENDO 3DS",
                             "RENOMBRAR TITULO",
                             "CREAR ACCESO DIRECTO EN INICIO",
+                            "TRANSFERIR PARTIDA (DS / DSi / 3DS)",
                             "RESPALDAR PARTIDA (.SAV) EN DRIVE",
                             "ELIMINAR ROM DE LA LISTA"
                         ) else arrayOf(
@@ -300,6 +301,7 @@ class MainActivity : AppCompatActivity() {
                             "VINCULAR CARTUCHO GBA SLOT-2",
                             "RENOMBRAR TITULO",
                             "CREAR ACCESO DIRECTO EN INICIO",
+                            "TRANSFERIR PARTIDA (DS / DSi / 3DS)",
                             "RESPALDAR PARTIDA (.SAV) EN DRIVE",
                             "ELIMINAR ROM DE LA LISTA"
                         )
@@ -350,8 +352,9 @@ class MainActivity : AppCompatActivity() {
                                         val scInfo = ShortcutInfoCompat.Builder(this@MainActivity, "rom_${item.fileName.hashCode()}").setShortLabel(customName).setIcon(icon).setIntent(scIntent).build()
                                         ShortcutManagerCompat.requestPinShortcut(this@MainActivity, scInfo, null)
                                     }
-                                    6 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "SINCRONIZANDO CON DRIVE...", Toast.LENGTH_SHORT).show() }
-                                    7 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
+                                    6 -> PrettaSaveTransfer.showTransferDialog(this@MainActivity, customName, item.fileName, item.consoleTag)
+                                    7 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "SINCRONIZANDO CON DRIVE...", Toast.LENGTH_SHORT).show() }
+                                    8 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
                                 }
                                 return@setItems
                             }
