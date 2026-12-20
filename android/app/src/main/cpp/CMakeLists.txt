@@ -5,5 +5,6 @@ add_library(prettads_core SHARED pretta_jni_bridge.cpp)
 
 find_library(log-lib log)
 find_library(android-lib android)
+find_library(opensles-lib OpenSLES)
 
-target_link_libraries(prettads_core ${log-lib} ${android-lib} dl)
+target_link_libraries(prettads_core ${log-lib} ${android-lib} ${opensles-lib} dl)

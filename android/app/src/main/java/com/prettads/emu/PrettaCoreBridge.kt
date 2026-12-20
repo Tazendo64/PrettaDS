@@ -23,6 +23,8 @@ object PrettaCoreBridge {
     external fun nativeGetSampleRate(): Int
     external fun nativeUnload()
     external fun nativeGetLastError(): String
+    external fun nativeSetMuted(muted: Boolean)
+    external fun nativeSetScreenLayout(layout: String)
     external fun nativeSetDualSlotGba(gbaPath: String)
     external fun nativeSetNetworkConfig(dnsIp: String)
 

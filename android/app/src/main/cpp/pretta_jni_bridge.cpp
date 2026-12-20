@@ -1,7 +1,8 @@
 #include <jni.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
-#include <android/log.h>
+#include <SLES/OpenSLES.h>
+#include <SLES/OpenSLES_Android.h>
 #include <dlfcn.h>
 #include <cstring>
 #include <cstdint>
@@ -20,8 +21,6 @@ struct retro_system_av_info {
 static void* g_coreHandle = nullptr;
 static ANativeWindow* g_window = nullptr;
 static std::mutex g_mtx;
-static std::mutex g_audMtx;
-static std::vector<int16_t> g_audioRing;
 static uint16_t g_joypadMask = 0;
 static int16_t g_touchX = 0, g_touchY = 0;
 static bool g_touchPressed = false;
@@ -29,29 +28,86 @@ static int16_t g_analogX = 0, g_analogY = 0;
 static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 44100.0;
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
-static std::string g_romTitle = "PRETTADS";
+static std::string g_screenLayout = "Left/Right";
 static bool g_gameLoaded = false;
 static bool g_builtinFallback = false;
 static uint32_t g_frameCounter = 0;
 
-static void (*p_retro_init)(void) = nullptr;
-static void (*p_retro_deinit)(void) = nullptr;
-static void (*p_retro_set_environment)(bool (*)(unsigned, void*)) = nullptr;
-static void (*p_retro_set_video_refresh)(void (*)(const void*, unsigned, unsigned, size_t)) = nullptr;
-static void (*p_retro_set_audio_sample)(void (*)(int16_t, int16_t)) = nullptr;
-static void (*p_retro_set_audio_sample_batch)(size_t (*)(const int16_t*, size_t)) = nullptr;
-static void (*p_retro_set_input_poll)(void (*)(void)) = nullptr;
-static void (*p_retro_set_input_state)(int16_t (*)(unsigned, unsigned, unsigned, unsigned)) = nullptr;
-static bool (*p_retro_load_game)(const struct retro_game_info*) = nullptr;
-static bool (*p_retro_load_game_special)(unsigned, const struct retro_game_info*, size_t) = nullptr;
-static void (*p_retro_unload_game)(void) = nullptr;
-static void (*p_retro_run)(void) = nullptr;
-static void (*p_retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
-static size_t (*p_retro_serialize_size)(void) = nullptr;
-static bool (*p_retro_serialize)(void*, size_t) = nullptr;
-static bool (*p_retro_unserialize)(const void*, size_t) = nullptr;
-static void (*p_retro_cheat_reset)(void) = nullptr;
-static void (*p_retro_cheat_set)(unsigned, bool, const char*) = nullptr;
+// OpenSL ES Audio nativo de baja latencia
+static SLObjectItf slEngineObj = nullptr;
+static SLEngineItf slEngine = nullptr;
+static SLObjectItf slOutMix = nullptr;
+static SLObjectItf slPlayerObj = nullptr;
+static SLPlayItf slPlay = nullptr;
+static SLAndroidSimpleBufferQueueItf slBufQ = nullptr;
+static int16_t slBufs[2][2048];
+static int slCurBuf = 0;
+static std::mutex slMtx;
+static std::vector<int16_t> slRing;
+static bool slMuted = false;
+
+static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
+    std::lock_guard<std::mutex> lk(slMtx);
+    int16_t* dst = slBufs[slCurBuf];
+    slCurBuf ^= 1;
+    memset(dst, 0, sizeof(slBufs[0]));
+    if (!slMuted && !slRing.empty()) {
+        size_t n = slRing.size() < 2048 ? slRing.size() : 2048;
+        memcpy(dst, slRing.data(), n * sizeof(int16_t));
+        slRing.erase(slRing.begin(), slRing.begin() + n);
+    }
+    (*bq)->Enqueue(bq, dst, sizeof(slBufs[0]));
+}
+
+static void initOpenSL(int rate) {
+    if (slPlayerObj) return;
+    if (slCreateEngine(&slEngineObj, 0, nullptr, 0, nullptr, nullptr) != SL_RESULT_SUCCESS) return;
+    (*slEngineObj)->Realize(slEngineObj, SL_BOOLEAN_FALSE);
+    (*slEngineObj)->GetInterface(slEngineObj, SL_IID_ENGINE, &slEngine);
+    (*slEngine)->CreateOutputMix(slEngine, &slOutMix, 0, nullptr, nullptr);
+    (*slOutMix)->Realize(slOutMix, SL_BOOLEAN_FALSE);
+
+    SLDataLocator_AndroidSimpleBufferQueue locQ = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 2};
+    SLDataFormat_PCM fmt = {
+        SL_DATAFORMAT_PCM, 2, (SLuint32)(rate * 1000),
+        SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16,
+        SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN
+    };
+    SLDataSource src = {&locQ, &fmt};
+    SLDataLocator_OutputMix locOut = {SL_DATALOCATOR_OUTPUTMIX, slOutMix};
+    SLDataSink snk = {&locOut, nullptr};
+    const SLInterfaceID ids[1] = {SL_IID_BUFFERQUEUE};
+    const SLboolean req[1] = {SL_BOOLEAN_TRUE};
+
+    if ((*slEngine)->CreateAudioPlayer(slEngine, &slPlayerObj, &src, &snk, 1, ids, req) == SL_RESULT_SUCCESS) {
+        (*slPlayerObj)->Realize(slPlayerObj, SL_BOOLEAN_FALSE);
+        (*slPlayerObj)->GetInterface(slPlayerObj, SL_IID_PLAY, &slPlay);
+        (*slPlayerObj)->GetInterface(slPlayerObj, SL_IID_BUFFERQUEUE, &slBufQ);
+        (*slBufQ)->RegisterCallback(slBufQ, slCallback, nullptr);
+        memset(slBufs, 0, sizeof(slBufs));
+        (*slBufQ)->Enqueue(slBufQ, slBufs[0], sizeof(slBufs[0]));
+        (*slPlay)->SetPlayState(slPlay, SL_PLAYSTATE_PLAYING);
+    }
+}
+
+static void(*p_retro_init)(void) = nullptr;
+static void(*p_retro_deinit)(void) = nullptr;
+static void(*p_retro_set_environment)(bool(*)(unsigned, void*)) = nullptr;
+static void(*p_retro_set_video_refresh)(void(*)(const void*, unsigned, unsigned, size_t)) = nullptr;
+static void(*p_retro_set_audio_sample)(void(*)(int16_t, int16_t)) = nullptr;
+static void(*p_retro_set_audio_sample_batch)(size_t(*)(const int16_t*, size_t)) = nullptr;
+static void(*p_retro_set_input_poll)(void(*)(void)) = nullptr;
+static void(*p_retro_set_input_state)(int16_t(*)(unsigned, unsigned, unsigned, unsigned)) = nullptr;
+static bool(*p_retro_load_game)(const struct retro_game_info*) = nullptr;
+static bool(*p_retro_load_game_special)(unsigned, const struct retro_game_info*, size_t) = nullptr;
+static void(*p_retro_unload_game)(void) = nullptr;
+static void(*p_retro_run)(void) = nullptr;
+static void(*p_retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
+static size_t(*p_retro_serialize_size)(void) = nullptr;
+static bool(*p_retro_serialize)(void*, size_t) = nullptr;
+static bool(*p_retro_unserialize)(const void*, size_t) = nullptr;
+static void(*p_retro_cheat_reset)(void) = nullptr;
+static void(*p_retro_cheat_set)(unsigned, bool, const char*) = nullptr;
 
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
@@ -66,14 +122,14 @@ static bool cb_environment(unsigned cmd, void* data) {
             std::string k(var->key);
             if (k == "melonds_use_fw_settings" || k == "melonds_boot_directly" ||
                 k == "melonds_jit_enable" || k == "melonds_threaded_renderer" ||
-                k == "citra_use_cpu_jit" || k == "citra_use_virtual_sd" ||
-                k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
+                k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" ||
+                k == "melonds_jit_fast_memory" || k == "citra_use_cpu_jit" ||
+                k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
                 var->value = "enabled"; return true;
             }
             if (k == "melonds_console_mode") { var->value = "DS"; return true; }
-            if (k == "melonds_screen_layout") { var->value = "Left/Right"; return true; }
+            if (k == "melonds_screen_layout") { var->value = g_screenLayout.c_str(); return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
-            if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
@@ -88,28 +144,17 @@ static bool cb_environment(unsigned cmd, void* data) {
 static void render_builtin_frame() {
     std::lock_guard<std::mutex> lk(g_mtx);
     if (!g_window) return;
-    const int W = 256, H = 384;
+    const int W = 512, H = 192;
     ANativeWindow_setBuffersGeometry(g_window, W, H, WINDOW_FORMAT_RGBA_8888);
     ANativeWindow_Buffer buf;
     if (ANativeWindow_lock(g_window, &buf, nullptr) != 0) return;
-
     uint32_t* dst = (uint32_t*)buf.bits;
     g_frameCounter++;
     for (int y = 0; y < H && y < buf.height; ++y) {
         uint32_t* row = dst + y * buf.stride;
-        bool topScr = (y < 192);
         for (int x = 0; x < W && x < buf.width; ++x) {
-            uint8_t r = topScr ? 24 : 30;
-            uint8_t g = topScr ? 28 : 34;
-            uint8_t b = topScr ? 38 : 46;
-            if ((y == 191 || y == 192) || x < 3 || x >= W - 3 || y < 3 || y >= H - 3) {
-                r = 229; g = 154; b = 60; // Borde ambar Pretta
-            } else if (((x + (int)g_frameCounter) / 16 + y / 16) % 2 == 0) {
-                r += 6; g += 6; b += 8;
-            }
-            if (g_joypadMask != 0 && y > 170 && y < 186 && x > 20 && x < 236) {
-                r = 242; g = 139; b = 178; // Indicador rosa al pulsar botones
-            }
+            uint8_t r = (x < 256) ? 24 : 30, g = 28, b = 38;
+            if (x == 255 || x == 256 || x < 3 || x >= W - 3 || y < 3 || y >= H - 3) { r = 229; g = 154; b = 60; }
             row[x] = 0xFF000000u | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
         }
     }
@@ -126,18 +171,18 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
     if (ANativeWindow_lock(g_window, &buf, nullptr) != 0) return;
 
     uint32_t* dst = (uint32_t*)buf.bits;
+    unsigned maxW = width < (unsigned)buf.width ? width : (unsigned)buf.width;
     for (unsigned y = 0; y < height && y < (unsigned)buf.height; ++y) {
         uint32_t* rowDst = dst + y * buf.stride;
         if (g_pixelFormat == 1) {
             const uint32_t* rowSrc = (const uint32_t*)((const uint8_t*)data + y * pitch);
-            unsigned maxW = width < (unsigned)buf.width ? width : (unsigned)buf.width;
             for (unsigned x = 0; x < maxW; ++x) {
                 uint32_t c = rowSrc[x];
-                rowDst[x] = 0xFF000000u | ((c & 0x0000FF00u)) | ((c & 0x00FF0000u) >> 16) | ((c & 0x000000FFu) << 16);
+                rowDst[x] = 0xFF000000u | (c & 0x0000FF00u) | ((c & 0x00FF0000u) >> 16) | ((c & 0x000000FFu) << 16);
             }
         } else if (g_pixelFormat == 2) {
             const uint16_t* rowSrc = (const uint16_t*)((const uint8_t*)data + y * pitch);
-            for (unsigned x = 0; x < width && x < (unsigned)buf.width; ++x) {
+            for (unsigned x = 0; x < maxW; ++x) {
                 uint16_t c = rowSrc[x];
                 uint8_t r = ((c >> 11) & 0x1F) * 255 / 31;
                 uint8_t g = ((c >> 5) & 0x3F) * 255 / 63;
@@ -146,7 +191,7 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
             }
         } else {
             const uint16_t* rowSrc = (const uint16_t*)((const uint8_t*)data + y * pitch);
-            for (unsigned x = 0; x < width && x < (unsigned)buf.width; ++x) {
+            for (unsigned x = 0; x < maxW; ++x) {
                 uint16_t c = rowSrc[x];
                 uint8_t r = ((c >> 10) & 0x1F) * 255 / 31;
                 uint8_t g = ((c >> 5) & 0x1F) * 255 / 31;
@@ -159,14 +204,14 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
 }
 
 static void cb_audio_sample(int16_t l, int16_t r) {
-    std::lock_guard<std::mutex> lk(g_audMtx);
-    if (g_audioRing.size() < 32768) { g_audioRing.push_back(l); g_audioRing.push_back(r); }
+    std::lock_guard<std::mutex> lk(slMtx);
+    if (slRing.size() < 16384) { slRing.push_back(l); slRing.push_back(r); }
 }
 
 static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
-    std::lock_guard<std::mutex> lk(g_audMtx);
-    if (g_audioRing.size() < 32768) g_audioRing.insert(g_audioRing.end(), data, data + frames * 2);
+    std::lock_guard<std::mutex> lk(slMtx);
+    if (slRing.size() < 16384) slRing.insert(slRing.end(), data, data + frames * 2);
     return frames;
 }
 
@@ -192,13 +237,12 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
 extern "C" {
 JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetLastError(JNIEnv* env, jobject) { return env->NewStringUTF(g_lastError.c_str()); }
 JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetSampleRate(JNIEnv*, jobject) { return (jint)(g_sampleRate > 8000.0 ? g_sampleRate : 44100); }
-JNIEXPORT jshortArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDrainAudio(JNIEnv* env, jobject) {
-    std::lock_guard<std::mutex> lk(g_audMtx);
-    if (g_audioRing.empty()) return nullptr;
-    jshortArray arr = env->NewShortArray((jsize)g_audioRing.size());
-    env->SetShortArrayRegion(arr, 0, (jsize)g_audioRing.size(), g_audioRing.data());
-    g_audioRing.clear();
-    return arr;
+JNIEXPORT jshortArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDrainAudio(JNIEnv*, jobject) { return nullptr; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMuted(JNIEnv*, jobject, jboolean muted) { slMuted = muted; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetScreenLayout(JNIEnv* env, jobject, jstring jL) {
+    const char* p = env->GetStringUTFChars(jL, nullptr);
+    if (p) g_screenLayout = p;
+    env->ReleaseStringUTFChars(jL, p);
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSurface(JNIEnv* env, jobject, jobject surface) {
     std::lock_guard<std::mutex> lk(g_mtx);
@@ -213,7 +257,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
 
     g_sysDir = sysDir; g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
-    { std::lock_guard<std::mutex> lk(g_audMtx); g_audioRing.clear(); }
+    { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
 
     if (g_coreHandle) {
         if (p_retro_unload_game) p_retro_unload_game();
@@ -255,9 +299,9 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         }
     }
-
     if (!ok) { g_builtinFallback = true; ok = true; }
     g_gameLoaded = ok;
+    initOpenSL((int)(g_sampleRate > 8000.0 ? g_sampleRate : 44100));
 
     env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
     env->ReleaseStringUTFChars(jSysDir, sysDir); env->ReleaseStringUTFChars(jSaveDir, saveDir);
@@ -289,10 +333,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
     const char* c = env->GetStringUTFChars(jC, nullptr); p_retro_cheat_set(0, true, c); env->ReleaseStringUTFChars(jC, c);
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
-    g_gameLoaded = false; g_builtinFallback = false;
+    g_gameLoaded = false; g_builtinFallback = false; slMuted = true;
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
-
-JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetFrameWidth(JNIEnv*, jobject) { return 512; }
-JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetFrameHeight(JNIEnv*, jobject) { return 192; }
 }

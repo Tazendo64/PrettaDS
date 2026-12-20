@@ -6,9 +6,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,10 +18,12 @@ import java.io.File
 
 class GamePlayActivity : AppCompatActivity() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var emuThread: Thread? = null
-    private var audioTrack: AudioTrack? = null
     private var fastForward = false
     private var currentRomTitle = "PrettaDS"
+    private var padLayerRef: FrameLayout? = null
+    private var touchVisible = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,8 +34,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         if (uriStr.isEmpty()) {
             Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", Toast.LENGTH_LONG).show()
-            finish()
-            return
+            finish(); return
         }
         showAnimatedLoadingSplash(title, tag, uriStr)
     }
@@ -48,7 +46,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         val bgArtwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; alpha = 0.20f
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(ImageView(this@GamePlayActivity).apply {
                 if (bannerBmp != null) setImageBitmap(bannerBmp) else setImageResource(R.drawable.ic_launcher)
                 layoutParams = LinearLayout.LayoutParams(420, 420)
@@ -57,42 +55,28 @@ class GamePlayActivity : AppCompatActivity() {
         }
         root.addView(bgArtwork)
 
-        val vignette = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#E60D0F14"), Color.parseColor("#99141820"), Color.parseColor("#E60D0F14")))
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
-        }
-        root.addView(vignette)
-
         val bannerBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(44, 34, 52, 34)
             background = GradientDrawable().apply { cornerRadius = 26f; setColor(Color.parseColor("#CC1A1D24")); setStroke(3, Color.parseColor("#E59A3C")) }
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
             translationX = -140f; alpha = 0f
         }
-
-        val badge = TextView(this).apply {
+        bannerBox.addView(TextView(this).apply {
             text = if (bannerBmp != null) "" else tag; textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = if (bannerBmp != null) BitmapDrawable(resources, bannerBmp) else GradientDrawable().apply { cornerRadius = 24f; setColor(Color.parseColor(hex)) }
             layoutParams = LinearLayout.LayoutParams(132, 132)
-        }
-        bannerBox.addView(badge)
+        })
 
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 0, 0, 0) }
         textCol.addView(TextView(this).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F28BB2")) })
-
         val loadingRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 4, 0, 6) }
         loadingRow.addView(TextView(this).apply { text = "LOADING "; textSize = 26f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
-
-        val dots = List(3) { idx ->
-            TextView(this).apply { text = "● "; textSize = 16f; setTextColor(Color.parseColor(if (idx == 1) "#F28BB2" else "#E59A3C")) }.also { loadingRow.addView(it) }
-        }
+        val dots = List(3) { idx -> TextView(this).apply { text = "● "; textSize = 16f; setTextColor(Color.parseColor(if (idx == 1) "#F28BB2" else "#E59A3C")) }.also { loadingRow.addView(it) } }
         textCol.addView(loadingRow)
+        val statusDataTv = TextView(this).apply { text = "Iniciando OpenSL ES Audio y Motor $tag..."; textSize = 13f; setTextColor(Color.parseColor("#9AA0AB")) }
+        textCol.addView(statusDataTv); bannerBox.addView(textCol); root.addView(bannerBox); setContentView(root)
 
-        val statusDataTv = TextView(this).apply { text = "Preparando ROM ($tag), Audio y BIOS..."; textSize = 13f; setTextColor(Color.parseColor("#9AA0AB")) }
-        textCol.addView(statusDataTv)
-        bannerBox.addView(textCol); root.addView(bannerBox); setContentView(root)
-
-        bannerBox.animate().translationX(0f).alpha(1f).setDuration(480L).setInterpolator(DecelerateInterpolator()).start()
+        bannerBox.animate().translationX(0f).alpha(1f).setDuration(450L).setInterpolator(DecelerateInterpolator()).start()
         dots.forEachIndexed { idx, dotView ->
             ObjectAnimator.ofFloat(dotView, "translationY", 0f, -12f, 0f).apply { duration = 600L; startDelay = (idx * 140).toLong(); repeatCount = ValueAnimator.INFINITE; start() }
         }
@@ -102,29 +86,28 @@ class GamePlayActivity : AppCompatActivity() {
             val coreSo = PrettaCoreBridge.resolveCoreSo(this, tag)
             val sysDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }.absolutePath
             val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
-
-            runOnUiThread { statusDataTv.text = "Iniciando motor $tag (${File(coreSo).name})..." }
-            val coreExists = File(coreSo).exists()
+            PrettaCoreBridge.nativeSetScreenLayout("Left/Right")
+            PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
             val loaded = if (romFile != null) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {
-                    val msg = if (romFile == null) "Error al cargar ROM, por favor seleccione un archivo válido"
-                              else if (!coreExists) "Núcleo no encontrado en APK: ${File(coreSo).name}" else "No se pudo iniciar $tag: ${PrettaCoreBridge.nativeGetLastError()}"
-                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", Toast.LENGTH_LONG).show()
                     finish()
                 } else {
-                    bannerBox.animate().translationX(120f).alpha(0f).setDuration(240L).withEndAction { showGameScreen(title, tag) }.start()
+                    bannerBox.animate().translationX(120f).alpha(0f).setDuration(220L).withEndAction { showGameScreen(title, tag) }.start()
                 }
-            }, 600L)
+            }, 500L)
         }.start()
     }
 
     private fun showGameScreen(title: String, tag: String) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0D0F14")) }
+        val dm = resources.displayMetrics
+        var screenMode = 0 // 0=Horizontal Lado a Lado, 1=Vertical Centrado, 2=Amplio
 
         val surfaceView = SurfaceView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(dm.widthPixels, (dm.heightPixels * 0.72f).toInt(), Gravity.CENTER)
             holder.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceCreated(h: SurfaceHolder) { PrettaCoreBridge.nativeSetSurface(h.surface); startEmuLoop() }
                 override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) { PrettaCoreBridge.nativeSetSurface(h.surface) }
@@ -133,66 +116,85 @@ class GamePlayActivity : AppCompatActivity() {
             setOnTouchListener { v, ev ->
                 val nx = (((ev.x / v.width.coerceAtLeast(1)) * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
                 val ny = (((ev.y / v.height.coerceAtLeast(1)) * 2f - 1f) * 32767f).toInt().coerceIn(-32767, 32767)
-                val down = (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE)
-                PrettaCoreBridge.nativeSetTouch(nx, ny, down); true
+                PrettaCoreBridge.nativeSetTouch(nx, ny, ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE); true
             }
         }
         frame.addView(surfaceView)
 
-        var touchVisible = PrettaStore.getBool(this, "touch_vis", true)
+        touchVisible = PrettaStore.getBool(this, "touch_vis", true)
         val padLayer = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             visibility = if (touchVisible) View.VISIBLE else View.GONE
         }
+        padLayerRef = padLayer
 
-        // Boton Flotante de Menu Rapido en Partida (Save/Load States, Cheats, FF, Salir)
+        fun setPausedState(p: Boolean) {
+            paused = p
+            val soundOn = PrettaStore.getBool(this, "sound_en", true)
+            PrettaCoreBridge.nativeSetMuted(p || !soundOn)
+        }
+
         val menuPill = TextView(this).apply {
-            text = "MENU • PAUSA"; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(28, 12, 28, 12)
+            text = "II  PAUSA • MENÚ"; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
             background = GradientDrawable().apply { cornerRadius = 22f; setColor(Color.parseColor("#CC1E2025")); setStroke(2, Color.parseColor("#F28BB2")) }
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 14 }
             setOnClickListener {
+                setPausedState(true)
                 val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }
                 val statePath = File(savDir, "${currentRomTitle.replace(Regex("[^a-zA-Z0-9]"), "_")}.state").absolutePath
                 val opts = arrayOf(
+                    "▶ Reanudar Partida",
                     "Guardar Estado Rápido (Save State)",
                     "Cargar Estado Rápido (Load State)",
+                    "Cambiar Disposición de Pantalla",
                     if (fastForward) "Desactivar Avance Rápido (1x)" else "Activar Avance Rápido (2x)",
                     if (touchVisible) "Ocultar Controles Táctiles" else "Mostrar Controles Táctiles",
                     "Aplicar Código de Truco (Cheat)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
                     "Guardar y Salir al Menú"
                 )
-                AlertDialog.Builder(this@GamePlayActivity).setTitle(currentRomTitle).setItems(opts) { _, which ->
-                    when (which) {
-                        0 -> {
-                            val ok = PrettaCoreBridge.nativeSaveState(statePath)
-                            if (ok) Thread { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) }.start()
-                            Toast.makeText(this@GamePlayActivity, if (ok) "Estado guardado" else "No soportado por este núcleo", Toast.LENGTH_SHORT).show()
+                AlertDialog.Builder(this@GamePlayActivity)
+                    .setTitle("JUEGO PAUSADO • $currentRomTitle")
+                    .setOnDismissListener { if (running) setPausedState(false) }
+                    .setItems(opts) { _, which ->
+                        when (which) {
+                            0 -> setPausedState(false)
+                            1 -> {
+                                val ok = PrettaCoreBridge.nativeSaveState(statePath)
+                                if (ok) Thread { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) }.start()
+                                Toast.makeText(this@GamePlayActivity, if (ok) "Estado guardado" else "No soportado por este núcleo", Toast.LENGTH_SHORT).show()
+                            }
+                            2 -> {
+                                val ok = PrettaCoreBridge.nativeLoadState(statePath)
+                                Toast.makeText(this@GamePlayActivity, if (ok) "Estado cargado" else "No hay estado guardado aún", Toast.LENGTH_SHORT).show()
+                            }
+                            3 -> {
+                                screenMode = (screenMode + 1) % 3
+                                when (screenMode) {
+                                    0 -> { PrettaCoreBridge.nativeSetScreenLayout("Left/Right"); surfaceView.layoutParams = FrameLayout.LayoutParams(dm.widthPixels, (dm.heightPixels * 0.72f).toInt(), Gravity.CENTER) }
+                                    1 -> { PrettaCoreBridge.nativeSetScreenLayout("Top/Bottom"); surfaceView.layoutParams = FrameLayout.LayoutParams((dm.heightPixels * 0.66f).toInt(), dm.heightPixels, Gravity.CENTER) }
+                                    2 -> { PrettaCoreBridge.nativeSetScreenLayout("Left/Right"); surfaceView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+                                }
+                            }
+                            4 -> fastForward = !fastForward
+                            5 -> { touchVisible = !touchVisible; padLayer.visibility = if (touchVisible) View.VISIBLE else View.GONE }
+                            6 -> {
+                                val et = EditText(this@GamePlayActivity).apply { hint = "Código Action Replay / GameShark" }
+                                AlertDialog.Builder(this@GamePlayActivity).setTitle("Activar Cheat").setView(et).setPositiveButton("Aplicar") { _, _ ->
+                                    PrettaCoreBridge.nativeApplyCheat(et.text.toString().trim())
+                                }.setNegativeButton("Cancelar", null).show()
+                            }
+                            7 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            8 -> exitGameCleanly()
                         }
-                        1 -> {
-                            val ok = PrettaCoreBridge.nativeLoadState(statePath)
-                            Toast.makeText(this@GamePlayActivity, if (ok) "Estado cargado" else "No hay estado guardado aún", Toast.LENGTH_SHORT).show()
-                        }
-                        2 -> fastForward = !fastForward
-                        3 -> { touchVisible = !touchVisible; padLayer.visibility = if (touchVisible) View.VISIBLE else View.GONE }
-                        4 -> {
-                            val et = EditText(this@GamePlayActivity).apply { hint = "Código Action Replay / GameShark" }
-                            AlertDialog.Builder(this@GamePlayActivity).setTitle("Activar Cheat").setView(et).setPositiveButton("Aplicar") { _, _ ->
-                                PrettaCoreBridge.nativeApplyCheat(et.text.toString().trim())
-                                Toast.makeText(this@GamePlayActivity, "Truco aplicado", Toast.LENGTH_SHORT).show()
-                            }.setNegativeButton("Cancelar", null).show()
-                        }
-                        5 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                        6 -> exitGameCleanly()
-                    }
-                }.show()
+                    }.show()
             }
         }
         frame.addView(menuPill)
 
         val styleIdx = PrettaStore.getInt(this, "pad_style", 0)
         val btnFill = when (styleIdx) { 1 -> "#422A2C30"; 2 -> "#66F27328"; else -> "#55F28BB2" }
-        val btnStroke = when (styleIdx) { 1 -> "#66FFFFFF"; 2 -> "#E59A3C"; else -> "#E59A3C" }
+        val btnStroke = "#E59A3C"
 
         fun realPadBtn(label: String, retroId: Int, circle: Boolean, size: Int) = TextView(this).apply {
             text = label; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
@@ -213,22 +215,17 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
 
-        // Stick Analogico Virtual (Circle Pad) para 3DS
         if (tag.equals("3DS", ignoreCase = true)) {
             val stickBase = FrameLayout(this).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#33FFFFFF")); setStroke(3, Color.parseColor("#E59A3C")) }
                 layoutParams = FrameLayout.LayoutParams(210, 210, Gravity.CENTER_VERTICAL or Gravity.START).apply { leftMargin = 36 }
             }
-            val knob = View(this).apply {
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#CCF28BB2")) }
-                layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.CENTER)
-            }
+            val knob = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#CCF28BB2")) }; layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.CENTER) }
             stickBase.addView(knob)
             stickBase.setOnTouchListener { v, ev ->
                 val cx = v.width / 2f; val cy = v.height / 2f; val maxR = (v.width / 2f) - 24f
-                if (ev.action == MotionEvent.ACTION_UP || ev.action == MotionEvent.ACTION_CANCEL) {
-                    knob.translationX = 0f; knob.translationY = 0f; PrettaCoreBridge.nativeSetAnalog(0, 0)
-                } else {
+                if (ev.action == MotionEvent.ACTION_UP || ev.action == MotionEvent.ACTION_CANCEL) { knob.translationX = 0f; knob.translationY = 0f; PrettaCoreBridge.nativeSetAnalog(0, 0) }
+                else {
                     val dx = (ev.x - cx).coerceIn(-maxR, maxR); val dy = (ev.y - cy).coerceIn(-maxR, maxR)
                     knob.translationX = dx; knob.translationY = dy
                     PrettaCoreBridge.nativeSetAnalog(((dx / maxR) * 32767f).toInt(), ((dy / maxR) * 32767f).toInt())
@@ -262,34 +259,60 @@ class GamePlayActivity : AppCompatActivity() {
         frame.addView(padLayer); setContentView(frame)
     }
 
+    private fun mapKeyCodeToRetro(keyCode: Int): Int = when (keyCode) {
+        KeyEvent.KEYCODE_BUTTON_B -> 0
+        KeyEvent.KEYCODE_BUTTON_Y -> 1
+        KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BACK -> 2
+        KeyEvent.KEYCODE_BUTTON_START -> 3
+        KeyEvent.KEYCODE_DPAD_UP -> 4
+        KeyEvent.KEYCODE_DPAD_DOWN -> 5
+        KeyEvent.KEYCODE_DPAD_LEFT -> 6
+        KeyEvent.KEYCODE_DPAD_RIGHT -> 7
+        KeyEvent.KEYCODE_BUTTON_A -> 8
+        KeyEvent.KEYCODE_BUTTON_X -> 9
+        KeyEvent.KEYCODE_BUTTON_L1 -> 10
+        KeyEvent.KEYCODE_BUTTON_R1 -> 11
+        else -> -1
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val id = mapKeyCodeToRetro(keyCode)
+        if (id >= 0) {
+            if (PrettaStore.getBool(this, "auto_hide_pad", true) && touchVisible) {
+                touchVisible = false; padLayerRef?.visibility = View.GONE
+            }
+            PrettaCoreBridge.nativeSetButton(id, true); return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val id = mapKeyCodeToRetro(keyCode)
+        if (id >= 0) { PrettaCoreBridge.nativeSetButton(id, false); return true }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && event.action == MotionEvent.ACTION_MOVE) {
+            val ax = event.getAxisValue(MotionEvent.AXIS_X); val ay = event.getAxisValue(MotionEvent.AXIS_Y)
+            PrettaCoreBridge.nativeSetAnalog((ax * 32767f).toInt(), (ay * 32767f).toInt())
+            val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X); val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            PrettaCoreBridge.nativeSetButton(6, hx < -0.5f || ax < -0.5f); PrettaCoreBridge.nativeSetButton(7, hx > 0.5f || ax > 0.5f)
+            PrettaCoreBridge.nativeSetButton(4, hy < -0.5f || ay < -0.5f); PrettaCoreBridge.nativeSetButton(5, hy > 0.5f || ay > 0.5f)
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     private fun startEmuLoop() {
         if (running) return
         running = true
-        val soundOn = PrettaStore.getBool(this, "sound_en", true)
-        val vol = (PrettaStore.getInt(this, "master_vol", 90) / 100f).coerceIn(0f, 1f)
-        val rate = PrettaCoreBridge.nativeGetSampleRate().coerceIn(11025, 48000)
-
-        if (soundOn) {
-            try {
-                val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
-                audioTrack = AudioTrack.Builder()
-                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-                    .setBufferSizeInBytes(minBuf * 2)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build().apply { setVolume(vol); play() }
-            } catch (_: Exception) {}
-        }
-
         emuThread = Thread {
             while (running) {
+                if (paused) { try { Thread.sleep(40L) } catch (_: Exception) {}; continue }
                 val t0 = System.nanoTime()
                 PrettaCoreBridge.nativeStepFrame()
                 if (fastForward) PrettaCoreBridge.nativeStepFrame()
-                val pcm = PrettaCoreBridge.nativeDrainAudio()
-                if (pcm != null && pcm.isNotEmpty() && audioTrack != null && !fastForward) {
-                    try { audioTrack?.write(pcm, 0, pcm.size) } catch (_: Exception) {}
-                }
                 val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
                 val sleepMs = (16L - elapsedMs)
                 if (sleepMs > 0L) { try { Thread.sleep(sleepMs) } catch (_: Exception) {} }
@@ -298,17 +321,11 @@ class GamePlayActivity : AppCompatActivity() {
     }
 
     private fun exitGameCleanly() {
-        running = false
-        try { audioTrack?.stop(); audioTrack?.release(); audioTrack = null } catch (_: Exception) {}
-        PrettaCoreBridge.nativeUnload()
-        Thread { PrettaCoreBridge.syncSavesToDrive(this) }.start()
-        finish()
+        running = false; PrettaCoreBridge.nativeUnload()
+        Thread { PrettaCoreBridge.syncSavesToDrive(this) }.start(); finish()
     }
 
-    override fun onDestroy() {
-        running = false
-        try { audioTrack?.stop(); audioTrack?.release(); audioTrack = null } catch (_: Exception) {}
-        PrettaCoreBridge.nativeUnload()
-        super.onDestroy()
-    }
+    override fun onPause() { super.onPause(); paused = true; PrettaCoreBridge.nativeSetMuted(true) }
+    override fun onResume() { super.onResume(); paused = false; PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
+    override fun onDestroy() { running = false; PrettaCoreBridge.nativeUnload(); super.onDestroy() }
 }
