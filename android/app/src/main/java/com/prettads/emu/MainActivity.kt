@@ -221,10 +221,9 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { onClick() }
             }
         }
-        // 1. Resource files -> Carpetas | 2. Verde -> Archivos libres | 3. Naranja -> Google Drive
-        openRow.addView(actionPill("Open resource folders", "#2B2F38") { pickResourceFolderLauncher.launch(null) })
-        openRow.addView(actionPill("Open free ROM files", "#3EB85A") { pickFreeFilesLauncher.launch(arrayOf("*/*")) })
-        openRow.addView(actionPill("Open from Drive", "#E59A3C") { pickDriveFileLauncher.launch("*/*") })
+        // Solo 2 botones principales limpios: Open files (carpetas) y Open roms (archivos libres)
+        openRow.addView(actionPill("Open files", "#2B2F38") { pickResourceFolderLauncher.launch(null) })
+        openRow.addView(actionPill("Open roms", "#3EB85A") { pickFreeFilesLauncher.launch(arrayOf("*/*")) })
         rightCol.addView(openRow)
 
         if (PrettaStore.getBool(this, "show_extra_add_btns", true)) {
@@ -235,7 +234,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         emptyHint = TextView(this).apply {
-            text = "Sin juegos en $selectedConsole. Usa 'Open resource folders' para carpetas o el botón verde para archivos libres."; textSize = 13f; setTextColor(subCol); gravity = Gravity.CENTER; setPadding(24, 36, 24, 36)
+            text = "Sin juegos en $selectedConsole. Usa 'Open files' para carpetas o 'Open roms' para archivos libres."; textSize = 13f; setTextColor(subCol); gravity = Gravity.CENTER; setPadding(24, 36, 24, 36)
         }
         rightCol.addView(emptyHint)
 
