@@ -120,7 +120,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(24, 15, 24, 15)
             background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#F28BB2")) }
             addView(TextView(this@MainActivity).apply { text = "AJUSTES  "; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
-            addView(ImageView(this@MainActivity).apply { setImageResource(PrettaIcons.gear(this@MainActivity, 56)); layoutParams = LinearLayout.LayoutParams(44, 44) })
+            addView(ImageView(this@MainActivity).apply { setImageDrawable(PrettaIcons.gear(this@MainActivity, 56)); layoutParams = LinearLayout.LayoutParams(44, 44) })
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         topTabs.addView(settingsBtn)
