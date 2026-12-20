@@ -23,6 +23,7 @@ jobs:
           mkdir -p android/app/src/main/java/org/libsdl/app
           cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
           rm -rf android/app/src/main/cpp/SDL2
+          rm -rf sdl2_repo/android-project
           mv sdl2_repo android/app/src/main/cpp/SDL2
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
