@@ -120,7 +120,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(24, 15, 24, 15)
             background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#F28BB2")) }
             addView(TextView(this@MainActivity).apply { text = "AJUSTES  "; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_vec_settings); layoutParams = LinearLayout.LayoutParams(44, 44) })
+            addView(ImageView(this@MainActivity).apply { setImageResource(PrettaIcons.gear(this@MainActivity, 56)); layoutParams = LinearLayout.LayoutParams(44, 44) })
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         topTabs.addView(settingsBtn)
@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        leftCol.addView(leftVectorBtn(R.drawable.ic_vec_gamepad, "Activar DS / DSi") {
+        leftCol.addView(leftVectorBtn(PrettaIcons.gamepad(this, 68), "Activar DS / DSi") {
             val opts = arrayOf("Activar modo DS estándar", "Activar DSi (Experimental)", "Configurar Controles Táctiles")
             AlertDialog.Builder(this).setTitle("Modo de Consola y Mando").setItems(opts) { _, which ->
                 when (which) {
@@ -175,11 +175,11 @@ class MainActivity : AppCompatActivity() {
             }.show()
         })
 
-        leftCol.addView(leftVectorBtn(R.drawable.ic_vec_folder_plus, "Buscar Carpeta") {
+        leftCol.addView(leftVectorBtn(PrettaIcons.folderPlus(this, 68), "Buscar Carpeta") {
             pickResourceFolderLauncher.launch(null)
         })
 
-        leftCol.addView(leftVectorBtn(R.drawable.ic_vec_trash, if (deleteMode) "Borrar (${selectedForDelete.size})" else "Eliminar ROMs", deleteMode) {
+        leftCol.addView(leftVectorBtn(PrettaIcons.trash(this, 68), if (deleteMode) "Borrar (${selectedForDelete.size})" else "Eliminar ROMs", deleteMode) {
             if (!deleteMode) {
                 deleteMode = true; selectedForDelete.clear()
                 Toast.makeText(this, "Toca las ROMs a quitar y vuelve a pulsar Borrar", Toast.LENGTH_SHORT).show()
