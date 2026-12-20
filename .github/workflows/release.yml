@@ -29,13 +29,14 @@ jobs:
           gradle-version: 8.5
       - name: Compilar y Empaquetar PrettaDS.apk
         run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           cd android
-          gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-v1.2.0-Android.apk
+          gradle assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-v1.2.1-Android.apk
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-APK
-          path: PrettaDS-v1.2.0-Android.apk
+          path: PrettaDS-v1.2.1-Android.apk
 
   build-windows-exe:
     runs-on: ubuntu-latest
@@ -54,18 +55,18 @@ jobs:
             src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
             external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
             external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
-            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS-v1.2.0-Windows.exe
+            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS-v1.2.1-Windows.exe
           mkdir -p dist/PrettaDS
-          cp PrettaDS-v1.2.0-Windows.exe dist/PrettaDS/PrettaDS.exe
+          cp PrettaDS-v1.2.1-Windows.exe dist/PrettaDS/PrettaDS.exe
           cp $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r ../PrettaDS-v1.2.0-Windows-Portable.zip PrettaDS
+          cd dist && zip -r ../PrettaDS-v1.2.1-Windows-Portable.zip PrettaDS
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-Installer
           path: |
-            PrettaDS-v1.2.0-Windows.exe
-            PrettaDS-v1.2.0-Windows-Portable.zip
+            PrettaDS-v1.2.1-Windows.exe
+            PrettaDS-v1.2.1-Windows-Portable.zip
 
   build-linux-zip:
     runs-on: ubuntu-latest
@@ -82,11 +83,11 @@ jobs:
           mkdir -p dist/PrettaDS
           cp PrettaDS dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r ../PrettaDS-v1.2.0-Linux-Portable.zip PrettaDS
+          cd dist && zip -r ../PrettaDS-v1.2.1-Linux-Portable.zip PrettaDS
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-Installer
-          path: PrettaDS-v1.2.0-Linux-Portable.zip
+          path: PrettaDS-v1.2.1-Linux-Portable.zip
 
   publish-release:
     needs: [build-android-apk, build-windows-exe, build-linux-zip]
