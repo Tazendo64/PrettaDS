@@ -20,6 +20,8 @@ class SettingsActivity : AppCompatActivity() {
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             PrettaStore.setStr(this, "bios_uri", uri.toString())
+            val n = PrettaBiosManager.importFromTreeUri(this, uri)
+            Toast.makeText(this, "Se importaron $n archivos de sistema a /system", Toast.LENGTH_LONG).show()
             renderSettings()
         }
     }
@@ -195,8 +197,23 @@ class SettingsActivity : AppCompatActivity() {
             switchCard("bass_boost", "Refuerzo de Graves (Bass Boost)", "Mejora el sonido en altavoces de tablet y celular", true)
             switchCard("dev_mic", "Usar Micrófono del Dispositivo", "Permite soplar o hablar en juegos de DS y 3DS", true)
         } else if (subPage == 5) {
-            val bU = PrettaStore.getStr(this, "bios_uri", "")
-            choiceCard("Carpeta de BIOS y Firmware Obligatorios", "Selecciona carpeta con bios7.bin, firmware.bin, dsi_nand.bin y aes_keys.txt", if (bU.isEmpty()) "Vincular Carpeta" else "Vinculada") { biosPicker.launch(null) }
+            val statusTxt = PrettaBiosManager.getStatusSummary(this)
+            choiceCard("Importar Carpeta de BIOS y Firmware", "Escanea y copia bios7.bin, bios9.bin, firmware.bin, dsi_nand.bin, gba_bios.bin y aes_keys.txt", statusTxt) { biosPicker.launch(null) }
+            choiceCard("Ver Estado y Ruta Interna de BIOS", "Comprueba qué archivos ya están detectados en /system y /sysdata", "Inspeccionar") {
+                AlertDialog.Builder(this)
+                    .setTitle("Estado de Archivos BIOS / Firmware")
+                    .setMessage(PrettaBiosManager.getDetailedReport(this))
+                    .setPositiveButton("Entendido", null)
+                    .show()
+            }
+            choiceCard("Iniciar Menú Nativo BIOS / Firmware DS", "Abre la interfaz original de la consola si tienes firmware.bin instalado", "Arrancar BIOS") {
+                startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                    putExtra("rom_title", "Nintendo DS Firmware BIOS")
+                    putExtra("rom_tag", "NDS")
+                    putExtra("rom_uri", "BIOS_BOOT")
+                })
+            }
+            switchCard("boot_bios_first", "Arrancar siempre pasando por logo/menú BIOS", "Muestra la animación de inicio original antes de cargar el cartucho", true)
             val langs = listOf("Español", "English", "日本語"); val cLang = PrettaStore.getInt(this, "sys_lang", 0)
             choiceCard("Idioma del Firmware", "Idioma interno reportado a los juegos", langs[cLang]) { PrettaStore.setInt(this, "sys_lang", (cLang + 1) % 3) }
             val s2 = listOf("Cartucho GBA Vinculado", "Rumble Pak", "Ninguno"); val cS2 = PrettaStore.getInt(this, "slot2_idx", 0)

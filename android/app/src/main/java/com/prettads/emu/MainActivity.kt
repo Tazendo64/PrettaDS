@@ -32,8 +32,10 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             PrettaStore.setStr(this, "saf_folder_uri", uri.toString())
+            val biosCount = PrettaBiosManager.importFromTreeUri(this, uri)
             reloadGames()
-            Toast.makeText(this, "Carpeta de recursos y ROMs vinculada", Toast.LENGTH_SHORT).show()
+            val extra = if (biosCount > 0) " ($biosCount archivos BIOS/Firmware detectados)" else ""
+            Toast.makeText(this, "Carpeta vinculada$extra", Toast.LENGTH_LONG).show()
         }
     }
 

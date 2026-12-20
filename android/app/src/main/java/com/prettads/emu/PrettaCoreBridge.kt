@@ -30,6 +30,8 @@ object PrettaCoreBridge {
     }
 
     fun prepareLocalRom(ctx: Context, uriStr: String, consoleTag: String): File? {
+        PrettaBiosManager.syncFromCommonFolders(ctx)
+        if (uriStr == "BIOS_BOOT") return File(PrettaBiosManager.getSystemDir(ctx), "firmware.bin")
         return try {
             val uri = Uri.parse(uriStr)
             val cacheRomDir = File(ctx.cacheDir, "active_rom").apply { mkdirs() }

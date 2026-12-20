@@ -1,0 +1,128 @@
+package com.prettads.emu
+
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import androidx.documentfile.provider.DocumentFile
+import java.io.File
+import java.io.FileOutputStream
+
+object PrettaBiosManager {
+    val REQUIRED_FILES = listOf(
+        "bios7.bin" to "Nintendo DS ARM7 BIOS",
+        "bios9.bin" to "Nintendo DS ARM9 BIOS",
+        "firmware.bin" to "Nintendo DS Firmware",
+        "dsi_bios7.bin" to "Nintendo DSi ARM7 BIOS",
+        "dsi_bios9.bin" to "Nintendo DSi ARM9 BIOS",
+        "dsi_firmware.bin" to "Nintendo DSi Firmware",
+        "dsi_nand.bin" to "Nintendo DSi NAND",
+        "gba_bios.bin" to "Game Boy Advance BIOS",
+        "aes_keys.txt" to "Nintendo 3DS AES Keys"
+    )
+
+    fun getSystemDir(ctx: Context): File {
+        return File(ctx.getExternalFilesDir(null), "system").apply { mkdirs() }
+    }
+
+    fun getCitraSysdataDir(ctx: Context): File {
+        return File(getSystemDir(ctx), "sysdata").apply { mkdirs() }
+    }
+
+    fun syncFromCommonFolders(ctx: Context) {
+        val sysDir = getSystemDir(ctx)
+        val citraDir = getCitraSysdataDir(ctx)
+        val ext = Environment.getExternalStorageDirectory()
+        val candidates = listOf(
+            File(ext, "PrettaDS/system"),
+            File(ext, "PrettaDS/BIOS"),
+            File(ext, "PrettaDS/bios"),
+            File(ext, "RetroArch/system"),
+            File(ext, "melonDS"),
+            File(ext, "Citra/sysdata")
+        )
+        val knownNames = REQUIRED_FILES.map { it.first.lowercase() }.toSet()
+        for (folder in candidates) {
+            if (!folder.exists() || !folder.isDirectory) continue
+            folder.listFiles()?.forEach { f ->
+                val low = f.name.lowercase()
+                if (f.isFile && low in knownNames) {
+                    val dst = File(sysDir, low)
+                    if (!dst.exists() || dst.length() != f.length()) {
+                        f.copyTo(dst, overwrite = true)
+                    }
+                    if (low == "aes_keys.txt") {
+                        f.copyTo(File(citraDir, "aes_keys.txt"), overwrite = true)
+                    }
+                }
+            }
+        }
+    }
+
+    fun importFromTreeUri(ctx: Context, treeUri: Uri): Int {
+        val sysDir = getSystemDir(ctx)
+        val citraDir = getCitraSysdataDir(ctx)
+        val knownNames = REQUIRED_FILES.map { it.first.lowercase() }.toSet()
+        var importedCount = 0
+        try {
+            val rootDoc = DocumentFile.fromTreeUri(ctx, treeUri) ?: return 0
+            fun scanDoc(dir: DocumentFile, depth: Int) {
+                if (depth > 2) return
+                for (child in dir.listFiles()) {
+                    if (child.isDirectory) {
+                        scanDoc(child, depth + 1)
+                    } else {
+                        val name = child.name?.lowercase() ?: continue
+                        if (name in knownNames) {
+                            val out = File(sysDir, name)
+                            ctx.contentResolver.openInputStream(child.uri)?.use { inp ->
+                                FileOutputStream(out).use { fos -> inp.copyTo(fos) }
+                            }
+                            if (name == "aes_keys.txt") {
+                                out.copyTo(File(citraDir, "aes_keys.txt"), overwrite = true)
+                            }
+                            importedCount++
+                        }
+                    }
+                }
+            }
+            scanDoc(rootDoc, 0)
+        } catch (_: Exception) {}
+        return importedCount
+    }
+
+    fun importSingleBiosUri(ctx: Context, uri: Uri): String? {
+        return try {
+            val doc = DocumentFile.fromSingleUri(ctx, uri) ?: return null
+            val name = doc.name?.lowercase() ?: return null
+            val out = File(getSystemDir(ctx), name)
+            ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                FileOutputStream(out).use { fos -> inp.copyTo(fos) }
+            }
+            if (name == "aes_keys.txt") {
+                out.copyTo(File(getCitraSysdataDir(ctx), "aes_keys.txt"), overwrite = true)
+            }
+            if (out.exists() && out.length() > 0L) name else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getStatusSummary(ctx: Context): String {
+        syncFromCommonFolders(ctx)
+        val sysDir = getSystemDir(ctx)
+        val found = REQUIRED_FILES.count { File(sysDir, it.first).exists() }
+        return "$found / ${REQUIRED_FILES.size} archivos instalados"
+    }
+
+    fun getDetailedReport(ctx: Context): String {
+        syncFromCommonFolders(ctx)
+        val sysDir = getSystemDir(ctx)
+        val sb = StringBuilder("Ruta interna activa:\n${sysDir.absolutePath}\n\n")
+        for ((fileName, desc) in REQUIRED_FILES) {
+            val f = File(sysDir, fileName)
+            val mark = if (f.exists() && f.length() > 0L) "[OK]" else "[Falta]"
+            sb.append("$mark $fileName ($desc)\n")
+        }
+        return sb.toString()
+    }
+}
