@@ -246,6 +246,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // 4. RESPALDO, NUBE Y SERVIDOR HOST
         list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_4"), PrettaLocale.t(this@SettingsActivity, "SEC_4_SUB")))
+        actionRow("HOST", "EXPLORAR CATALOGO WEB (JSON)", "DESCARGA HOMEBREW O COPIAS DESDE TU SERVIDOR", "ABRIR") { PrettaCatalogClient.openCatalogBrowser(this) }
         actionRow("HOST", PrettaLocale.t(this@SettingsActivity, "WIFI_HOST"), "USA TU TABLET COMO SERVIDOR PRINCIPAL DE PARTIDAS", "INICIAR HOST") {
             PrettaProTools.startWifiTransferServer(this)
         }
