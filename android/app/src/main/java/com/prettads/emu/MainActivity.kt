@@ -210,6 +210,14 @@ class MainActivity : AppCompatActivity() {
                     }.show()
             }
         }
+        val webCatBtn = TextView(this).apply {
+            text = "CATALOGO WEB"; textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
+            setTextColor(Color.WHITE); setPadding(22, 14, 22, 14)
+            background = PrettaUiKit.proCardDrawable(16f, "#E59A3C", 2); PrettaUiKit.attachPressBounce(this)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = 12 }
+            setOnClickListener { PrettaRetroSfx.playClick(this@MainActivity); PrettaCatalogClient.openCatalogBrowser(this@MainActivity) }
+        }
+        topBar.addView(webCatBtn)
         topBar.addView(addBtn); mainCol.addView(topBar)
 
         val searchEt = EditText(this).apply {
