@@ -37,12 +37,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 2. Open specific Roms (verde) -> archivos libres (uno o varios)
+    // 2. Open specific Roms (verde) -> archivos libres + cambio automatico de consola + iniciar al toque
     private val pickFreeFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
-            for (u in uris) importUriFile(u, "ROMs")
-            reloadGames()
-            Toast.makeText(this, "${uris.size} archivo(s) añadidos", Toast.LENGTH_SHORT).show()
+            var lastAddedName = ""
+            for (u in uris) {
+                if (importUriFile(u, "ROMs")) {
+                    lastAddedName = DocumentFile.fromSingleUri(this, u)?.name ?: ""
+                }
+            }
+            if (lastAddedName.isNotEmpty()) {
+                val detected = PrettaStore.detectConsole(lastAddedName)
+                if (detected != null) {
+                    favoritesOnly = false
+                    selectedConsole = detected
+                }
+                buildSketchUi()
+                val addedRom = PrettaStore.games.find { it.fileName == lastAddedName }
+                if (addedRom != null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("ROM lista: ${addedRom.title}")
+                        .setMessage("Consola detectada: ${addedRom.consoleTag}\n¿Deseas iniciar el juego ahora?")
+                        .setPositiveButton("Jugar Ahora") { _, _ ->
+                            startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                                putExtra("rom_title", addedRom.title)
+                                putExtra("rom_tag", addedRom.consoleTag)
+                                putExtra("rom_uri", addedRom.uriString)
+                            })
+                        }
+                        .setNegativeButton("Ver en Biblioteca", null)
+                        .show()
+                }
+            }
         }
     }
 
