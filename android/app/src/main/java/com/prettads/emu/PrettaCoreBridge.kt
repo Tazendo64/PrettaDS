@@ -10,6 +10,13 @@ import java.io.FileOutputStream
 object PrettaCoreBridge {
     init { System.loadLibrary("prettads_core") }
 
+    external fun nativeGlInit()
+    external fun nativeGlResize(w: Int, h: Int)
+    external fun nativeGlDraw()
+    external fun nativeSetShaderMode(mode: Int)
+    external fun nativeCaptureFrame(): IntArray?
+    external fun nativeRewindStep(): Boolean
+
     external fun nativeSetSurface(surface: Surface?)
     external fun nativeLoadGame(corePath: String, romPath: String, sysDir: String, saveDir: String): Boolean
     external fun nativeStepFrame()
@@ -73,9 +80,7 @@ object PrettaCoreBridge {
                 if (f.isFile && (f.name.endsWith(".sav") || f.name.endsWith(".state"))) {
                     val target = tree.findFile(f.name) ?: tree.createFile("application/octet-stream", f.name)
                     if (target != null) {
-                        ctx.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
-                            f.inputStream().use { inp -> inp.copyTo(out) }
-                        }
+                        ctx.contentResolver.openOutputStream(target.uri, "wt")?.use { out -> f.inputStream().use { inp -> inp.copyTo(out) } }
                     }
                 }
             }
