@@ -360,7 +360,7 @@ int main(int argc, char* argv[]) {
                 ImVec2 pPos = ImGui::GetCursorScreenPos();
                 DrawPrettaMascotBadge(ImGui::GetWindowDrawList(), ImVec2(pPos.x + 24.0f, pPos.y + 24.0f), 1.05f);
                 ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 56.0f);
-                ImGui::TextColored(ImVec4(0.95f, 0.62f, 0.26f, 1.0f), "PrettaDS Mascot Edition");
+                ImGui::TextColored(ImVec4(0.95f, 0.62f, 0.26f, 1.0f), "PrettaDS Mascot Edition | By Tazendo64 (Owner)");
                 ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 56.0f);
                 ImGui::TextWrapped("%s", state.statusMsg.c_str());
             }

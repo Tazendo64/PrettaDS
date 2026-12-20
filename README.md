@@ -3,6 +3,7 @@
   <h1>PrettaDS — Multi-Console Emulator & Cloud Suite</h1>
   <p><b>Emulador nativo de alto rendimiento para Game Boy Advance, Nintendo DS, Nintendo DSi y Nintendo 3DS</b></p>
 
+  ![Creator](https://shields.io)
   ![Platforms](https://shields.io)
   ![C++20](https://shields.io)
   ![Consoles](https://shields.io)
@@ -58,6 +59,12 @@ python3 nexus_master_server.py
 1. Asegúrate de contar con **Luma3DS** (*Enable loading external FIRMs and modules* y *Enable game patching* activados), **Nimbus** (selector de Pretendo Network) y **NetPass**.
 2. Abre **Nimbus**, selecciona **Pretendo** y dentro de **PrettaDS** activa **`3DS: Comunidad Pretendo & NetPass`**.
 3. Ambas consolas compartirán salas multijugador, lista de amigos, **Miiverse (Juxtaposition)** y **StreetPass Relay**.
+
+---
+
+## 👑 Creador y Propietario (Owner)
+
+* **Tazendo64** — *Creador, Arquitecto y Owner oficial de **PrettaDS** y **PrettaDS Master Server**.*
 
 ---
 

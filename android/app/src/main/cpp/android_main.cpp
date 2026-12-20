@@ -61,7 +61,7 @@ extern "C" int SDL_main(int argc, char* argv[]) {
         ImGui::SetNextWindowSize(ImVec2((float)w - 32.0f, (float)h - 32.0f), ImGuiCond_Always);
         ImGui::Begin("PrettaDS - Mascot Edition (Android)", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
-        ImGui::TextColored(ImVec4(0.95f, 0.62f, 0.26f, 1.0f), "PrettaDS Mobile Suite");
+        ImGui::TextColored(ImVec4(0.95f, 0.62f, 0.26f, 1.0f), "PrettaDS Mobile Suite | Creado por Tazendo64 (Owner)");
         ImGui::TextWrapped("%s", status.c_str());
         ImGui::Separator();
 
