@@ -65,7 +65,7 @@ jobs:
       - name: Compilar PrettaDS-Windows-x64.zip
         shell: msys2 {0}
         run: |
-          g++ -O2 src/main.cpp -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -mwindows
+          g++ -O2 -Isrc -Iimgui -Iimgui/backends -I/mingw64/include/SDL2 src/main.cpp imgui/*.cpp imgui/backends/imgui_impl_sdl2.cpp imgui/backends/imgui_impl_opengl3.cpp -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -mwindows
           zip -r PrettaDS-v4.5.0-Windows-x64.zip PrettaDS.exe cores
       - uses: actions/upload-artifact@v5
         with:
@@ -85,7 +85,7 @@ jobs:
       - name: Compilar PrettaDS-Linux-x64.zip
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
-          g++ -O2 -I/usr/include/SDL2 src/main.cpp -o PrettaDS -lSDL2 -lGL -ldl
+          g++ -O2 -Isrc -Iimgui -Iimgui/backends -I/usr/include/SDL2 src/main.cpp imgui/*.cpp imgui/backends/imgui_impl_sdl2.cpp imgui/backends/imgui_impl_opengl3.cpp -o PrettaDS -lSDL2 -lGL -ldl
           zip -r PrettaDS-v4.5.0-Linux-x64.zip PrettaDS cores
       - uses: actions/upload-artifact@v5
         with:
