@@ -111,7 +111,8 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetScreenLayout(perGameLayout)
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
             PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
-            val loaded = if (romFile != null) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
+            val rPath = if (romFile?.path == "BIOS_BOOT_MODE") "BIOS_BOOT_MODE" else (romFile?.absolutePath ?: "")
+            val loaded = if (rPath.isNotEmpty()) PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir) else false
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {
@@ -120,7 +121,7 @@ class GamePlayActivity : AppCompatActivity() {
                 } else {
                     bannerBox.animate().translationX(120f).alpha(0f).setDuration(200L).withEndAction { showGameScreen(title, tag) }.start()
                 }
-            }, 450L)
+            }, 30L)
         }.start()
     }
 

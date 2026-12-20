@@ -59,9 +59,9 @@ object PrettaCoreBridge {
 
     fun prepareLocalRom(ctx: Context, uriStr: String, consoleTag: String): File? {
         PrettaBiosManager.syncFromCommonFolders(ctx)
-        if (uriStr == "BIOS_BOOT") return File(PrettaBiosManager.getSystemDir(ctx), "firmware.bin")
-        if (uriStr == "BIOS_BOOT_DSI") return File(PrettaBiosManager.getSystemDir(ctx), "dsi_nand.bin")
-        if (uriStr == "BIOS_BOOT_3DS") return File(PrettaBiosManager.getCitraSysdataDir(ctx), "aes_keys.txt")
+        if (uriStr.startsWith("BIOS_BOOT")) return File("BIOS_BOOT_MODE")
+        
+        
         return try {
             val uri = Uri.parse(uriStr)
             val cacheRomDir = File(ctx.cacheDir, "active_rom").apply { mkdirs() }
@@ -73,7 +73,10 @@ object PrettaCoreBridge {
             val ext = when (consoleTag.uppercase()) { "GBA" -> ".gba"; "3DS" -> ".3ds"; "DSI" -> ".dsi"; else -> ".nds" }
             val name = doc?.name ?: "game_run$ext"
             val out = File(cacheRomDir, name)
-            ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
+            val expectedLen = doc?.length() ?: -1L
+            if (!out.exists() || out.length() == 0L || (expectedLen > 0L && out.length() != expectedLen)) {
+                ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
+            }
             if (name.lowercase().endsWith(".zip") && out.exists()) {
                 java.util.zip.ZipInputStream(out.inputStream()).use { zis ->
                     var ze = zis.nextEntry

@@ -24,11 +24,8 @@ static std::vector<uint32_t> g_frameRgba;
 static unsigned g_frameW = 0, g_frameH = 0;
 static bool g_frameDirty = false;
 static int g_shaderMode = 0;
-static bool g_customTextures = true;
-static bool g_swapScreens = false;
-static int g_bezelTheme = 0; // 0=Nitido, 1=LCD, 2=CRT, 3=Bilineal
-
-// Rewind circular buffer (ultimos ~180 frames)
+static bool g_customTextures = true, g_swapScreens = false;
+static int g_bezelTheme = 0;
 static std::deque<std::vector<uint8_t>> g_rewindRing;
 static int g_rewindTick = 0;
 
@@ -39,82 +36,58 @@ static int16_t g_analogX = 0, g_analogY = 0;
 static bool g_lidClosed = false, g_micBlow = false;
 static int g_solarLevel = 5;
 static volatile uint16_t g_rumbleStrength = 0;
-struct retro_rumble_interface { bool (*set_rumble_state)(unsigned port, unsigned effect, uint16_t strength); };
-static bool cb_set_rumble(unsigned port, unsigned, uint16_t strength) { if (port == 0) g_rumbleStrength = strength; return true; }
 static unsigned g_pixelFormat = 2;
-static double g_sampleRate = 44100.0;
+static double g_sampleRate = 32768.0;
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
-static std::string g_screenLayout = "Left/Right";
-static std::string g_consoleMode = "DS";
-static bool g_gameLoaded = false, g_builtinFallback = false;
+static std::string g_screenLayout = "Left/Right", g_consoleMode = "DS";
+static bool g_bootBiosOnly = false, g_gameLoaded = false, g_builtinFallback = false;
 
-// OpenSL ES
+// Audio OpenSL ES sincronizado a la frecuencia exacta del nucleo
 static SLObjectItf slEngineObj = nullptr, slOutMix = nullptr, slPlayerObj = nullptr;
 static SLEngineItf slEngine = nullptr;
 static SLPlayItf slPlay = nullptr;
 static SLAndroidSimpleBufferQueueItf slBufQ = nullptr;
-static int16_t slBufs[2][2048];
+static int16_t slBufs[2][1024];
 static int slCurBuf = 0;
+static int slActiveRate = 0;
 static std::mutex slMtx;
-static std::vector<int16_t> slRing;
+static std::deque<int16_t> slRing;
 static bool slMuted = false;
 
-// OpenGL ES 3.0 GPU Pipeline
-static GLuint glProg = 0, glTex = 0;
-static int glViewW = 0, glViewH = 0;
-
-static const char* VS_SRC = R"(#version 300 es
-layout(location=0) in vec2 aPos;
-layout(location=1) in vec2 aUv;
-out vec2 vUv;
-void main(){ vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); })";
-
-static const char* FS_SRC = R"(#version 300 es
-precision mediump float;
-in vec2 vUv;
-out vec4 fragColor;
-uniform sampler2D uTex;
-uniform int uMode;
-uniform vec2 uSize;
-void main(){
-    vec4 col = texture(uTex, vUv);
-    if (uMode == 1) { // Matriz LCD Portatil
-        vec2 g = fract(vUv * uSize);
-        float grid = smoothstep(0.0, 0.14, g.x) * smoothstep(0.0, 0.14, g.y);
-        col.rgb *= mix(0.76, 1.04, grid);
-    } else if (uMode == 2) { // Scanlines CRT
-        float scan = 0.84 + 0.16 * sin(vUv.y * uSize.y * 6.28318);
-        col.rgb *= scan;
+static void destroyOpenSL() {
+    if (slPlayerObj) {
+        if (slPlay) (*slPlay)->SetPlayState(slPlay, SL_PLAYSTATE_STOPPED);
+        (*slPlayerObj)->Destroy(slPlayerObj);
+        slPlayerObj = nullptr; slPlay = nullptr; slBufQ = nullptr;
     }
-    fragColor = vec4(col.rgb, 1.0);
-})";
-
-static GLuint compileShader(GLenum type, const char* src) {
-    GLuint s = glCreateShader(type);
-    glShaderSource(s, 1, &src, nullptr);
-    glCompileShader(s);
-    return s;
+    if (slOutMix) { (*slOutMix)->Destroy(slOutMix); slOutMix = nullptr; }
+    if (slEngineObj) { (*slEngineObj)->Destroy(slEngineObj); slEngineObj = nullptr; slEngine = nullptr; }
+    slActiveRate = 0;
 }
 
 static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
     std::lock_guard<std::mutex> lk(slMtx);
     int16_t* dst = slBufs[slCurBuf]; slCurBuf ^= 1;
     memset(dst, 0, sizeof(slBufs[0]));
-    if (!slMuted && !slRing.empty()) {
-        size_t n = slRing.size() < 2048 ? slRing.size() : 2048;
-        memcpy(dst, slRing.data(), n * sizeof(int16_t));
-        slRing.erase(slRing.begin(), slRing.begin() + n);
+    if (!slMuted && slRing.size() >= 1024) {
+        for (int i = 0; i < 1024; ++i) {
+            dst[i] = slRing.front();
+            slRing.pop_front();
+        }
     }
     (*bq)->Enqueue(bq, dst, sizeof(slBufs[0]));
 }
 
 static void initOpenSL(int rate) {
-    if (slPlayerObj) return;
+    if (rate < 8000) rate = 32768;
+    if (slPlayerObj && slActiveRate == rate) return;
+    destroyOpenSL();
     if (slCreateEngine(&slEngineObj, 0, nullptr, 0, nullptr, nullptr) != SL_RESULT_SUCCESS) return;
     (*slEngineObj)->Realize(slEngineObj, SL_BOOLEAN_FALSE);
     (*slEngineObj)->GetInterface(slEngineObj, SL_IID_ENGINE, &slEngine);
     (*slEngine)->CreateOutputMix(slEngine, &slOutMix, 0, nullptr, nullptr);
     (*slOutMix)->Realize(slOutMix, SL_BOOLEAN_FALSE);
+
     SLDataLocator_AndroidSimpleBufferQueue locQ = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 2};
     SLDataFormat_PCM fmt = {SL_DATAFORMAT_PCM, 2, (SLuint32)(rate * 1000), SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16, SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN};
     SLDataSource src = {&locQ, &fmt};
@@ -130,8 +103,42 @@ static void initOpenSL(int rate) {
         memset(slBufs, 0, sizeof(slBufs));
         (*slBufQ)->Enqueue(slBufQ, slBufs[0], sizeof(slBufs[0]));
         (*slPlay)->SetPlayState(slPlay, SL_PLAYSTATE_PLAYING);
+        slActiveRate = rate;
     }
 }
+
+static GLuint glProg = 0, glTex = 0;
+static int glViewW = 0, glViewH = 0;
+static const char* VS_SRC = R"(#version 300 es
+layout(location=0) in vec2 aPos;
+layout(location=1) in vec2 aUv;
+out vec2 vUv;
+void main(){ vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); })";
+
+static const char* FS_SRC = R"(#version 300 es
+precision mediump float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform int uMode;
+uniform vec2 uSize;
+void main(){
+    vec4 col = texture(uTex, vUv);
+    if (uMode == 1) {
+        vec2 g = fract(vUv * uSize);
+        col.rgb *= mix(0.78, 1.03, smoothstep(0.0, 0.14, g.x) * smoothstep(0.0, 0.14, g.y));
+    } else if (uMode == 2) {
+        col.rgb *= 0.85 + 0.15 * sin(vUv.y * uSize.y * 6.28318);
+    }
+    fragColor = vec4(col.rgb, 1.0);
+})";
+
+static GLuint compileShader(GLenum type, const char* src) {
+    GLuint s = glCreateShader(type); glShaderSource(s, 1, &src, nullptr); glCompileShader(s); return s;
+}
+
+struct retro_rumble_interface { bool (*set_rumble_state)(unsigned port, unsigned effect, uint16_t strength); };
+static bool cb_set_rumble(unsigned port, unsigned, uint16_t strength) { if (port == 0) g_rumbleStrength = strength; return true; }
 
 static void(*p_retro_init)(void) = nullptr;
 static void(*p_retro_deinit)(void) = nullptr;
@@ -157,15 +164,16 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
         case 9:  if (data) *(const char**)data = g_sysDir.c_str(); return true;
         case 31: if (data) *(const char**)data = g_saveDir.c_str(); return true;
-        case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
         case 3:  if (data) *(bool*)data = true; return true;
+        case 27: if (data) *(bool*)data = true; return true; // RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME
+        case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
             if (!var->key) return false;
             std::string k(var->key);
-            if (k == "melonds_use_fw_settings" || k == "melonds_boot_directly" ||
-                k == "melonds_jit_enable" || k == "melonds_threaded_renderer" ||
+            if (k == "melonds_boot_directly") { var->value = g_bootBiosOnly ? "disabled" : "enabled"; return true; }
+            if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" || k == "melonds_threaded_renderer" ||
                 k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" ||
                 k == "melonds_jit_fast_memory" || k == "citra_use_cpu_jit" ||
                 k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
@@ -178,11 +186,11 @@ static bool cb_environment(unsigned cmd, void* data) {
                 else var->value = g_screenLayout.c_str();
                 return true;
             }
-            if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
             if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
+            if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
             if (k == "citra_resolution_factor") { var->value = "2x"; return true; }
@@ -229,15 +237,24 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
     g_frameDirty = true;
 }
 
+static inline int16_t softClamp(int32_t v) {
+    v = (v * 3) / 4; // Ganancia controlada al 75% para evitar saturacion y proteger timpanos
+    if (v > 30000) return 30000;
+    if (v < -30000) return -30000;
+    return (int16_t)v;
+}
+
 static void cb_audio_sample(int16_t l, int16_t r) {
     std::lock_guard<std::mutex> lk(slMtx);
-    if (slRing.size() < 16384) { slRing.push_back(l); slRing.push_back(r); }
+    if (slRing.size() < 8192) { slRing.push_back(softClamp(l)); slRing.push_back(softClamp(r)); }
 }
 
 static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
     std::lock_guard<std::mutex> lk(slMtx);
-    if (slRing.size() < 16384) slRing.insert(slRing.end(), data, data + frames * 2);
+    size_t samples = frames * 2;
+    if (slRing.size() > 6144) slRing.erase(slRing.begin(), slRing.begin() + (slRing.size() - 4096));
+    for (size_t i = 0; i < samples; ++i) slRing.push_back(softClamp(data[i]));
     return frames;
 }
 
@@ -249,81 +266,50 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
         if (id == 256) return (int16_t)(g_joypadMask | (g_lidClosed ? (1u << 14) : 0u));
         return (g_joypadMask & (1u << id)) ? 1 : 0;
     }
-    if (device == 5 && index == 0) {
-        if (id == 0) return g_analogX;
-        if (id == 1) return g_analogY;
-    }
-    if (device == 6) {
-        if (id == 0) return g_touchX;
-        if (id == 1) return g_touchY;
-        if (id == 2) return g_touchPressed ? 1 : 0;
-    }
+    if (device == 5 && index == 0) { if (id == 0) return g_analogX; if (id == 1) return g_analogY; }
+    if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
 }
 
 extern "C" {
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlInit(JNIEnv*, jobject) {
-    GLuint vs = compileShader(GL_VERTEX_SHADER, VS_SRC);
-    GLuint fs = compileShader(GL_FRAGMENT_SHADER, FS_SRC);
-    glProg = glCreateProgram();
-    glAttachShader(glProg, vs); glAttachShader(glProg, fs);
-    glLinkProgram(glProg);
+    GLuint vs = compileShader(GL_VERTEX_SHADER, VS_SRC); GLuint fs = compileShader(GL_FRAGMENT_SHADER, FS_SRC);
+    glProg = glCreateProgram(); glAttachShader(glProg, vs); glAttachShader(glProg, fs); glLinkProgram(glProg);
     glDeleteShader(vs); glDeleteShader(fs);
-    glGenTextures(1, &glTex);
-    glBindTexture(GL_TEXTURE_2D, glTex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenTextures(1, &glTex); glBindTexture(GL_TEXTURE_2D, glTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
-
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlResize(JNIEnv*, jobject, jint w, jint h) {
-    glViewW = w; glViewH = h;
-    glViewport(0, 0, w, h);
-}
-
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlResize(JNIEnv*, jobject, jint w, jint h) { glViewW = w; glViewH = h; glViewport(0, 0, w, h); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEnv*, jobject) {
     if (g_bezelTheme == 1) glClearColor(0.14f, 0.16f, 0.22f, 1.0f); else if (g_bezelTheme == 2) glClearColor(0.22f, 0.12f, 0.18f, 1.0f); else glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     std::lock_guard<std::mutex> lk(g_vidMtx);
     if (g_frameW == 0 || g_frameH == 0 || g_frameRgba.empty() || glProg == 0) return;
-
     glBindTexture(GL_TEXTURE_2D, glTex);
     GLint filt = (g_shaderMode == 3) ? GL_LINEAR : GL_NEAREST;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
-    if (g_frameDirty) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)g_frameW, (GLsizei)g_frameH, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
-        g_frameDirty = false;
-    }
-
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
+    if (g_frameDirty) { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)g_frameW, (GLsizei)g_frameH, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data()); g_frameDirty = false; }
     float aspectTex = (float)g_frameW / (float)g_frameH;
     float aspectView = (glViewH > 0) ? ((float)glViewW / (float)glViewH) : aspectTex;
     float sx = 1.0f, sy = 1.0f;
-    if (aspectView > aspectTex) sx = aspectTex / aspectView;
-    else sy = aspectView / aspectTex;
-
-    const float verts[] = {
-        -sx,  sy, 0.f, 0.f,
-        -sx, -sy, 0.f, 1.f,
-         sx,  sy, 1.f, 0.f,
-         sx, -sy, 1.f, 1.f
-    };
+    if (aspectView > aspectTex) sx = aspectTex / aspectView; else sy = aspectView / aspectTex;
+    const float verts[] = { -sx, sy, 0.f, 0.f, -sx, -sy, 0.f, 1.f, sx, sy, 1.f, 0.f, sx, -sy, 1.f, 1.f };
     glUseProgram(glProg);
     glUniform1i(glGetUniformLocation(glProg, "uMode"), g_shaderMode);
     glUniform2f(glGetUniformLocation(glProg, "uSize"), (float)g_frameW, (float)g_frameH);
     glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), verts);
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), verts + 2);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), verts); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), verts + 2);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
-
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetShaderMode(JNIEnv*, jobject, jint mode) { g_shaderMode = mode; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetShaderMode(JNIEnv*, jobject, jint m) { g_shaderMode = m; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCustomTextures(JNIEnv*, jobject, jboolean en) { g_customTextures = en; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBezelTheme(JNIEnv*, jobject, jint b) { g_bezelTheme = b; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMuted(JNIEnv*, jobject, jboolean m) { slMuted = m; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetConsoleMode(JNIEnv* env, jobject, jstring jM) { const char* p = env->GetStringUTFChars(jM, nullptr); if (p) g_consoleMode = p; env->ReleaseStringUTFChars(jM, p); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetScreenLayout(JNIEnv* env, jobject, jstring jL) {
-    const char* p = env->GetStringUTFChars(jL, nullptr); if (p) g_screenLayout = p; env->ReleaseStringUTFChars(jL, p);
-}
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetScreenLayout(JNIEnv* env, jobject, jstring jL) { const char* p = env->GetStringUTFChars(jL, nullptr); if (p) g_screenLayout = p; env->ReleaseStringUTFChars(jL, p); }
 JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetLastError(JNIEnv* env, jobject) { return env->NewStringUTF(g_lastError.c_str()); }
-JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetSampleRate(JNIEnv*, jobject) { return (jint)(g_sampleRate > 8000.0 ? g_sampleRate : 44100); }
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetSampleRate(JNIEnv*, jobject) { return (jint)(g_sampleRate > 8000.0 ? g_sampleRate : 32768); }
 JNIEXPORT jshortArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDrainAudio(JNIEnv*, jobject) { return nullptr; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSurface(JNIEnv*, jobject, jobject) {}
 
@@ -337,8 +323,7 @@ JNIEXPORT jintArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeCapture
     std::vector<jint> argb(g_frameW * g_frameH);
     for (size_t i = 0; i < argb.size(); ++i) {
         uint32_t c = g_frameRgba[i];
-        uint32_t r = c & 0xFFu, g = (c >> 8) & 0xFFu, b = (c >> 16) & 0xFFu;
-        argb[i] = (jint)(0xFF000000u | (r << 16) | (g << 8) | b);
+        argb[i] = (jint)(0xFF000000u | ((c & 0xFFu) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFFu));
     }
     env->SetIntArrayRegion(out, 2, (jsize)argb.size(), argb.data());
     return out;
@@ -352,6 +337,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
 
     g_sysDir = sysDir; g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
+    g_bootBiosOnly = (romPath && strcmp(romPath, "BIOS_BOOT_MODE") == 0);
+    g_sampleRate = 32768.0;
     g_rewindRing.clear(); g_rewindTick = 0;
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
 
@@ -384,11 +371,15 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             p_retro_set_audio_sample(cb_audio_sample); p_retro_set_audio_sample_batch(cb_audio_batch);
             p_retro_set_input_poll(cb_input_poll); p_retro_set_input_state(cb_input_state);
             p_retro_init();
-            if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
-                retro_game_info infos[2]{}; infos[0].path = romPath; infos[1].path = g_gbaSlotPath.c_str();
-                ok = p_retro_load_game_special(0, infos, 2);
+            if (g_bootBiosOnly) {
+                ok = p_retro_load_game(nullptr);
+            } else {
+                if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
+                    retro_game_info infos[2]{}; infos[0].path = romPath; infos[1].path = g_gbaSlotPath.c_str();
+                    ok = p_retro_load_game_special(0, infos, 2);
+                }
+                if (!ok) { retro_game_info info{}; info.path = romPath; ok = p_retro_load_game(&info); }
             }
-            if (!ok) { retro_game_info info{}; info.path = romPath; ok = p_retro_load_game(&info); }
             if (ok && p_retro_get_system_av_info) {
                 retro_system_av_info av{}; p_retro_get_system_av_info(&av);
                 if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
@@ -397,7 +388,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     if (!ok) { g_builtinFallback = true; ok = true; }
     g_gameLoaded = ok;
-    initOpenSL((int)(g_sampleRate > 8000.0 ? g_sampleRate : 44100));
+    initOpenSL((int)g_sampleRate);
     env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
     env->ReleaseStringUTFChars(jSysDir, sysDir); env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return ok ? JNI_TRUE : JNI_FALSE;
@@ -408,32 +399,27 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
     if (!g_builtinFallback && p_retro_run) {
         p_retro_run();
         if (++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
-            g_rewindTick = 0;
-            size_t sz = p_retro_serialize_size();
+            g_rewindTick = 0; size_t sz = p_retro_serialize_size();
             if (sz > 0 && sz < 8 * 1024 * 1024) {
                 std::vector<uint8_t> snap(sz);
-                if (p_retro_serialize(snap.data(), sz)) {
-                    if (g_rewindRing.size() >= 40) g_rewindRing.pop_front();
-                    g_rewindRing.push_back(std::move(snap));
-                }
+                if (p_retro_serialize(snap.data(), sz)) { if (g_rewindRing.size() >= 40) g_rewindRing.pop_front(); g_rewindRing.push_back(std::move(snap)); }
             }
         }
     }
 }
-
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeRewindStep(JNIEnv*, jobject) {
     if (!g_gameLoaded || g_builtinFallback || g_rewindRing.empty() || !p_retro_unserialize) return JNI_FALSE;
-    auto snap = std::move(g_rewindRing.back());
-    g_rewindRing.pop_back();
+    auto snap = std::move(g_rewindRing.back()); g_rewindRing.pop_back();
     return p_retro_unserialize(snap.data(), snap.size()) ? JNI_TRUE : JNI_FALSE;
 }
-
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetButton(JNIEnv*, jobject, jint id, jboolean p) { if (p) g_joypadMask |= (1u << id); else g_joypadMask &= ~(1u << id); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetAnalog(JNIEnv*, jobject, jint x, jint y) { g_analogX = (int16_t)x; g_analogY = (int16_t)y; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetTouch(JNIEnv*, jobject, jint x, jint y, jboolean p) { g_touchX = (int16_t)x; g_touchY = (int16_t)y; g_touchPressed = p; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetLidClosed(JNIEnv*, jobject, jboolean c) { g_lidClosed = c; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicLevel(JNIEnv*, jobject, jint amp) { g_micBlow = (amp > 1800); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl; }
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) { jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) { const char* p = env->GetStringUTFChars(jD, nullptr); if (p && strlen(p) > 0) g_dnsPrimary = p; env->ReleaseStringUTFChars(jD, p); }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveState(JNIEnv* env, jobject, jstring jP) {
@@ -458,17 +444,5 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
-}
-
-JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) {
-    jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v;
-}
-
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCustomTextures(JNIEnv*, jobject, jboolean en) { g_customTextures = en; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBezelTheme(JNIEnv*, jobject, jint b) { g_bezelTheme = b; }
-
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicLevel(JNIEnv*, jobject, jint amp) {
-    g_micBlow = (amp > 1800);
 }
 }
