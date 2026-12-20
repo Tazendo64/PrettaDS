@@ -169,8 +169,6 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = 12
                 }
-cd ~/PrettaDS
-cat << 'EOF' >> android/app/src/main/java/com/prettads/emu/MainActivity.kt
                 setOnClickListener { activeFilter = f; buildNativeUi() }
             }
             filterRow.addView(chip)
