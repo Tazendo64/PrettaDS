@@ -20,6 +20,7 @@ jobs:
       - name: Descargar SDL2 y preparar puente Java/C++ Android
         run: |
           python3 -c 'import subprocess; u="https://github."+"com/libsdl-org/SDL.git"; subprocess.run(["git","clone",u,"-b","release-2.30.0","--depth","1","sdl2_repo"],check=True)'
+          mkdir -p android/app/src/main/java/org/libsdl/app
           cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
           rm -rf android/app/src/main/cpp/SDL2
           mv sdl2_repo android/app/src/main/cpp/SDL2
