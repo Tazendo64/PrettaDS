@@ -124,6 +124,10 @@ class GamePlayActivity : AppCompatActivity() {
         var layoutStr = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
         var shaderMode = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
         var lidClosed = false
+        var swapScreens = false
+        var bezelTheme = 0
+        var customTex = PrettaStore.getBool(this, "custom_tex", true)
+        PrettaCoreBridge.nativeSetCustomTextures(customTex)
         var solarLevel = 5
         val audioMgr = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -183,6 +187,17 @@ class GamePlayActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { rightMargin = 160; topMargin = 18 }
         }
 
+                val swapPill = TextView(this).apply {
+            text = "⇄ SWAP"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F28BB2")); setPadding(22, 12, 22, 12)
+            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#CC1E2025")); setStroke(2, Color.parseColor("#E59A3C")) }
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { leftMargin = 160; topMargin = 14 }
+            setOnClickListener {
+                swapScreens = !swapScreens
+                PrettaCoreBridge.nativeSetSwapScreens(swapScreens)
+                Toast.makeText(this@GamePlayActivity, if (swapScreens) "Pantallas intercambiadas" else "Orden normal de pantallas", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         val menuPill = TextView(this).apply {
             text = "II  PAUSA • MENÚ"; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
             background = GradientDrawable().apply { cornerRadius = 22f; setColor(Color.parseColor("#CC1E2025")); setStroke(2, Color.parseColor("#F28BB2")) }
@@ -202,6 +217,10 @@ class GamePlayActivity : AppCompatActivity() {
                     if (fastForward) "Desactivar Avance Rápido (1x)" else "Activar Avance Rápido (2x)",
                     if (lidClosed) "Abrir Tapa (Lid Open)" else "Cerrar Tapa (Lid Close)",
                     "Soplar Micrófono • Solar GBA ($solarLevel/10)",
+                    "Base de Datos de Trucos (.cht / Casillas)",
+                    if (customTex) "Texturas Personalizadas HD: Activadas" else "Texturas Personalizadas HD: Desactivadas",
+                    "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
+                    "Transferencia Wi-Fi Local (Tablet ↔ PC)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
                     "Guardar y Salir al Menú"
                 )
@@ -247,13 +266,17 @@ class GamePlayActivity : AppCompatActivity() {
                                 Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1500L)
                                 setPausedState(false)
                             }
-                            11 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            12 -> exitGameCleanly()
+                            11 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
+                            12 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
+                            13 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
+                            14 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
+                            15 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            16 -> exitGameCleanly()
                         }
                     }.show()
             }
         }
-        frame.addView(menuPill); frame.addView(fpsBadge)
+        frame.addView(menuPill); frame.addView(swapPill); frame.addView(fpsBadge)
 
         val btnFill = "#55F28BB2"; val btnStroke = "#E59A3C"
         fun makeDraggable(v: View, idTag: String) {
@@ -312,6 +335,7 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(midBtns)
 
         frame.addView(padLayer); setContentView(frame)
+        PrettaProTools.showAchievementPopup(this, "Sesión Iniciada: $title", 5)
     }
 
     private fun startEmuLoop() {

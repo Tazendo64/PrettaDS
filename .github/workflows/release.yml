@@ -40,12 +40,12 @@ jobs:
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           keytool -genkey -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=Tazendo64, OU=PrettaDS, O=PrettaDS, L=Belen, S=Heredia, C=CR"
           "$BT/zipalign" -v -p 4 "$APK_IN" aligned.apk
-          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --out PrettaDS-v5.1.0-Android.apk aligned.apk
+          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --out PrettaDS-v5.2.0-Android.apk aligned.apk
 
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-APK
-          path: android/PrettaDS-v5.1.0-Android.apk
+          path: android/PrettaDS-v5.2.0-Android.apk
 
   build-windows-exe:
     runs-on: windows-latest
@@ -68,11 +68,11 @@ jobs:
         shell: msys2 {0}
         run: |
           git clone --depth 1 https://github.comimgui.git imgui && g++ -O2 -Isrc -Iimgui -Iimgui/backends -I/mingw64/include/SDL2 src/main.cpp imgui/*.cpp imgui/backends/imgui_impl_sdl2.cpp imgui/backends/imgui_impl_opengl3.cpp -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -mwindows
-          zip -r PrettaDS-v5.1.0-Windows-x64.zip PrettaDS.exe cores
+          zip -r PrettaDS-v5.2.0-Windows-x64.zip PrettaDS.exe cores
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-Installer
-          path: PrettaDS-v5.1.0-Windows-x64.zip
+          path: PrettaDS-v5.2.0-Windows-x64.zip
 
   build-linux-zip:
     runs-on: ubuntu-latest
@@ -88,11 +88,11 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
           git clone --depth 1 https://github.comimgui.git imgui && g++ -O2 -Isrc -Iimgui -Iimgui/backends -I/usr/include/SDL2 src/main.cpp imgui/*.cpp imgui/backends/imgui_impl_sdl2.cpp imgui/backends/imgui_impl_opengl3.cpp -o PrettaDS -lSDL2 -lGL -ldl
-          zip -r PrettaDS-v5.1.0-Linux-x64.zip PrettaDS cores
+          zip -r PrettaDS-v5.2.0-Linux-x64.zip PrettaDS cores
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-Installer
-          path: PrettaDS-v5.1.0-Linux-x64.zip
+          path: PrettaDS-v5.2.0-Linux-x64.zip
 
   publish-release:
     needs: [build-android-apk, build-windows-exe, build-linux-zip]

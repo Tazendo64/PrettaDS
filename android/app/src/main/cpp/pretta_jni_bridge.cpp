@@ -23,7 +23,10 @@ static std::mutex g_vidMtx;
 static std::vector<uint32_t> g_frameRgba;
 static unsigned g_frameW = 0, g_frameH = 0;
 static bool g_frameDirty = false;
-static int g_shaderMode = 0; // 0=Nitido, 1=LCD, 2=CRT, 3=Bilineal
+static int g_shaderMode = 0;
+static bool g_customTextures = true;
+static bool g_swapScreens = false;
+static int g_bezelTheme = 0; // 0=Nitido, 1=LCD, 2=CRT, 3=Bilineal
 
 // Rewind circular buffer (ultimos ~180 frames)
 static std::deque<std::vector<uint8_t>> g_rewindRing;
@@ -168,7 +171,13 @@ static bool cb_environment(unsigned cmd, void* data) {
                 var->value = "enabled"; return true;
             }
             if (k == "melonds_console_mode") { var->value = "DS"; return true; }
-            if (k == "melonds_screen_layout") { var->value = g_screenLayout.c_str(); return true; }
+            if (k == "melonds_screen_layout") {
+                if (g_swapScreens && g_screenLayout == "Left/Right") var->value = "Right/Left";
+                else if (g_swapScreens && g_screenLayout == "Top/Bottom") var->value = "Bottom/Top";
+                else var->value = g_screenLayout.c_str();
+                return true;
+            }
+            if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
             if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
@@ -271,7 +280,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlResize(JNI
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEnv*, jobject) {
-    glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
+    if (g_bezelTheme == 1) glClearColor(0.14f, 0.16f, 0.22f, 1.0f); else if (g_bezelTheme == 2) glClearColor(0.22f, 0.12f, 0.18f, 1.0f); else glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     std::lock_guard<std::mutex> lk(g_vidMtx);
     if (g_frameW == 0 || g_frameH == 0 || g_frameRgba.empty() || glProg == 0) return;
@@ -452,4 +461,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEn
 JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) {
     jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v;
 }
+
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCustomTextures(JNIEnv*, jobject, jboolean en) { g_customTextures = en; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBezelTheme(JNIEnv*, jobject, jint b) { g_bezelTheme = b; }
 }

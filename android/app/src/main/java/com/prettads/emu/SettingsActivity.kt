@@ -238,6 +238,7 @@ class SettingsActivity : AppCompatActivity() {
             switchCard("raw_sav", "Formato .sav Puro (Sin Cabecera)", "Máxima compatibilidad con otros emuladores y PC", false)
         } else if (subPage == 7) {
             val dnsList = listOf("Wiimmfi (DS/DSi - 95.217.77.181)", "Kaeru WFC (178.62.43.212)", "Sudomemo DSi (104.248.0.110)", "Pretendo Network (3DS)"); val cDns = PrettaStore.getInt(this, "dns_srv", 0)
+            choiceCard("Transferencia Wi-Fi Local (Tablet ↔ PC)", "Abre servidor web en puerto 8080 para descargar .sav y estados desde tu PC sin cables", "Iniciar Wi-Fi") { PrettaProTools.startWifiTransferServer(this) }
             choiceCard("Servidor Online / Comunidad Activa", "Red comunitaria para juego en línea y eventos", dnsList[cDns]) { PrettaStore.setInt(this, "dns_srv", (cDns + 1) % 4) }
             switchCard("ap_host_auto", "Host Universal AP (Multijugador Local)", "Permite jugar entre consolas cercanas por Wi-Fi/Hotspot", true)
             switchCard("unzip_rom", "Descomprimir .zip Automáticamente", "Extrae ROMs comprimidas antes de iniciar", true)

@@ -364,7 +364,7 @@ class MainActivity : AppCompatActivity() {
                             }.setNegativeButton("Cancelar", null).show()
                         }
                         3 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "Sincronizando con Drive...", Toast.LENGTH_SHORT).show() }
-                        4 -> { PrettaStore.deleteGames(this@MainActivity, setOf(item.uriString)); buildSketchUi() }
+                        4 -> { PrettaStore.removeGames(this@MainActivity, setOf(item.uriString)); buildSketchUi() }
                     }
                 }.show()
                 true

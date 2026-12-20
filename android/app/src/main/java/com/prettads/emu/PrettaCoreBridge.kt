@@ -14,6 +14,9 @@ object PrettaCoreBridge {
     external fun nativeGlResize(w: Int, h: Int)
     external fun nativeGlDraw()
     external fun nativeSetShaderMode(mode: Int)
+    external fun nativeSetSwapScreens(sw: Boolean)
+    external fun nativeSetCustomTextures(en: Boolean)
+    external fun nativeSetBezelTheme(b: Int)
     external fun nativeCaptureFrame(): IntArray?
     external fun nativeRewindStep(): Boolean
 

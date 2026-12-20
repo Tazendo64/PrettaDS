@@ -105,3 +105,7 @@ object PrettaSaveManager {
             })
             row.addView(info)
             row.setOnClickListener {
+}
+}
+}
+}
