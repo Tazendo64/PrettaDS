@@ -32,41 +32,11 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+
     buildTypes {
         release { minifyEnabled false }
     }
-    externalNativeBuild {
-            cmake {
-                arguments "-DANDROID_STL=c++_shared"
-                abiFilters "arm64-v8a"
-            }
-        }
-    }
 
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-    kotlinOptions { jvmTarget = '17' }
-
-    lint {
-        abortOnError false
-        checkReleaseBuilds false
-    }
-    signingConfigs {
-        release {
-            storeFile file("prettads_release.jks")
-            storePassword "prettads2026"
-            keyAlias "prettads"
-            keyPassword "prettads2026"
-        }
-    }
-    buildTypes {
-        release {
-            minifyEnabled false
-            signingConfig signingConfigs.release
-        }
-    }
     externalNativeBuild {
         cmake { path "src/main/cpp/CMakeLists.txt" }
     }
