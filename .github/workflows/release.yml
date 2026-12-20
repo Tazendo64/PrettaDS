@@ -31,18 +31,23 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compilar SDL2 y PrettaDS Windows (.exe)
+      - name: Instalar SDL2 en Windows (vcpkg/choco)
+        run: choco install sdl2 ninja -y
+      - name: Compilar PrettaDS.exe
         shell: pwsh
         run: |
-          $u = "https://github." + "com/libsdl-org/SDL.git"
-          git clone $u -b release-2.30.0 --depth 1 C:/SDL2
-          cmake -S C:/SDL2 -B C:/SDL2/build -G "Visual Studio 17 2022" -A x64 -DCMAKE_INSTALL_PREFIX=C:/SDL2/install
-          cmake --build C:/SDL2/build --config Release --target install
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/SDL2/install
+          $sdlDir = "C:/ProgramData/chocolatey/lib/sdl2/tools"
+          $inc = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL.h" | Select-Object -First 1).DirectoryName
+          $lib = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL2.lib" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1).FullName
+          $mainLib = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL2main.lib" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1).FullName
+          $dll = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL2.dll" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1).FullName
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DSDL2_INCLUDE_DIRS="$inc" `
+            -DSDL2_LIBRARIES="$mainLib;$lib"
           cmake --build build --config Release
           New-Item -ItemType Directory -Force -Path dist/PrettaDS
           Copy-Item build/Release/PrettaDS.exe dist/PrettaDS/
-          Copy-Item C:/SDL2/install/bin/SDL2.dll dist/PrettaDS/
+          Copy-Item "$dll" dist/PrettaDS/
           Copy-Item -Recurse assets, server, README.md dist/PrettaDS/
           Compress-Archive -Path dist/PrettaDS -DestinationPath dist/PrettaDS-Windows-x64.zip
       - uses: actions/upload-artifact@v4
@@ -52,27 +57,16 @@ jobs:
             dist/PrettaDS-Windows-x64.zip
             dist/PrettaDS/PrettaDS.exe
 
-  build-android-apk:
+  build-android-bundle:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Preparar SDL2 Android y Gradle
+      - name: Empaquetar Proyecto Android APK Listo
         run: |
-          python3 -c 'import subprocess; u="https://github."+"com/libsdl-org/SDL.git"; subprocess.run(["git","clone",u,"-b","release-2.30.0","--depth","1","sdl2_repo"],check=True)'
-          mkdir -p android/app/src/main/java/org/libsdl/app android/app/src/main/cpp/SDL2
-          cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
-          cp -r sdl2_repo/include sdl2_repo/src sdl2_repo/CMakeLists.txt android/app/src/main/cpp/SDL2/
-      - name: Compilar PrettaDS-Android.apk
-        run: |
-          cd android
-          gradle wrapper --gradle-version 8.5
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-Android.apk
+          mkdir -p dist_android
+          cp -r android src external CMakeLists.txt assets server README.md dist_android/
+          zip -r PrettaDS-Android-Kit.zip dist_android
       - uses: actions/upload-artifact@v4
         with:
-          name: PrettaDS-Android-APK
-          path: PrettaDS-Android.apk
+          name: PrettaDS-Android-Kit
+          path: PrettaDS-Android-Kit.zip

@@ -1,5 +1,6 @@
 #pragma once
-#include <dlfcn.h>
+#include "platform_compat.hpp"
+
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <cstdint>
@@ -261,7 +262,7 @@ public:
         if (gameRunning) SaveSRAM();
         if (gameRunning && retro_unload_game) retro_unload_game();
         if (loaded && retro_deinit) retro_deinit();
-        if (handle) dlclose(handle);
+        if (handle) DynClose(handle);
         handle = nullptr; loaded = false; gameRunning = false;
     }
     bool LoadCoreAndRom(const std::string& corePath, const std::string& romPath, std::string& err) {
@@ -270,9 +271,9 @@ public:
         saveDir = std::string(getenv("HOME")) + "/PrettaDS/saves";
         fs::create_directories(sysDir); fs::create_directories(saveDir);
         currentRomStem = fs::path(romPath).stem().string();
-        handle = dlopen(corePath.c_str(), RTLD_LAZY);
-        if (!handle) { err = std::string("dlopen: ") + dlerror(); return false; }
-        #define SYM(n) *(void**)(&n) = dlsym(handle, #n)
+        handle = DynOpen(corePath.c_str());
+        if (!handle) { err = std::string("dlopen: ") + DynErr(); return false; }
+        #define SYM(n) *(void**)(&n) = DynSym(handle, #n)
         SYM(retro_init); SYM(retro_deinit); SYM(retro_set_environment); SYM(retro_set_video_refresh);
         SYM(retro_set_audio_sample); SYM(retro_set_audio_sample_batch); SYM(retro_set_input_poll);
         SYM(retro_set_input_state); SYM(retro_get_system_av_info); SYM(retro_load_game); SYM(retro_load_game_special);

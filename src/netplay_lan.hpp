@@ -1,10 +1,11 @@
 #pragma once
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
+#include "platform_compat.hpp"
+
+
+
+
 #include <fcntl.h>
-#include <unistd.h>
+
 #include <cstring>
 #include <cstdint>
 #include <string>
@@ -45,7 +46,7 @@ public:
     std::string securityStatus = "Juego Limpio (Verificado)";
 
     void Stop() {
-        if (sock >= 0) { close(sock); sock = -1; }
+        if (sock >= 0) { CloseSocketCompat(sock); sock = -1; }
         mode = NetMode::Offline;
         slotConnected = {true, false, false, false};
         playerButtons = {0, 0, 0, 0};
@@ -162,9 +163,9 @@ public:
         int dsock = socket(AF_INET, SOCK_DGRAM, 0);
         if (dsock < 0) return false;
         int bc = 1;
-        setsockopt(dsock, SOL_SOCKET, SO_BROADCAST, &bc, sizeof(bc));
+        setsockopt(dsock, SOL_SOCKET, SO_BROADCAST, (const char*)&bc, sizeof(bc));
         timeval tv{0, 400000}; // 400ms timeout
-        setsockopt(dsock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(dsock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof(tv));
 
         sockaddr_in baddr{};
         baddr.sin_family = AF_INET;
@@ -178,7 +179,7 @@ public:
         sockaddr_in sender{};
         socklen_t slen = sizeof(sender);
         ssize_t n = recvfrom(dsock, buf, sizeof(buf) - 1, 0, (sockaddr*)&sender, &slen);
-        close(dsock);
+        CloseSocketCompat(dsock);
 
         if (n > 0 && std::string(buf).find("PRETTADS_AP") != std::string::npos) {
             const char* foundIp = inet_ntoa(sender.sin_addr);

@@ -1,10 +1,11 @@
 #pragma once
+#include "platform_compat.hpp"
 #include <SDL.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <unistd.h>
+
+
+
+
+
 #include <string>
 #include <vector>
 #include <fstream>
@@ -30,12 +31,12 @@ struct ConsoleServices {
         int sock = socket(AF_INET, SOCK_STREAM, 0);
         if (sock < 0) return false;
         hostent* he = gethostbyname(host);
-        if (!he) { close(sock); return false; }
+        if (!he) { CloseSocketCompat(sock); return false; }
         sockaddr_in addr; std::memset(&addr, 0, sizeof(addr));
         addr.sin_family = AF_INET; addr.sin_port = htons(port);
         std::memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
         if (connect(sock, (sockaddr*)&addr, sizeof(addr)) < 0) {
-            close(sock); migrateStatus = "No se pudo conectar al servidor Wi-Fi"; return false;
+            CloseSocketCompat(sock); migrateStatus = "No se pudo conectar al servidor Wi-Fi"; return false;
         }
 
         std::string fname = fs::path(fullPath).filename().string();
@@ -46,7 +47,7 @@ struct ConsoleServices {
         send(sock, buf.data(), buf.size(), 0);
 
         char rbuf[512]; recv(sock, rbuf, sizeof(rbuf), 0);
-        close(sock);
+        CloseSocketCompat(sock);
         migrateStatus = "Enviado por Wi-Fi: " + fname + " (" + std::to_string(sz / 1024) + " KB)";
         return true;
     }
@@ -55,12 +56,12 @@ struct ConsoleServices {
         int sock = socket(AF_INET, SOCK_STREAM, 0);
         if (sock < 0) return false;
         hostent* he = gethostbyname(host);
-        if (!he) { close(sock); return false; }
+        if (!he) { CloseSocketCompat(sock); return false; }
         sockaddr_in addr; std::memset(&addr, 0, sizeof(addr));
         addr.sin_family = AF_INET; addr.sin_port = htons(port);
         std::memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
         if (connect(sock, (sockaddr*)&addr, sizeof(addr)) < 0) {
-            close(sock); migrateStatus = "Servidor Wi-Fi sin respuesta"; return false;
+            CloseSocketCompat(sock); migrateStatus = "Servidor Wi-Fi sin respuesta"; return false;
         }
 
         std::string req = "GET /api/migrate/pull HTTP/1.1\r\nHost: " + std::string(host) + "\r\nConnection: close\r\n\r\n";
@@ -70,7 +71,7 @@ struct ConsoleServices {
         char buf[4096];
         ssize_t n;
         while ((n = recv(sock, buf, sizeof(buf), 0)) > 0) resp.append(buf, n);
-        close(sock);
+        CloseSocketCompat(sock);
 
         size_t hdrEnd = resp.find("\r\n\r\n");
         if (hdrEnd == std::string::npos || resp.find("200 OK") == std::string::npos) {
@@ -235,12 +236,12 @@ struct ConsoleServices {
         int sock = socket(AF_INET, SOCK_STREAM, 0);
         if (sock < 0) return "";
         hostent* he = gethostbyname(host);
-        if (!he) { close(sock); return ""; }
+        if (!he) { CloseSocketCompat(sock); return ""; }
         sockaddr_in addr; std::memset(&addr, 0, sizeof(addr));
         addr.sin_family = AF_INET;
         addr.sin_port = htons(port);
         std::memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
-        if (connect(sock, (sockaddr*)&addr, sizeof(addr)) < 0) { close(sock); return ""; }
+        if (connect(sock, (sockaddr*)&addr, sizeof(addr)) < 0) { CloseSocketCompat(sock); return ""; }
 
         std::string req = "GET " + path + " HTTP/1.1\r\nHost: " + std::string(host) + "\r\nConnection: close\r\n\r\n";
         send(sock, req.c_str(), req.size(), 0);
@@ -249,7 +250,7 @@ struct ConsoleServices {
         char buf[1024];
         ssize_t n;
         while ((n = recv(sock, buf, sizeof(buf), 0)) > 0) resp.append(buf, n);
-        close(sock);
+        CloseSocketCompat(sock);
 
         size_t bodyPos = resp.find("\r\n\r\n");
         return (bodyPos != std::string::npos) ? resp.substr(bodyPos + 4) : "";
