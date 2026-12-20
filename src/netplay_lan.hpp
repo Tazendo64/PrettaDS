@@ -58,7 +58,11 @@ public:
         Stop();
         sock = socket(AF_INET, SOCK_DGRAM, 0);
         if (sock < 0) { status = "Error creando socket UDP"; return false; }
+        #ifdef _WIN32
+        { u_long nb = 1; ioctlsocket(sock, FIONBIO, &nb); }
+#else
         fcntl(sock, F_SETFL, O_NONBLOCK);
+#endif
         if (bindPort > 0) {
             sockaddr_in addr{};
             addr.sin_family = AF_INET;
