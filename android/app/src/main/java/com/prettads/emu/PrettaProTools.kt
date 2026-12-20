@@ -89,6 +89,7 @@ object PrettaProTools {
         val wm = activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         @Suppress("DEPRECATION")
         val ip = wm?.connectionInfo?.ipAddress?.let { Formatter.formatIpAddress(it) } ?: "192.168.1.X"
+        try { androidx.core.content.ContextCompat.startForegroundService(activity, android.content.Intent(activity, PrettaHostService::class.java)) } catch (_: Exception) {}
         if (!wifiServerRunning) {
             wifiServerRunning = true
             Thread {
@@ -133,7 +134,7 @@ object PrettaProTools {
             .setPositiveButton("Mantener Activo", null)
             .setNegativeButton("Detener Servidor") { _, _ ->
                 wifiServerRunning = false
-                try { serverSock?.close() } catch (_: Exception) {}
+                try { activity.stopService(android.content.Intent(activity, PrettaHostService::class.java)); serverSock?.close() } catch (_: Exception) {}
                 Toast.makeText(activity, "Servidor Wi-Fi detenido", Toast.LENGTH_SHORT).show()
             }
             .show()

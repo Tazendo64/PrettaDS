@@ -28,13 +28,9 @@ class SettingsActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (out != null) {
                         val tag = PrettaStore.detectConsole(out.name) ?: "GBA"
-                        AlertDialog.Builder(this)
-                            .setTitle("¡ROM Hack Creado!")
-                            .setMessage("Archivo generado:
-${out.name}
-
-Consola: $tag
-¿Quieres jugarlo ahora mismo?")
+                        androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("ROM Hack Creado")
+                            .setMessage("Archivo: " + out.name + " (" + tag + ") - Deseas jugarlo ahora?")
                             .setPositiveButton("Jugar Ahora") { _, _ ->
                                 startActivity(Intent(this, GamePlayActivity::class.java).apply {
                                     putExtra("rom_title", out.nameWithoutExtension)
@@ -42,7 +38,7 @@ Consola: $tag
                                     putExtra("rom_uri", Uri.fromFile(out).toString())
                                 })
                             }
-                            .setNegativeButton("Guardar en Biblioteca", null)
+                            .setNegativeButton("Guardar", null)
                             .show()
                     } else {
                         Toast.makeText(this, "No se pudo aplicar el parche (usa .ips, .ups o .bps válido)", Toast.LENGTH_LONG).show()
