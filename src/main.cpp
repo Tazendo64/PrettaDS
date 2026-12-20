@@ -472,6 +472,41 @@ int main(int argc, char* argv[]) {
                 }
                 if (state.srv.mediaFiles.empty()) ImGui::TextDisabled("Copia .wav, .mp3 o videos GBA en ~/PrettaDS/media");
             }
+            if (ImGui::CollapsingHeader("Comunidades Reales (Wiimmfi / Pretendo / GBA)")) {
+                ImGui::TextWrapped("Conecta directamente con jugadores reales de cada comunidad:");
+                if (ImGui::Button("DS / DSi: Comunidad Wiimmfi WFC", {-1, 28})) {
+                    LibretroCore::wifiEnabled = true; LibretroCore::dsProtocol = "wifi";
+                    std::strcpy(state.customDns, "95.217.77.181");
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/community/select?net=wiimmfi");
+                    state.mfStatus = "Conectado a Comunidad Global Wiimmfi (DS / DSi)";
+                }
+                if (ImGui::Button("DS / DSi: Comunidad Kaeru WFC", {-1, 28})) {
+                    LibretroCore::wifiEnabled = true; LibretroCore::dsProtocol = "wifi";
+                    std::strcpy(state.customDns, "178.62.43.212");
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/community/select?net=kaeru");
+                    state.mfStatus = "Conectado a Comunidad Kaeru WFC (DS / DSi)";
+                }
+                if (ImGui::Button("DSi: Comunidad Sudomemo (Flipnote)", {-1, 28})) {
+                    state.dsiMode = true; state.currentConsole = ConsoleType::DSi;
+                    LibretroCore::useDsiMode = true; LibretroCore::wifiEnabled = true;
+                    std::strcpy(state.customDns, "104.248.0.110");
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/community/select?net=sudomemo");
+                    state.mfStatus = "Conectado a Comunidad Sudomemo DSi";
+                }
+                if (ImGui::Button("3DS: Comunidad Pretendo & NetPass", {-1, 28})) {
+                    state.currentConsole = ConsoleType::N3DS;
+                    LibretroCore::n3dsNetwork = "pretendo"; LibretroCore::wifiEnabled = true;
+                    std::strcpy(state.customDns, "88.198.140.154");
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/community/select?net=pretendo");
+                    state.mfStatus = "Conectado a Comunidad Pretendo / NetPass 3DS";
+                }
+                if (ImGui::Button("GBA: Sala Comunitaria Wireless / Netplay", {-1, 28})) {
+                    state.currentConsole = ConsoleType::GBA;
+                    LibretroCore::gbaProtocol = "wireless";
+                    state.lan.ConnectRemote(state.onlineServer, 55435, true, "GBA_COMM");
+                    state.mfStatus = "Conectado a Sala Comunitaria GBA (Link / Wireless)";
+                }
+            }
             if (ImGui::CollapsingHeader("Multifunciones Online (DS, DSi y 3DS)")) {
                 if (ImGui::Checkbox("Bypass Apagon Nintendo (WFC / Network / SSL)", &state.revivalOn)) {
                     LibretroCore::shutdownRevival = state.revivalOn;
