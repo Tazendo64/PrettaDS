@@ -111,10 +111,10 @@ public:
 
         if (mode == NetMode::HostLAN) {
             for (int i = 1; i < 4; ++i) {
-                if (slotConnected[i]) sendto(sock, &pkt, sizeof(pkt), 0, (sockaddr*)&peers[i], sizeof(peers[i]));
+                if (slotConnected[i]) sendto(sock, (const char*)&pkt, sizeof(pkt), 0, (sockaddr*)&peers[i], sizeof(peers[i]));
             }
         } else {
-            sendto(sock, &pkt, sizeof(pkt), 0, (sockaddr*)&peers[0], sizeof(peers[0]));
+            sendto(sock, (const char*)&pkt, sizeof(pkt), 0, (sockaddr*)&peers[0], sizeof(peers[0]));
         }
     }
 
@@ -220,7 +220,7 @@ public:
         NetPacket pkt{};
         sockaddr_in sender{};
         socklen_t len = sizeof(sender);
-        while (recvfrom(sock, &pkt, sizeof(pkt), 0, (sockaddr*)&sender, &len) == sizeof(pkt)) {
+        while (recvfrom(sock, (const char*)&pkt, sizeof(pkt), 0, (sockaddr*)&sender, &len) == sizeof(pkt)) {
             if (pkt.magic != 0x4D454D34) continue;
             lastRxTick = (uint32_t)time(nullptr); reconnectAttempts = 0;
             if (mode == NetMode::HostLAN) {

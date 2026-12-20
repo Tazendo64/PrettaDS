@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include "platform_compat.hpp"
 
 #include <SDL.h>
