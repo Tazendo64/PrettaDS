@@ -111,7 +111,7 @@ object PrettaStore {
             for (line in raw.lines()) {
                 val p = line.split("|")
                 if (p.size >= 4 && games.none { it.uriString == p[0] }) {
-                    games.add(GameRom(p[2], p[1], p[3], p[0], "" , favSet.contains(p[0])))
+                    games.add(GameRom(p[2], p[1], p[3], p[0], "" , "" , favSet.contains(p[0])))
                 }
             }
         }
