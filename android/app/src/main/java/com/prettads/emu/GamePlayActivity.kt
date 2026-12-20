@@ -45,6 +45,7 @@ class GamePlayActivity : AppCompatActivity() {
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
         val slot2Uri = intent.getStringExtra("slot2_uri") ?: ""
+        val hostSkin = intent.getStringExtra("host_console_skin") ?: ""
         currentRomTitle = title
         romFileName = android.net.Uri.parse(uriStr).lastPathSegment?.substringAfterLast('/') ?: title
         gameKey = title.replace(Regex("[^a-zA-Z0-9]"), "_")
@@ -131,7 +132,8 @@ class GamePlayActivity : AppCompatActivity() {
         var shaderMode = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
         var lidClosed = false
         var swapScreens = false
-        var bezelTheme = 0
+        var bezelTheme = when (intent.getStringExtra("host_console_skin")) { "DSi" -> 1; "3DS" -> 2; else -> 0 }
+        PrettaCoreBridge.nativeSetBezelTheme(bezelTheme)
         var customTex = PrettaStore.getBool(this, "custom_tex", true)
         PrettaCoreBridge.nativeSetCustomTextures(customTex)
         var solarLevel = 5

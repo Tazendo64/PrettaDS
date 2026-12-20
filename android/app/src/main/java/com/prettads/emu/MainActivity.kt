@@ -286,7 +286,16 @@ class MainActivity : AppCompatActivity() {
 
                     holder.card.setOnLongClickListener {
                         val gbaGames = PrettaStore.games.filter { it.consoleTag == "GBA" }
-                        val opts = arrayOf(
+                        val opts = if (item.consoleTag == "GBA") arrayOf(
+                            if (item.isFavorite) "QUITAR DE FAVORITOS" else "ANADIR A FAVORITOS",
+                            "EJECUTAR GBA DENTRO DE NINTENDO DS (SLOT-2)",
+                            "EJECUTAR GBA EN MODO NINTENDO DSi",
+                            "EJECUTAR GBA EN MODO NINTENDO 3DS",
+                            "RENOMBRAR TITULO",
+                            "CREAR ACCESO DIRECTO EN INICIO",
+                            "RESPALDAR PARTIDA (.SAV) EN DRIVE",
+                            "ELIMINAR ROM DE LA LISTA"
+                        ) else arrayOf(
                             if (item.isFavorite) "QUITAR DE FAVORITOS" else "ANADIR A FAVORITOS",
                             "VINCULAR CARTUCHO GBA SLOT-2",
                             "RENOMBRAR TITULO",
@@ -295,6 +304,57 @@ class MainActivity : AppCompatActivity() {
                             "ELIMINAR ROM DE LA LISTA"
                         )
                         AlertDialog.Builder(this@MainActivity).setTitle(customName).setItems(opts) { _, which ->
+                            if (item.consoleTag == "GBA") {
+                                when (which) {
+                                    0 -> { PrettaStore.toggleFavorite(this@MainActivity, item); PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
+                                    1 -> {
+                                        PrettaStore.recordHistory(this@MainActivity, item.uriString)
+                                        startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
+                                            putExtra("rom_title", customName + " (DS SLOT-2)")
+                                            putExtra("rom_tag", "NDS")
+                                            putExtra("rom_uri", "BIOS_BOOT")
+                                            putExtra("slot2_uri", item.uriString)
+                                        })
+                                    }
+                                    2 -> {
+                                        PrettaStore.recordHistory(this@MainActivity, item.uriString)
+                                        startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
+                                            putExtra("rom_title", customName + " (MODO DSi)")
+                                            putExtra("rom_tag", "GBA")
+                                            putExtra("rom_uri", item.uriString)
+                                            putExtra("host_console_skin", "DSi")
+                                        })
+                                    }
+                                    3 -> {
+                                        PrettaStore.recordHistory(this@MainActivity, item.uriString)
+                                        startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
+                                            putExtra("rom_title", customName + " (MODO 3DS VC)")
+                                            putExtra("rom_tag", "GBA")
+                                            putExtra("rom_uri", item.uriString)
+                                            putExtra("host_console_skin", "3DS")
+                                        })
+                                    }
+                                    4 -> {
+                                        val et = EditText(this@MainActivity).apply { setText(customName); PrettaUiKit.applyPixelStyle(this, false) }
+                                        AlertDialog.Builder(this@MainActivity).setTitle("NUEVO NOMBRE").setView(et).setPositiveButton("GUARDAR") { _, _ ->
+                                            val nt = et.text.toString().trim()
+                                            if (nt.isNotEmpty()) { PrettaStore.setStr(this@MainActivity, "custom_title_${item.fileName}", nt); buildSketchUi() }
+                                        }.setNegativeButton("CANCELAR", null).show()
+                                    }
+                                    5 -> {
+                                        val scIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
+                                            action = Intent.ACTION_VIEW
+                                            putExtra("shortcut_title", customName); putExtra("shortcut_tag", item.consoleTag); putExtra("shortcut_uri", item.uriString)
+                                        }
+                                        val icon = if (boxBmp != null) IconCompat.createWithBitmap(boxBmp) else IconCompat.createWithResource(this@MainActivity, R.drawable.ic_launcher)
+                                        val scInfo = ShortcutInfoCompat.Builder(this@MainActivity, "rom_${item.fileName.hashCode()}").setShortLabel(customName).setIcon(icon).setIntent(scIntent).build()
+                                        ShortcutManagerCompat.requestPinShortcut(this@MainActivity, scInfo, null)
+                                    }
+                                    6 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "SINCRONIZANDO CON DRIVE...", Toast.LENGTH_SHORT).show() }
+                                    7 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
+                                }
+                                return@setItems
+                            }
                             when (which) {
                                 0 -> { PrettaStore.toggleFavorite(this@MainActivity, item); PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
                                 1 -> {

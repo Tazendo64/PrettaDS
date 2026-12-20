@@ -372,7 +372,12 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             p_retro_set_input_poll(cb_input_poll); p_retro_set_input_state(cb_input_state);
             p_retro_init();
             if (g_bootBiosOnly) {
-                ok = p_retro_load_game(nullptr);
+                if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
+                    retro_game_info infos[2]{};
+                    infos[1].path = g_gbaSlotPath.c_str();
+                    ok = p_retro_load_game_special(0, infos, 2);
+                }
+                if (!ok) ok = p_retro_load_game(nullptr);
             } else {
                 if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
                     retro_game_info infos[2]{}; infos[0].path = romPath; infos[1].path = g_gbaSlotPath.c_str();
