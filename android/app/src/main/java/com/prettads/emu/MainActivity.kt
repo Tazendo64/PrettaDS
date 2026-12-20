@@ -67,6 +67,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         PrettaStore.scanAll(this)
         buildSketchUi()
+        PrettaUpdater.checkForUpdates(this, silent = true)
     }
     override fun onResume() { super.onResume(); reloadGames() }
 
@@ -200,6 +201,10 @@ class MainActivity : AppCompatActivity() {
         leftCol.addView(leftVectorBtn(PrettaIcons.star(this, 68), "FAVORITOS", favoritesOnly) {
             favoritesOnly = !favoritesOnly
             buildSketchUi()
+        })
+
+        leftCol.addView(leftVectorBtn(PrettaIcons.updateIcon(this, 68), "Actualizar App") {
+            PrettaUpdater.checkForUpdates(this, silent = false)
         })
 
         leftScroll.addView(leftCol)
