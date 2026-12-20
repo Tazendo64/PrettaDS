@@ -122,6 +122,9 @@ object PrettaStore {
 
 
     fun addSingleFileUri(ctx: Context, uriStr: String): Boolean {
+        return addSingleFileUriWithFallback(ctx, uriStr, "NDS")
+    }
+    fun addSingleFileUriLegacy(ctx: Context, uriStr: String): Boolean {
         val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, android.net.Uri.parse(uriStr))?.name ?: android.net.Uri.parse(uriStr).lastPathSegment ?: return false
         val rawTag = detectConsole(name) ?: "NDS"
         val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
@@ -136,6 +139,36 @@ object PrettaStore {
         val prev = getStr(ctx, "saved_folders_v1", "").lines().filter { it.isNotEmpty() && it != uriStr }.toMutableList()
         prev.add(uriStr)
         setStr(ctx, "saved_folders_v1", prev.joinToString("\n"))
+    }
+
+
+    fun resolveDisplayName(ctx: Context, uri: android.net.Uri): String {
+        try {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val n = c.getString(idx)
+                        if (!n.isNullOrBlank()) return n
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        val docName = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, uri)?.name
+        if (!docName.isNullOrBlank()) return docName
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "Juego_ROM"
+    }
+
+    fun addSingleFileUriWithFallback(ctx: Context, uriStr: String, fallbackConsole: String): Boolean {
+        val uri = android.net.Uri.parse(uriStr)
+        val name = resolveDisplayName(ctx, uri)
+        val rawTag = detectConsole(name) ?: fallbackConsole
+        val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
+        val cleanTitle = name.substringBeforeLast(".")
+        games.removeAll { it.uriString == uriStr }
+        games.add(0, GameRom(cleanTitle, name, tag, uriStr, false, ""))
+        saveLibrarySnapshot(ctx)
+        return true
     }
 
 }
