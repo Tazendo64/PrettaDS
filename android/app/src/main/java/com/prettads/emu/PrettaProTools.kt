@@ -144,7 +144,7 @@ object PrettaProTools {
         val user = PrettaStore.getStr(activity, "ra_user", "")
         if (user.isEmpty()) return
         activity.runOnUiThread {
-            Toast.makeText(activity, "🏆 RetroAchievements ($user): $title (+$points pts)", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, " RetroAchievements ($user): $title (+$points pts)", Toast.LENGTH_LONG).show()
         }
     }
 }

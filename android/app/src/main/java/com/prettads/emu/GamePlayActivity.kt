@@ -203,7 +203,7 @@ class GamePlayActivity : AppCompatActivity() {
         }
 
                 val swapPill = TextView(this).apply {
-            text = "⇄ SWAP"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C")); setPadding(22, 12, 22, 12)
+            text = " SWAP"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C")); setPadding(22, 12, 22, 12)
             background = PrettaUiKit.glassHudDrawable(20f, "#66E59A3C")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { leftMargin = 160; topMargin = 14 }
             setOnClickListener {
@@ -221,11 +221,11 @@ class GamePlayActivity : AppCompatActivity() {
                 setPausedState(true)
                 val shaders = arrayOf("Nítido HD", "Matriz LCD", "Scanlines CRT", "Bilineal")
                 val opts = arrayOf(
-                    "▶ Reanudar Partida",
+                    " Reanudar Partida",
                     "Guardar Estado (5 Ranuras + Miniatura)",
                     "Cargar Estado (5 Ranuras + Miniatura)",
-                    "⏪ Rebobinar Últimos Segundos (Rewind)",
-                    "📸 Captura de Pantalla HD (Galería)",
+                    " Rebobinar Últimos Segundos (Rewind)",
+                    " Captura de Pantalla HD (Galería)",
                     "Shader GPU (Perfil Juego): ${shaders[shaderMode]}",
                     "Pantalla (Perfil Juego): ${if (layoutStr == "Left/Right") "Lado a Lado" else "Vertical"}",
                     if (editLayoutMode) "Terminar Edición de Botones" else "Mover / Editar Posición de Controles",
@@ -361,7 +361,7 @@ class GamePlayActivity : AppCompatActivity() {
         dpadBox.addView(realPadBtn("▲", 4, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
         dpadBox.addView(realPadBtn("▼", 5, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) })
         dpadBox.addView(realPadBtn("◀", 6, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.CENTER_VERTICAL or Gravity.START) })
-        dpadBox.addView(realPadBtn("▶", 7, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.CENTER_VERTICAL or Gravity.END) })
+        dpadBox.addView(realPadBtn("", 7, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.CENTER_VERTICAL or Gravity.END) })
         padLayer.addView(dpadBox)
 
         val abxyBox = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(280, 280, Gravity.BOTTOM or Gravity.END).apply { rightMargin = 28; bottomMargin = 26 }; makeDraggable(this, "abxy") }

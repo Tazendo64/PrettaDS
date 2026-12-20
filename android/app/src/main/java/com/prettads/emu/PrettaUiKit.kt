@@ -11,30 +11,35 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 object PrettaUiKit {
-    const val BG_DEEP = "#0B0D11"       // Carbón profundo
-    const val CARD_TOP = "#181B23"      // Grafito carbón superior
-    const val CARD_BOT = "#12141B"      // Grafito carbón inferior
-    const val HONEY = "#E59A3C"         // Miel principal
-    const val HONEY_LIGHT = "#F5B95D"   // Miel dorado claro
-    const val PINK = "#E59A3C"          // Unificado a Miel para coherencia total
-    const val AMBER = "#F5B95D"
+    const val BG_DEEP = "#0B0D11"
+    const val CARD_TOP = "#181B23"
+    const val CARD_BOT = "#12141B"
+    const val HONEY = "#E59A3C"
+    const val HONEY_LIGHT = "#F5B95D"
     const val TEXT_MUTED = "#9499A6"
+
+    val PIXEL_FONT: Typeface = Typeface.MONOSPACE
+
+    fun applyPixelStyle(tv: TextView, bold: Boolean = false) {
+        tv.typeface = if (bold) Typeface.create(PIXEL_FONT, Typeface.BOLD) else PIXEL_FONT
+        tv.letterSpacing = 0.05f
+    }
 
     private val cachedCardBase = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
         intArrayOf(Color.parseColor(CARD_TOP), Color.parseColor(CARD_BOT))
     ).apply {
-        cornerRadius = 22f
+        cornerRadius = 18f
         setStroke(2, Color.parseColor("#382E22"))
     }
 
     private val cachedHoneyPill = GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT,
         intArrayOf(Color.parseColor(HONEY), Color.parseColor(HONEY_LIGHT))
-    ).apply { cornerRadius = 20f }
+    ).apply { cornerRadius = 16f }
 
-    fun proCardDrawable(radius: Float = 22f, strokeColor: String = "#382E22", strokeWidth: Int = 2): Drawable {
-        if (radius == 22f && strokeColor == "#382E22" && strokeWidth == 2) {
+    fun proCardDrawable(radius: Float = 18f, strokeColor: String = "#382E22", strokeWidth: Int = 2): Drawable {
+        if (radius == 18f && strokeColor == "#382E22" && strokeWidth == 2) {
             return cachedCardBase.constantState?.newDrawable()?.mutate() ?: cachedCardBase
         }
         return GradientDrawable(
@@ -46,15 +51,15 @@ object PrettaUiKit {
         }
     }
 
-    fun accentPillDrawable(radius: Float = 20f): Drawable {
-        if (radius == 20f) return cachedHoneyPill.constantState?.newDrawable()?.mutate() ?: cachedHoneyPill
+    fun accentPillDrawable(radius: Float = 16f): Drawable {
+        if (radius == 16f) return cachedHoneyPill.constantState?.newDrawable()?.mutate() ?: cachedHoneyPill
         return GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(Color.parseColor(HONEY), Color.parseColor(HONEY_LIGHT))
         ).apply { cornerRadius = radius }
     }
 
-    fun glassHudDrawable(radius: Float = 20f, strokeHex: String = "#66E59A3C"): GradientDrawable {
+    fun glassHudDrawable(radius: Float = 16f, strokeHex: String = "#66E59A3C"): GradientDrawable {
         return GradientDrawable().apply {
             cornerRadius = radius
             setColor(Color.parseColor("#CC0E1016"))
@@ -80,13 +85,13 @@ object PrettaUiKit {
             addView(TextView(ctx).apply {
                 text = title.uppercase()
                 textSize = 12f
-                letterSpacing = 0.08f
-                setTypeface(null, Typeface.BOLD)
+                applyPixelStyle(this, true)
                 setTextColor(Color.parseColor(HONEY_LIGHT))
             })
             addView(TextView(ctx).apply {
                 text = subtitle
-                textSize = 11f
+                textSize = 10.5f
+                applyPixelStyle(this, false)
                 setTextColor(Color.parseColor(TEXT_MUTED))
             })
         }

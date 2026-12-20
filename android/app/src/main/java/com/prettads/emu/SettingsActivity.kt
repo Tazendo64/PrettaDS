@@ -94,7 +94,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         top.addView(TextView(this).apply {
             text = if (subPage < 0) "Ajustes Avanzados • PrettaDS" else titles[subPage]
-            textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(textCol)
+            textSize = 18f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(textCol)
         })
         root.addView(top)
 
@@ -109,7 +109,7 @@ class SettingsActivity : AppCompatActivity() {
             }
             val tCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(this@SettingsActivity).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textCol) })
+                addView(TextView(this@SettingsActivity).apply { text = title; textSize = 15f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(textCol) })
                 addView(TextView(this@SettingsActivity).apply { text = sub; textSize = 12f; setTextColor(subCol); setPadding(0, 4, 0, 0) })
             }
             val sw = MaterialSwitch(this).apply {
@@ -128,11 +128,11 @@ class SettingsActivity : AppCompatActivity() {
             }
             val tCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(this@SettingsActivity).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textCol) })
+                addView(TextView(this@SettingsActivity).apply { text = title; textSize = 15f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(textCol) })
                 addView(TextView(this@SettingsActivity).apply { text = sub; textSize = 12f; setTextColor(subCol); setPadding(0, 4, 0, 0) })
             }
             row.addView(tCol)
-            row.addView(TextView(this).apply { text = "$valTxt >"; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#3EB85A")) })
+            row.addView(TextView(this).apply { text = "$valTxt >"; textSize = 13f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(Color.parseColor("#3EB85A")) })
             listBox.addView(row)
         }
 
@@ -144,8 +144,8 @@ class SettingsActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 }
             }
             val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val valTv = TextView(this).apply { text = "$curVal$suffix"; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C")) }
-            header.addView(TextView(this).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textCol); layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+            val valTv = TextView(this).apply { text = "$curVal$suffix"; textSize = 14f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(Color.parseColor("#E59A3C")) }
+            header.addView(TextView(this).apply { text = title; textSize = 15f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(textCol); layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
             header.addView(valTv)
             box.addView(header)
             box.addView(TextView(this).apply { text = sub; textSize = 12f; setTextColor(subCol); setPadding(0, 4, 0, 10) })
@@ -180,13 +180,13 @@ class SettingsActivity : AppCompatActivity() {
                     setOnClickListener { subPage = i; renderSettings() }
                 }
                 val dot = TextView(this).apply {
-                    text = "${i + 1}"; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    text = "${i + 1}"; textSize = 14f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
                     background = GradientDrawable().apply { cornerRadius = 18f; setColor(Color.parseColor(if (i % 2 == 0) "#3EB85A" else "#E65548")) }
                     layoutParams = LinearLayout.LayoutParams(70, 70)
                 }
                 val col = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(20, 0, 12, 0); layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    addView(TextView(this@SettingsActivity).apply { text = titles[i]; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textCol) })
+                    addView(TextView(this@SettingsActivity).apply { text = titles[i]; textSize = 15f; typeface = Typeface.create(PrettaUiKit.PIXEL_FONT, Typeface.BOLD); letterSpacing = 0.05f; setTextColor(textCol) })
                     addView(TextView(this@SettingsActivity).apply { text = subs[i]; textSize = 12f; setTextColor(subCol); setPadding(0, 4, 0, 0) })
                 }
                 card.addView(dot); card.addView(col); card.addView(TextView(this).apply { text = ">"; textSize = 16f; setTextColor(subCol) })
@@ -314,7 +314,7 @@ class SettingsActivity : AppCompatActivity() {
                 "My Boy! Developers — Inspiración Game Boy Advance",
                 "seedlessDS — Inspiración de Diseño Material Móvil"
             )
-            for (c in credits) choiceCard(c, "Créditos y Reconocimientos", "★") {}
+            for (c in credits) choiceCard(c, "Créditos y Reconocimientos", "") {}
         }
 
         scroll.addView(listBox); root.addView(scroll); setContentView(root)
