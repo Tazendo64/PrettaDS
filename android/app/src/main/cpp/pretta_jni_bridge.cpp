@@ -71,6 +71,9 @@ static bool cb_environment(unsigned cmd, void* data) {
                 var->value = "enabled"; return true;
             }
             if (k == "melonds_console_mode") { var->value = "DS"; return true; }
+            if (k == "melonds_screen_layout") { var->value = "Left/Right"; return true; }
+            if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
+            if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
@@ -127,9 +130,10 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
         uint32_t* rowDst = dst + y * buf.stride;
         if (g_pixelFormat == 1) {
             const uint32_t* rowSrc = (const uint32_t*)((const uint8_t*)data + y * pitch);
-            for (unsigned x = 0; x < width && x < (unsigned)buf.width; ++x) {
+            unsigned maxW = width < (unsigned)buf.width ? width : (unsigned)buf.width;
+            for (unsigned x = 0; x < maxW; ++x) {
                 uint32_t c = rowSrc[x];
-                rowDst[x] = 0xFF000000u | ((c & 0xFF) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFF);
+                rowDst[x] = 0xFF000000u | ((c & 0x0000FF00u)) | ((c & 0x00FF0000u) >> 16) | ((c & 0x000000FFu) << 16);
             }
         } else if (g_pixelFormat == 2) {
             const uint16_t* rowSrc = (const uint16_t*)((const uint8_t*)data + y * pitch);
@@ -288,4 +292,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEn
     g_gameLoaded = false; g_builtinFallback = false;
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
+
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetFrameWidth(JNIEnv*, jobject) { return 512; }
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetFrameHeight(JNIEnv*, jobject) { return 192; }
 }

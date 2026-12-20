@@ -48,7 +48,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         val bgArtwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; alpha = 0.20f
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
             addView(ImageView(this@GamePlayActivity).apply {
                 if (bannerBmp != null) setImageBitmap(bannerBmp) else setImageResource(R.drawable.ic_launcher)
                 layoutParams = LinearLayout.LayoutParams(420, 420)
@@ -59,7 +59,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         val vignette = View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#E60D0F14"), Color.parseColor("#99141820"), Color.parseColor("#E60D0F14")))
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
         }
         root.addView(vignette)
 
@@ -124,7 +124,7 @@ class GamePlayActivity : AppCompatActivity() {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0D0F14")) }
 
         val surfaceView = SurfaceView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
             holder.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceCreated(h: SurfaceHolder) { PrettaCoreBridge.nativeSetSurface(h.surface); startEmuLoop() }
                 override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) { PrettaCoreBridge.nativeSetSurface(h.surface) }
@@ -141,7 +141,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         var touchVisible = PrettaStore.getBool(this, "touch_vis", true)
         val padLayer = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 760, Gravity.CENTER)
             visibility = if (touchVisible) View.VISIBLE else View.GONE
         }
 
@@ -291,8 +291,8 @@ class GamePlayActivity : AppCompatActivity() {
                     try { audioTrack?.write(pcm, 0, pcm.size) } catch (_: Exception) {}
                 }
                 val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
-                val sleepMs = (16L - elapsedMs).coerceAtLeast(1L)
-                try { Thread.sleep(sleepMs) } catch (_: Exception) {}
+                val sleepMs = (16L - elapsedMs)
+                if (sleepMs > 0L) { try { Thread.sleep(sleepMs) } catch (_: Exception) {} }
             }
         }.apply { start() }
     }
