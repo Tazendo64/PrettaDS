@@ -16,6 +16,46 @@ import com.google.android.material.materialswitch.MaterialSwitch
 class SettingsActivity : AppCompatActivity() {
     private var subPage = -1
 
+    private var pendingBaseRomUri: Uri? = null
+    private val patchFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { patchUri ->
+        val baseUri = pendingBaseRomUri
+        if (baseUri != null && patchUri != null) {
+            Toast.makeText(this, "Aplicando parche de ROM Hack...", Toast.LENGTH_SHORT).show()
+            Thread {
+                val out = PrettaRomPatcher.applyPatch(this, baseUri, patchUri)
+                runOnUiThread {
+                    if (out != null) {
+                        val tag = PrettaStore.detectConsole(out.name) ?: "GBA"
+                        AlertDialog.Builder(this)
+                            .setTitle("¡ROM Hack Creado!")
+                            .setMessage("Archivo generado:
+${out.name}
+
+Consola: $tag
+¿Quieres jugarlo ahora mismo?")
+                            .setPositiveButton("Jugar Ahora") { _, _ ->
+                                startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                                    putExtra("rom_title", out.nameWithoutExtension)
+                                    putExtra("rom_tag", tag)
+                                    putExtra("rom_uri", Uri.fromFile(out).toString())
+                                })
+                            }
+                            .setNegativeButton("Guardar en Biblioteca", null)
+                            .show()
+                    } else {
+                        Toast.makeText(this, "No se pudo aplicar el parche (usa .ips, .ups o .bps válido)", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+    }
+    private val patchRomBaseLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { baseUri ->
+        if (baseUri != null) {
+            pendingBaseRomUri = baseUri
+            Toast.makeText(this, "Ahora selecciona el archivo de parche (.ips, .ups o .bps)", Toast.LENGTH_LONG).show()
+            patchFileLauncher.launch(arrayOf("*/*"))
+        }
+    }
     private val coreSoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
             var count = 0
@@ -206,6 +246,7 @@ class SettingsActivity : AppCompatActivity() {
             switchCard("dev_mic", "Usar Micrófono del Dispositivo", "Permite soplar o hablar en juegos de DS y 3DS", true)
         } else if (subPage == 5) {
             val statusTxt = PrettaBiosManager.getStatusSummary(this)
+            choiceCard("Parchear ROM Hack (.ips / .ups / .bps)", "Combina una ROM base limpia con un parche de fan-game o traducción", "Crear ROM Hack") { Toast.makeText(this, "Paso 1: Selecciona la ROM base limpia (.gba, .nds, .3ds)", Toast.LENGTH_LONG).show(); patchRomBaseLauncher.launch(arrayOf("*/*")) }
             choiceCard("Importar Núcleos Externos (.so)", "Carga melonds, citra o mgba_libretro_android.so desde tu almacenamiento", PrettaBiosManager.getCoresSummary(this)) { coreSoPicker.launch(arrayOf("*/*")) }
             choiceCard("Importar Carpeta de BIOS y Firmware", "Escanea y copia bios7.bin, bios9.bin, firmware.bin, dsi_nand.bin, gba_bios.bin y aes_keys.txt", statusTxt) { biosPicker.launch(null) }
             choiceCard("Ver Estado y Ruta Interna de BIOS", "Comprueba qué archivos ya están detectados en /system y /sysdata", "Inspeccionar") {
