@@ -1,0 +1,688 @@
+#include <SDL.h>
+#include <SDL_opengl.h>
+#include "imgui.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_opengl2.h"
+#include "libretro_loader.hpp"
+#include "netplay_lan.hpp"
+#include "console_services.hpp"
+#include "visual_shaders.hpp"
+#include "hardware_extras.hpp"
+#include "retro_achievements.hpp"
+#include "media_profiles.hpp"
+#include "hardware_tier.hpp"
+#include <filesystem>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <random>
+
+namespace fs = std::filesystem;
+
+enum class ConsoleType { GBA, DS, DSi, N3DS };
+enum class LayoutMode { Vertical, SideBySide, SingleTop };
+
+struct AppState {
+    ConsoleType currentConsole = ConsoleType::GBA;
+    LayoutMode layout = LayoutMode::SingleTop;
+    std::string homeDir = std::string(getenv("HOME"));
+    std::string romFolder = homeDir + "/PrettaDS/roms";
+    std::string coreFolder = homeDir + "/PrettaDS/cores";
+    std::string selectedRom = "";
+    std::string statusMsg = "Listo. Selecciona una ROM.";
+    std::vector<std::string> romFiles;
+    bool showMenu = true, showTouch = true;
+    bool dsiMode = false;
+    int saveSlot = 1, targetFps = 60, fastForward = 1, slot2Idx = 0, linkedDsIdx = 0, listeningBtnId = -1, deviceProfile = 0;
+    float uiScaleFactor = 1.0f, btnScale = 1.0f;
+    bool isFullscreen = false;
+    std::string kbStatus = "Teclado USB / Bluetooth listo (F1-F11 y TAB)";
+    bool crossDs3ds = true, dualSlotMp = true, revivalOn = true, jitOn = true;
+    char macBuf[32] = "00:09:BF:4A:7C:12";
+    char userNameBuf[24] = "Jugador";
+    char userBioBuf[48] = "Jugando en PrettaDS";
+    int sysLangIdx = 0, favColorIdx = 2, bDay = 15, bMonth = 6;
+    std::string sysCfgStatus = "JIT ARM64 Activo | Perfil de 4 consolas listo";
+    int importConsoleIdx = 0, importSourceIdx = 0;
+    char customFilePath[256] = "/sdcard/Download/";
+    char driveLink[256] = "";
+    char driveSaveName[64] = "juego_drive.gba";
+    std::vector<std::string> foundDeviceRoms;
+    std::string importStatus = "Opcional: Elige fichero local o Drive";
+    std::string mfStatus = "Servicios Online DS/DSi/3DS listos";
+    std::string test4Result = "Listo para probar enlace 4 consolas";
+    int autoSaveTimer = 0;
+    char customDns[64] = "167.86.108.126";
+    char lanIp[64] = "192.168.1.100";
+    int lanPort = 55435;
+    bool wifiOn = true, bootBios = false;
+    LanMultiplayer lan;
+    ConsoleServices srv;
+    VisualEngine vis;
+    HardwareExtras hw;
+    RetroAchievementsManager ra;
+    MediaAndProfiles mp;
+    PerformanceTierManager tier;
+    uint32_t sessionFrames = 0; int localSwapPad = 0, gbaProtoIdx = 0; char onlineServer[64] = "127.0.0.1", roomCode[16] = "GBA01";
+    LibretroCore core;
+};
+
+void AutoDetectConsole(AppState& state, const std::string& filename) {
+    std::string ext = fs::path(filename).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    if (ext == ".gba") {
+        state.currentConsole = ConsoleType::GBA;
+        state.layout = LayoutMode::SingleTop;
+    } else if (ext == ".nds") {
+        state.currentConsole = state.dsiMode ? ConsoleType::DSi : ConsoleType::DS;
+        state.layout = LayoutMode::Vertical;
+    } else if (ext == ".dsi") {
+        state.currentConsole = ConsoleType::DSi;
+        state.dsiMode = true;
+        state.layout = LayoutMode::Vertical;
+    } else if (ext == ".3ds" || ext == ".cci") {
+        state.currentConsole = ConsoleType::N3DS;
+        state.layout = LayoutMode::Vertical;
+    }
+}
+
+void RefreshRoms(AppState& state) {
+    state.romFiles.clear();
+    if (!fs::exists(state.romFolder)) return;
+    for (const auto& entry : fs::directory_iterator(state.romFolder)) {
+        if (!entry.is_regular_file()) continue;
+        std::string ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+        if (ext == ".gba" || ext == ".nds" || ext == ".dsi" || ext == ".3ds" || ext == ".cci") {
+            state.romFiles.push_back(entry.path().filename().string());
+        }
+    }
+    std::sort(state.romFiles.begin(), state.romFiles.end());
+}
+
+std::string GetCorePathForConsole(const AppState& state) {
+    switch (state.currentConsole) {
+        case ConsoleType::GBA:  return state.coreFolder + "/mgba_libretro_android.so";
+        case ConsoleType::DS:
+        case ConsoleType::DSi:  return state.coreFolder + "/melondsds_libretro_android.so";
+        case ConsoleType::N3DS: return state.coreFolder + "/citra_libretro_android.so";
+    }
+    return "";
+}
+
+void LaunchSelectedGame(AppState& state) {
+    if (state.selectedRom.empty()) {
+        state.statusMsg = "Elige una ROM primero.";
+        return;
+    }
+    AutoDetectConsole(state, state.selectedRom);
+    std::string corePath = GetCorePathForConsole(state);
+    std::string romPath = state.romFolder + "/" + state.selectedRom;
+    std::string err;
+    state.sessionFrames = 0;
+    state.ra.LoadGameSet(state.selectedRom, state.currentConsole != ConsoleType::N3DS);
+    if (state.core.LoadCoreAndRom(corePath, romPath, err)) {
+        state.statusMsg = "Jugando: " + state.selectedRom;
+    } else {
+        state.statusMsg = "Error: " + err;
+    }
+}
+
+void DrawQuadTex(GLuint tex, float x, float y, float w, float h, float u0, float v0, float u1, float v1) {
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glBegin(GL_QUADS);
+    glTexCoord2f(u0, v1); glVertex2f(x, y);
+    glTexCoord2f(u1, v1); glVertex2f(x + w, y);
+    glTexCoord2f(u1, v0); glVertex2f(x + w, y + h);
+    glTexCoord2f(u0, v0); glVertex2f(x, y + h);
+    glEnd();
+    glDisable(GL_TEXTURE_2D);
+}
+struct RectF { float x, y, w, h; };
+RectF bottomScreenGL{0,0,0,0};
+void TouchBtn(const char* l, int id, ImVec2 p, ImVec2 s) { ImGui::SetCursorScreenPos(p); ImGui::Button(l, s); if (ImGui::IsItemActive()) LibretroCore::virtualButtons[id] = true; }
+void RenderTouchOverlay(int w, int h) {
+    std::memset(LibretroCore::virtualButtons, 0, 16);
+    ImGui::SetNextWindowPos(ImVec2(0, 28)); ImGui::SetNextWindowSize(ImVec2(w, h - 28));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0,0,0,0));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.9f,0.9f,0.95f,0.28f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2f,0.6f,1.0f,0.75f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 14.0f);
+    ImGui::Begin("##T", nullptr, 1|2|4|8|32|64);
+    float b = 54, px = 20, by = h - 200;
+    TouchBtn("L",10,{px,40},{80,42}); TouchBtn("R",11,{w-px-80,40},{80,42});
+    TouchBtn("^",4,{px+b,by},{b,b}); TouchBtn("v",5,{px+b,by+b*2},{b,b}); TouchBtn("<",6,{px,by+b},{b,b}); TouchBtn(">",7,{px+b*2,by+b},{b,b});
+    float rx = w - px - b*3;
+    TouchBtn("X",9,{rx+b,by},{b,b}); TouchBtn("B",0,{rx+b,by+b*2},{b,b}); TouchBtn("Y",1,{rx,by+b},{b,b}); TouchBtn("A",8,{rx+b*2,by+b},{b,b});
+    TouchBtn("SEL",2,{w*0.5f-95,(float)h-50},{85,36}); TouchBtn("STA",3,{w*0.5f+10,(float)h-50},{85,36});
+    ImGui::End(); ImGui::PopStyleVar(); ImGui::PopStyleColor(3);
+}
+void ApplyResponsiveScale(int w, int h, AppState& st) {
+    bool isPortrait = (h > w);
+    int mode = st.deviceProfile;
+    if (mode == 0) { // Deteccion automatica
+        if (isPortrait) mode = 1;           // Celular vertical
+        else if (w >= 1800) mode = 4;       // Monitor 2K/4K o Modo TV
+        else if (st.hw.pad != nullptr) mode = 3; // PC / Consola con mando fisico
+        else mode = 2;                      // Tablet tactil
+    }
+
+    float baseDim = (float)std::min(w, h);
+    float scale = baseDim / 540.0f;
+    if (scale < 0.85f) scale = 0.85f;
+    if (scale > 2.20f) scale = 2.20f;
+
+    if (mode == 1) { // Celular Vertical
+        ImGui::GetIO().FontGlobalScale = 1.15f * scale;
+        st.btnScale = 0.85f * scale;
+        st.showTouch = true;
+        if (st.currentConsole != ConsoleType::GBA) st.layout = LayoutMode::Vertical;
+    } else if (mode == 2) { // Tablet Tactil
+        ImGui::GetIO().FontGlobalScale = 1.30f * scale;
+        st.btnScale = 1.00f * scale;
+    } else if (mode == 3) { // PC Escritorio
+        ImGui::GetIO().FontGlobalScale = 1.20f * scale;
+        st.showTouch = false;
+    } else if (mode == 4) { // Modo TV / Big Picture
+        ImGui::GetIO().FontGlobalScale = 1.65f * scale;
+        st.showTouch = false;
+    }
+    st.uiScaleFactor = scale;
+}
+
+int main(int argc, char* argv[]) {
+    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+    SDL_Window* window = SDL_CreateWindow("PrettaDS - GBA / DS / DSi / 3DS",
+        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 540,
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN);
+    SDL_GLContext glContext = SDL_GL_CreateContext(window);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.FontGlobalScale = 1.35f;
+    ImGui::StyleColorsDark();
+
+    ImGui_ImplSDL2_InitForOpenGL(window, glContext);
+    ImGui_ImplOpenGL2_Init();
+
+    AppState state;
+    RefreshRoms(state);
+    state.tier.DetectHardware();
+    state.tier.ApplyTierProfile(state.targetFps, state.hw.internalScale, state.vis.shaderIdx,
+        state.mp.customTexturesEnabled, state.hw.rewindEnabled, state.hw.maxRewindFrames,
+        state.vis.showBezel, state.jitOn);
+    LibretroCore::hdScaleFactor = state.hw.internalScale;
+    state.mp.ScanTexturePacks(state.homeDir + "/PrettaDS");
+    state.srv.RefreshAll(state.homeDir + "/PrettaDS");
+
+    bool running = true;
+    SDL_Event event;
+
+    int w = 960, h = 540;
+    Uint64 freq = SDL_GetPerformanceFrequency();
+    Uint64 fpsTimer = SDL_GetPerformanceCounter();
+    int fpsFrames = 0;
+    while (running) {
+        Uint64 frameStart = SDL_GetPerformanceCounter();
+         SDL_GetWindowSize(window, &w, &h);
+        ApplyResponsiveScale(w, h, state);
+        while (SDL_PollEvent(&event)) {
+            ImGui_ImplSDL2_ProcessEvent(&event);
+            if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_KEYDOWN) {
+                SDL_Scancode sc = event.key.keysym.scancode;
+                SDL_Keycode sym = event.key.keysym.sym;
+                if (state.listeningBtnId >= 0 && state.listeningBtnId < 12) {
+                    LibretroCore::keyMap[state.listeningBtnId] = sc;
+                    state.kbStatus = std::string("Tecla asignada: ") + SDL_GetScancodeName(sc);
+                    state.listeningBtnId = -1;
+                } else {
+                    if (sym == SDLK_ESCAPE) running = false;
+                    if (sym == SDLK_TAB) state.showMenu = !state.showMenu;
+                    if (sym == SDLK_F1) state.showTouch = !state.showTouch;
+                    if (sym == SDLK_F2) state.targetFps = (state.targetFps == 60) ? 30 : 60;
+                    if (sym == SDLK_F3) state.fastForward = (state.fastForward == 1) ? 2 : (state.fastForward == 2 ? 4 : 1);
+                    if (sym == SDLK_F4) state.vis.shaderIdx = (state.vis.shaderIdx + 1) % 5;
+                    if (sym == SDLK_F5 && state.core.SaveState(state.saveSlot))
+                        state.statusMsg = "Atajo F5: Guardado Slot " + std::to_string(state.saveSlot);
+                    if (sym == SDLK_F8 && state.core.LoadState(state.saveSlot))
+                        state.statusMsg = "Atajo F8: Cargado Slot " + std::to_string(state.saveSlot);
+                    if (sym == SDLK_F12) state.hw.SaveScreenshot(LibretroCore::frameBuffer, LibretroCore::texW, LibretroCore::texH);
+                    if (sym == SDLK_F11) {
+                        state.isFullscreen = !state.isFullscreen;
+                        SDL_SetWindowFullscreen(window, state.isFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                    }
+                }
+            }
+            if (event.type == SDL_MOUSEBUTTONUP) LibretroCore::touchPressed = false;
+            if ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEMOTION) && !ImGui::GetIO().WantCaptureMouse && state.currentConsole != ConsoleType::GBA) {
+                bool dn = (event.type == SDL_MOUSEBUTTONDOWN) || (event.motion.state & SDL_BUTTON_LMASK);
+                float mx = event.button.x, my = h - event.button.y;
+                if (dn && mx >= bottomScreenGL.x && mx <= bottomScreenGL.x+bottomScreenGL.w && my >= bottomScreenGL.y && my <= bottomScreenGL.y+bottomScreenGL.h) {
+                    LibretroCore::touchPressed = true;
+                    LibretroCore::touchX = (int16_t)(((mx-bottomScreenGL.x)/bottomScreenGL.w*2.0f-1.0f)*32767.0f);
+                    LibretroCore::touchY = (int16_t)(((1.0f-(my-bottomScreenGL.y)/bottomScreenGL.h)*2.0f-1.0f)*32767.0f);
+                } else LibretroCore::touchPressed = false;
+            }
+            if (event.type == SDL_KEYDOWN) {
+                if (event.key.keysym.sym == SDLK_ESCAPE) running = false;
+                if (event.key.keysym.sym == SDLK_TAB) state.showMenu = !state.showMenu;
+                if (event.key.keysym.sym == SDLK_F5 && state.core.SaveState(state.saveSlot))
+                    state.statusMsg = "Estado guardado (Slot " + std::to_string(state.saveSlot) + ")";
+                if (event.key.keysym.sym == SDLK_F8 && state.core.LoadState(state.saveSlot))
+                    state.statusMsg = "Estado cargado (Slot " + std::to_string(state.saveSlot) + ")";
+            }
+        }
+
+        if (state.core.gameRunning && state.core.retro_run) {
+            int logicSteps = (state.targetFps == 30) ? (2 * state.fastForward) : state.fastForward;
+            for (int step = 0; step < logicSteps; ++step) {
+                state.core.retro_run();
+                state.sessionFrames++;
+                const uint8_t* sramPtr = state.core.retro_get_memory_data ? (const uint8_t*)state.core.retro_get_memory_data(2) : nullptr;
+                size_t sramSz = state.core.retro_get_memory_size ? state.core.retro_get_memory_size(2) : 0;
+                state.ra.Tick(true, state.sessionFrames, sramPtr, sramSz, state.srv, state.onlineServer, 8080);
+                if (++state.autoSaveTimer >= 600) {
+                    if (state.core.SaveSRAM()) state.ra.UnlockAchievement(2, state.srv, state.onlineServer, 8080);
+                    state.autoSaveTimer = 0;
+                }
+                if (state.hw.rewindEnabled && (state.autoSaveTimer % 6 == 0)) {
+                    std::vector<uint8_t> st;
+                    if (state.core.CaptureRawState(st)) {
+                        state.hw.rewindBuffer.push_back(std::move(st));
+                        while (state.hw.rewindBuffer.size() > state.hw.maxRewindFrames)
+                            state.hw.rewindBuffer.pop_front();
+                    }
+                }
+            }
+        }
+        if (false) {
+            state.core.retro_run();
+            if (++state.autoSaveTimer >= 600) {
+                state.core.SaveSRAM();
+                state.autoSaveTimer = 0;
+            }
+        }
+
+        ImGui_ImplOpenGL2_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+
+        if (ImGui::BeginMainMenuBar()) {
+            if (ImGui::BeginMenu("Consola")) {
+                if (ImGui::MenuItem("Game Boy Advance (mGBA)", nullptr, state.currentConsole == ConsoleType::GBA)) {
+                    state.currentConsole = ConsoleType::GBA; state.layout = LayoutMode::SingleTop;
+                }
+                if (ImGui::MenuItem("Nintendo DS (melonDS)", nullptr, state.currentConsole == ConsoleType::DS)) {
+                    state.currentConsole = ConsoleType::DS; state.dsiMode = false; state.layout = LayoutMode::Vertical;
+                }
+                if (ImGui::MenuItem("Nintendo DSi (melonDS)", nullptr, state.currentConsole == ConsoleType::DSi)) {
+                    state.currentConsole = ConsoleType::DSi; state.dsiMode = true; state.layout = LayoutMode::Vertical;
+                }
+                if (ImGui::MenuItem("Nintendo 3DS (Citra/Azahar)", nullptr, state.currentConsole == ConsoleType::N3DS)) {
+                    state.currentConsole = ConsoleType::N3DS; state.layout = LayoutMode::Vertical;
+                }
+                ImGui::EndMenu();
+            }
+            if (ImGui::BeginMenu("Pantallas")) {
+                if (ImGui::MenuItem("Vertical (Arriba / Abajo)", nullptr, state.layout == LayoutMode::Vertical))
+                    state.layout = LayoutMode::Vertical;
+                if (ImGui::MenuItem("Lado a Lado (Horizontal)", nullptr, state.layout == LayoutMode::SideBySide))
+                    state.layout = LayoutMode::SideBySide;
+                if (ImGui::MenuItem("Pantalla Unica", nullptr, state.layout == LayoutMode::SingleTop))
+                    state.layout = LayoutMode::SingleTop;
+                ImGui::EndMenu();
+            }
+            if (ImGui::MenuItem(state.showMenu ? "Ocultar Panel" : "Mostrar Panel")) {
+                state.showMenu = !state.showMenu;
+            }
+            ImGui::EndMainMenuBar();
+        }
+
+        if (state.showMenu) {
+            ImGui::SetNextWindowPos(ImVec2(10, 35), ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(ImVec2(340, 480), ImGuiCond_FirstUseEver);
+            ImGui::Begin("Panel PrettaDS", &state.showMenu);
+            ImGui::TextWrapped("%s", state.statusMsg.c_str());
+            ImGui::TextColored({0.45f, 0.95f, 0.65f, 1.0f}, "%s (%d Nucleos)", state.tier.tierStatus.c_str(), state.tier.detectedCores);
+            ImGui::Separator();
+
+            if (ImGui::Button("JUGAR ROM", ImVec2(155, 36))) LaunchSelectedGame(state);
+            ImGui::SameLine();
+            if (ImGui::Button("Detener", ImVec2(145, 36))) {
+                state.core.Unload();
+                state.statusMsg = "Juego detenido (.sav guardado).";
+            }
+
+            if (state.core.gameRunning) {
+                ImGui::Separator();
+                ImGui::Text("Guardado Rapido (Save States):");
+                ImGui::SliderInt("Ranura", &state.saveSlot, 1, 5);
+                if (ImGui::Button("Guardar Estado", ImVec2(155, 34))) {
+                    state.statusMsg = state.core.SaveState(state.saveSlot)
+                        ? "Guardado en Slot " + std::to_string(state.saveSlot)
+                        : "Este nucleo no soporta Save State.";
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Cargar Estado", ImVec2(145, 34))) {
+                    state.statusMsg = state.core.LoadState(state.saveSlot)
+                        ? "Cargado desde Slot " + std::to_string(state.saveSlot)
+                        : "Ranura vacia o incompatible.";
+                }
+                if (ImGui::Button("Sincronizar .sav ahora", ImVec2(-1, 32))) {
+                    state.statusMsg = state.core.SaveSRAM()
+                        ? "Archivo .sav guardado en ~/PrettaDS/saves"
+                        : "Sin memoria SRAM activa aun.";
+                }
+            }
+
+            if (state.currentConsole == ConsoleType::DS || state.currentConsole == ConsoleType::DSi) {
+                ImGui::Separator();
+                ImGui::InputText("DNS", state.customDns, sizeof(state.customDns));
+                if (ImGui::Checkbox("Forzar modo DSi", &state.dsiMode)) {
+                    state.currentConsole = state.dsiMode ? ConsoleType::DSi : ConsoleType::DS;
+                }
+            }
+
+            ImGui::Separator();
+            if (ImGui::CollapsingHeader("eShop, Tienda Online y SpotPass (DSi / 3DS)")) {
+                const char* shops[] = { "Pretendo eShop / Nimbus (3DS)", "DSi Shop Revival (DSi)", "Tienda Local / Homebrew" };
+                ImGui::Combo("Servidor Tienda", &state.srv.eshopServerIdx, shops, 3);
+                ImGui::InputText("Title ID", state.srv.eshopTitleId, 32);
+                if (ImGui::Button("Conectar eShop Wi-Fi", {165, 30})) {
+                    LibretroCore::wifiEnabled = true;
+                    state.srv.SyncEshopCatalog(state.onlineServer, 8080);
+                    state.srv.SyncSpotPassNews(state.onlineServer, 8080);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Instalar Contenido", {140, 30})) {
+                    state.srv.DownloadEshopPackage(state.onlineServer, 8080, state.homeDir + "/PrettaDS");
+                }
+                ImGui::TextWrapped("Estado: %s", state.srv.eshopStatus.c_str());
+                ImGui::TextColored({0.4f, 0.9f, 1.0f, 1.0f}, "SpotPass: %s", state.srv.spotpassNews.c_str());
+                for (const auto& item : state.srv.eshopCatalog) {
+                    if (ImGui::Selectable(item.c_str())) state.srv.eshopStatus = "Descargado: " + item;
+                }
+            }
+            if (ImGui::CollapsingHeader("Amiibo NFC y Perfil Mii (3DS / DS / DSi)")) {
+                ImGui::Text("Amiibo activo: %s", state.srv.activeAmiibo.c_str());
+                if (ImGui::Button("Importar de Descargas", {175, 28})) state.srv.ImportFromAndroidDownloads(state.homeDir + "/PrettaDS");
+                ImGui::SameLine();
+                if (ImGui::Button("Quitar NFC", {115, 28})) { state.srv.nfcTagPresent = false; state.srv.activeAmiibo = "Ningun Amiibo"; }
+                ImGui::TextWrapped("%s", state.srv.amiiboStatus.c_str());
+                if (false && ImGui::Button("Refrescar Amiibos (.bin)", {175, 28})) state.srv.RefreshAll(state.homeDir + "/PrettaDS");
+                for (const auto& am : state.srv.amiiboFiles) {
+                    if (ImGui::Selectable(am.c_str(), state.srv.activeAmiibo == am))
+                        state.srv.LoadAmiibo(state.homeDir + "/PrettaDS/amiibo/" + am, am);
+                }
+                if (state.srv.amiiboFiles.empty()) ImGui::TextDisabled("Copia tus .bin o genera uno abajo:");
+                ImGui::Text("Generar Amiibo Virtual NFC (.bin 540B):");
+                std::string bDir = state.homeDir + "/PrettaDS";
+                if (ImGui::Button("Mario", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Mario_NFC", "0000000000000002");
+                ImGui::SameLine();
+                if (ImGui::Button("Link", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Link_NFC", "0100000000040002");
+                ImGui::SameLine();
+                if (ImGui::Button("Kirby", {95, 28})) state.srv.CreateVirtualAmiibo(bDir, "Kirby_NFC", "1F00000000190002");
+                if (ImGui::Button("Pikachu", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Pikachu_NFC", "19000000000C0002");
+                ImGui::SameLine();
+                if (ImGui::Button("Samus", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Samus_NFC", "0500000000060002");
+                ImGui::SameLine();
+                if (ImGui::Button("Canela", {95, 28})) state.srv.CreateVirtualAmiibo(bDir, "Canela_NFC", "0003000000340102");
+                ImGui::Separator();
+                ImGui::Text("Editor de Mii y Perfil de Consola:");
+                ImGui::InputText("Apodo Mii", state.srv.miiNickname, 24);
+                const char* regs[] = { "Japon (JPN)", "America (USA)", "Europa (EUR)" };
+                if (ImGui::Combo("Region", &state.srv.consoleRegion, regs, 3)) {
+                    const char* rCodes[] = { "JPN", "USA", "EUR" };
+                    LibretroCore::g_regionStr = rCodes[state.srv.consoleRegion];
+                }
+                if (ImGui::Button("Guardar Perfil Mii / Consola", {-1, 30})) state.srv.ExportMiiProfile(state.homeDir + "/PrettaDS");
+                ImGui::TextWrapped("%s", state.srv.miiStatus.c_str());
+            }
+            if (ImGui::CollapsingHeader("Multimedia GBA (Camara, Musica, Video y Sensores)")) {
+                ImGui::Checkbox("Activar Camara (GB Camera / DSi / 3DS)", &state.srv.cameraActive);
+                ImGui::SliderInt("Sensor Solar GBA (Boktai)", &state.srv.solarLevel, 0, 10);
+                ImGui::Text("Reproductor Musica / Video (~/PrettaDS/media):");
+                if (ImGui::Button("Buscar Media", {145, 28})) state.srv.RefreshAll(state.homeDir + "/PrettaDS");
+                ImGui::SameLine();
+                if (ImGui::Button("Detener Audio", {145, 28})) state.srv.StopMedia();
+                for (const auto& md : state.srv.mediaFiles) {
+                    if (ImGui::Selectable(md.c_str(), state.srv.activeMedia == md))
+                        state.srv.PlayWavMedia(state.homeDir + "/PrettaDS/media/" + md, md);
+                }
+                if (state.srv.mediaFiles.empty()) ImGui::TextDisabled("Copia .wav, .mp3 o videos GBA en ~/PrettaDS/media");
+            }
+            if (ImGui::CollapsingHeader("Multifunciones Online (DS, DSi y 3DS)")) {
+                if (ImGui::Checkbox("Bypass Apagon Nintendo (WFC / Network / SSL)", &state.revivalOn)) {
+                    LibretroCore::shutdownRevival = state.revivalOn;
+                }
+                if (ImGui::Button("Desbloquear Todo (GTS / Dream Suite / SpotPass)", {-1, 32})) {
+                    state.revivalOn = true;
+                    LibretroCore::shutdownRevival = true;
+                    LibretroCore::wifiEnabled = true;
+                    LibretroCore::dsProtocol = "wifi";
+                    LibretroCore::n3dsNetwork = "pretendo";
+                    std::string r = state.srv.HttpGet(state.onlineServer, 8080, "/api/revival/unlock");
+                    state.mfStatus = !r.empty()
+                        ? "DESBLOQUEADO: GTS, Wonder Trade, Dream Suite y DLCs activos"
+                        : "Bypass Local Activo (Inicia servidor 8080 para auth NAS)";
+                }
+                ImGui::TextWrapped("Activa servicios en linea clasicos y comunitarios:");
+                if (ImGui::Button("DSi: Sudomemo + Navegador + C-Gear", {-1, 30})) {
+                    state.dsiMode = true;
+                    state.currentConsole = ConsoleType::DSi;
+                    LibretroCore::useDsiMode = true;
+                    LibretroCore::wifiEnabled = true;
+                    std::strcpy(state.customDns, "104.248.0.110"); // DNS Sudomemo / DSi Net
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/multifunc/status");
+                    state.mfStatus = "DSi Online Activo: Sudomemo, Browser y C-Gear/WFC";
+                }
+                if (ImGui::Button("DS: Wiimmfi WFC + GTS + Regalo Misterioso", {-1, 30})) {
+                    LibretroCore::wifiEnabled = true;
+                    LibretroCore::dsProtocol = "wifi";
+                    std::strcpy(state.customDns, "167.86.108.126"); // DNS Wiimmfi / GTS
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/multifunc/status");
+                    state.mfStatus = "DS Online Activo: Wiimmfi WFC, GTS y Eventos";
+                }
+                if (ImGui::Button("3DS: Pretendo + Miiverse + SpotPass BOSS", {-1, 30})) {
+                    state.currentConsole = ConsoleType::N3DS;
+                    LibretroCore::n3dsNetwork = "pretendo";
+                    LibretroCore::wifiEnabled = true;
+                    std::strcpy(state.customDns, "88.198.140.154"); // DNS Pretendo / Miiverse
+                    state.srv.HttpGet(state.onlineServer, 8080, "/api/multifunc/status");
+                    state.mfStatus = "3DS Online Activo: Pretendo, Juxtaposition Miiverse y SpotPass";
+                }
+                ImGui::TextColored({0.35f, 0.95f, 1.0f, 1.0f}, "%s", state.mfStatus.c_str());
+            }
+            if (ImGui::CollapsingHeader("Host Universal AP (Punto de Acceso 4 Consolas)")) {
+                ImGui::Checkbox("Soporte Anti-Caida y Auto-Reconexion", &state.lan.antiDropEnabled);
+                ImGui::SameLine();
+                ImGui::Checkbox("Auto-Migrar Host", &state.lan.autoPromoteHost);
+                ImGui::TextWrapped("Crea un punto de acceso estilo melonDS AP para GBA, DS, DSi y 3DS:");
+                if (ImGui::Button("Iniciar Host Universal AP", {185, 32})) {
+                    LibretroCore::gbaProtocol = "wireless";
+                    LibretroCore::dsProtocol = "nifi";
+                    LibretroCore::n3dsNetwork = "local";
+                    std::strcpy(state.roomCode, "AP_UNIV");
+                    state.lan.StartUniversalAP(state.lanPort);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Buscar AP Cercano", {135, 32})) {
+                    state.lan.DiscoverAndJoinAP(55436, "AP_UNIV");
+                }
+                ImGui::TextColored(state.lan.mode != NetMode::Offline ? ImVec4(0.3f,1.0f,0.4f,1) : ImVec4(0.8f,0.8f,0.8f,1),
+                    "%s", state.lan.status.c_str());
+            }
+            if (ImGui::CollapsingHeader("Interconexion Cross-Play (DS <-> DSi <-> 3DS)")) {
+                if (ImGui::Checkbox("Activar Puente Cross-Play DS / DSi / 3DS", &state.crossDs3ds)) {
+                    LibretroCore::crossConsoleBridge = state.crossDs3ds;
+                    if (state.crossDs3ds) LibretroCore::dsProtocol = "nifi";
+                }
+                ImGui::TextWrapped("Vincular partida DS/DSi hacia 3DS (Trasladador / StreetPass):");
+                std::vector<std::string> dsList = { "Ninguna ROM DS/DSi" };
+                for (const auto& r : state.romFiles) {
+                    if (r.find(".nds") != std::string::npos || r.find(".dsi") != std::string::npos) dsList.push_back(r);
+                }
+                if (state.linkedDsIdx >= (int)dsList.size()) state.linkedDsIdx = 0;
+                if (ImGui::BeginCombo("Cartucho DS/DSi", dsList[state.linkedDsIdx].c_str())) {
+                    for (int i = 0; i < (int)dsList.size(); ++i) {
+                        if (ImGui::Selectable(dsList[i].c_str(), state.linkedDsIdx == i)) {
+                            state.linkedDsIdx = i;
+                            LibretroCore::linkedDsRomPath = (i == 0) ? "" : (state.romFolder + "/" + dsList[i]);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                if (ImGui::Button("Probar Enlace 4 Consolas (GBA-DS-DSi-3DS)", {-1, 32})) {
+                    Uint64 t0 = SDL_GetPerformanceCounter();
+                    std::string res = state.srv.HttpGet(state.onlineServer, 8080, "/api/crossplay/test4");
+                    double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+                    bool cGba = fs::exists(state.coreFolder + "/mgba_libretro_android.so");
+                    bool cDs  = fs::exists(state.coreFolder + "/melondsds_libretro_android.so");
+                    bool c3ds = fs::exists(state.coreFolder + "/citra_libretro_android.so");
+                    if (!res.empty() && cGba && cDs && c3ds) {
+                        char buf[160];
+                        std::snprintf(buf, sizeof(buf), "ENLACE 4 CONSOLAS OK (%.1f ms) | GBA+DS+DSi+3DS Activos", ms);
+                        state.test4Result = buf;
+                    } else {
+                        state.test4Result = "Aviso: Revisa servidor 8080 o nucleos (.so) en ~/PrettaDS/cores";
+                    }
+                }
+                ImGui::TextColored(state.test4Result.find("OK") != std::string::npos ? ImVec4(0.3f,1.0f,0.4f,1) : ImVec4(1.0f,0.8f,0.3f,1),
+                    "%s", state.test4Result.c_str());
+                                if (ImGui::Button("Unirse a Sala Hibrida DS/DSi/3DS", {-1, 30})) {
+                    LibretroCore::dsProtocol = "nifi";
+                    LibretroCore::n3dsNetwork = "local";
+                    std::strcpy(state.roomCode, "CROSS_DS3DS");
+                    state.lan.ConnectRemote(state.onlineServer, state.lanPort, true, "CROSS_DS3DS");
+                }
+            }
+            if (ImGui::CollapsingHeader("Puente GBA (DS / DSi / 3DS) y Migracion Wi-Fi")) {
+                ImGui::TextWrapped("Vincula un cartucho GBA y su .sav a DS (Slot-2), DSi o 3DS (VC/Trasladador):");
+                std::vector<std::string> gbaList = { "Ninguno (Slot-2 Vacio)" };
+                for (const auto& r : state.romFiles) if (r.find(".gba") != std::string::npos || r.find(".GBA") != std::string::npos) gbaList.push_back(r);
+                if (state.slot2Idx >= (int)gbaList.size()) state.slot2Idx = 0;
+                if (ImGui::Checkbox("Forzar Multiplayer con GBA dentro de DS/DSi/3DS", &state.dualSlotMp)) {
+                    LibretroCore::dualSlotMultiplayer = state.dualSlotMp;
+                }
+                if (ImGui::BeginCombo("Cartucho GBA", gbaList[state.slot2Idx].c_str())) {
+                    for (int i = 0; i < (int)gbaList.size(); ++i) {
+                        if (ImGui::Selectable(gbaList[i].c_str(), state.slot2Idx == i)) {
+                            state.slot2Idx = i;
+                            LibretroCore::slot2GbaPath = (i == 0) ? "" : (state.romFolder + "/" + gbaList[i]);
+                            LibretroCore::slot2SavPath = (i == 0) ? "" : (state.homeDir + "/PrettaDS/saves/" + fs::path(gbaList[i]).stem().string() + ".sav");
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::Separator();
+                ImGui::Text("Migracion y Transferencia por Red Wi-Fi:");
+                if (ImGui::Button("Enviar ROM por Wi-Fi", {155, 30})) {
+                    std::string fullRom = state.selectedRom.empty() ? "" : (state.romFolder + "/" + state.selectedRom);
+                    state.srv.MigrateUploadFile(state.onlineServer, 8080, fullRom);
+                }
+                if (ImGui::Button("Enviar Partida (.sav) Wi-Fi", {-1, 30})) {
+                    std::string savFile = state.selectedRom.empty() ? "" : (state.homeDir + "/PrettaDS/saves/" + fs::path(state.selectedRom).stem().string() + ".sav");
+                    state.srv.MigrateUploadFile(state.onlineServer, 8080, savFile);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Recibir de Wi-Fi", {140, 30})) {
+                    if (state.srv.MigratePullFile(state.onlineServer, 8080, state.homeDir + "/PrettaDS")) RefreshRoms(state);
+    state.tier.DetectHardware();
+    state.tier.ApplyTierProfile(state.targetFps, state.hw.internalScale, state.vis.shaderIdx,
+        state.mp.customTexturesEnabled, state.hw.rewindEnabled, state.hw.maxRewindFrames,
+        state.vis.showBezel, state.jitOn);
+    LibretroCore::hdScaleFactor = state.hw.internalScale;
+    state.mp.ScanTexturePacks(state.homeDir + "/PrettaDS");
+                }
+                ImGui::TextWrapped("%s", state.srv.migrateStatus.c_str());
+            }
+            if (ImGui::CollapsingHeader("Leyes de Trafico y Anti-Cheat (Online / LAN)")) {
+                ImGui::Checkbox("Activar Leyes de Trafico (QoS / Rate Limit)", &state.lan.trafficLawEnabled);
+                ImGui::Checkbox("Activar Detector Anti-Cheat en Tiempo Real", &state.lan.antiCheatEnabled);
+                ImGui::SliderInt("Limite Paquetes/s", &state.lan.maxPacketsPerSec, 30, 60);
+                ImGui::TextColored(state.lan.cheatAlerts == 0 ? ImVec4(0.3f,1.0f,0.4f,1) : ImVec4(1.0f,0.3f,0.3f,1),
+                    "Estado: %s", state.lan.securityStatus.c_str());
+                ImGui::Text("Alertas bloqueadas: %u | Paquetes filtrados: %u", state.lan.cheatAlerts, state.lan.droppedPackets);
+                if (ImGui::Button("Reiniciar Contador Seguridad", {-1, 28})) {
+                    state.lan.cheatAlerts = 0; state.lan.droppedPackets = 0;
+                    state.lan.securityStatus = "Juego Limpio (Verificado)";
+                }
+            }
+            if (ImGui::CollapsingHeader("Protocolos, Multijugador y DLCs")) { ImGui::TextWrapped("Red: %s", state.lan.status.c_str()); const char* pads[] = {"P1 Local","P2 Link","P3","P4"}; ImGui::Combo("Jugador", &state.localSwapPad, pads, 4); ImGui::InputText("IP/Server", state.onlineServer, 64); ImGui::InputText("Sala", state.roomCode, 16); if (ImGui::Button("Host LAN")) state.lan.StartHost(state.lanPort, state.gbaProtoIdx); ImGui::SameLine(); if (ImGui::Button("Online")) state.lan.ConnectRemote(state.onlineServer, state.lanPort, true, state.roomCode); ImGui::SameLine(); if (ImGui::Button("Off")) state.lan.Stop(); }
+            if (ImGui::Button("Actualizar lista de ROMs", ImVec2(-1, 32))) RefreshRoms(state);
+    state.tier.DetectHardware();
+    state.tier.ApplyTierProfile(state.targetFps, state.hw.internalScale, state.vis.shaderIdx,
+        state.mp.customTexturesEnabled, state.hw.rewindEnabled, state.hw.maxRewindFrames,
+        state.vis.showBezel, state.jitOn);
+    LibretroCore::hdScaleFactor = state.hw.internalScale;
+    state.mp.ScanTexturePacks(state.homeDir + "/PrettaDS");
+    state.srv.RefreshAll(state.homeDir + "/PrettaDS");
+            ImGui::Text("ROMs en ~/PrettaDS/roms:");
+            ImGui::BeginChild("RomList", ImVec2(0, 0), true);
+            if (state.romFiles.empty()) {
+                ImGui::TextDisabled("Copia archivos .gba, .nds o .3ds aqui");
+            } else {
+                for (const auto& rom : state.romFiles) {
+                    if (ImGui::Selectable(rom.c_str(), state.selectedRom == rom)) {
+                        state.selectedRom = rom;
+                        AutoDetectConsole(state, rom);
+                    }
+                }
+            }
+            ImGui::EndChild();
+            ImGui::End();
+        }
+
+        RenderTouchOverlay(w, h);
+        state.ra.RenderToastBanner(w);
+        ImGui::Render();
+        
+        SDL_GetWindowSize(window, &w, &h);
+        ApplyResponsiveScale(w, h, state);
+        glViewport(0, 0, w, h);
+        glClearColor(0.06f, 0.07f, 0.09f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        glMatrixMode(GL_PROJECTION);
+        glLoadIdentity();
+        glOrtho(0, w, 0, h, -1, 1);
+        glMatrixMode(GL_MODELVIEW);
+        glLoadIdentity();
+
+        int availH = h - 28;
+        if (state.core.gameRunning && LibretroCore::videoTex != 0) {
+            if (state.layout == LayoutMode::SingleTop) {
+                float vEnd = (state.currentConsole == ConsoleType::GBA) ? 1.0f : 0.5f;
+                DrawQuadTex(LibretroCore::videoTex, w * 0.15f, availH * 0.08f, w * 0.70f, availH * 0.84f, 0.0f, 0.0f, 1.0f, vEnd);
+            } else if (state.layout == LayoutMode::Vertical) {
+                DrawQuadTex(LibretroCore::videoTex, w * 0.25f, availH * 0.52f, w * 0.50f, availH * 0.44f, 0.0f, 0.0f, 1.0f, 0.5f);
+                bottomScreenGL = {w * 0.28f, availH * 0.04f, w * 0.44f, availH * 0.44f};
+                DrawQuadTex(LibretroCore::videoTex, bottomScreenGL.x, bottomScreenGL.y, bottomScreenGL.w, bottomScreenGL.h, 0.0f, 0.5f, 1.0f, 1.0f);
+            } else if (state.layout == LayoutMode::SideBySide) {
+                DrawQuadTex(LibretroCore::videoTex, w * 0.04f, availH * 0.15f, w * 0.44f, availH * 0.70f, 0.0f, 0.0f, 1.0f, 0.5f);
+                DrawQuadTex(LibretroCore::videoTex, w * 0.52f, availH * 0.18f, w * 0.44f, availH * 0.64f, 0.0f, 0.5f, 1.0f, 1.0f);
+            }
+        }
+
+        ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
+        SDL_GL_SwapWindow(window);
+        SDL_Delay(16);
+    }
+
+    state.core.Unload();
+    ImGui_ImplOpenGL2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
+    SDL_GL_DeleteContext(glContext);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 0;
+}

@@ -1,0 +1,47 @@
+name: PrettaDS Multi-Platform Release
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-desktop:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Instalar dependencias Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev
+      - name: Instalar SDL2 en Windows
+        if: runner.os == 'Windows'
+        run: |
+          choco install ninja -y
+          git clone https://github.com -b release-2.30.0 --depth 1 C:/SDL2
+          cmake -S C:/SDL2 -B C:/SDL2/build -G Ninja -DCMAKE_INSTALL_PREFIX=C:/SDL2/install
+          cmake --build C:/SDL2/build --target install
+      - name: Compilar PrettaDS
+        run: |
+          mkdir -p build && cd build
+          cmake .. -G Ninja -DCMAKE_PREFIX_PATH=C:/SDL2/install
+          ninja
+      - name: Subir Binarios Compilados
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-${{ runner.os }}
+          path: build/PrettaDS*
+
+  build-android-termux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+      - name: Verificar proyecto Android/ARM64
+        run: echo "Listo para compilar ARM64 con NDK $ANDROID_NDK_HOME"

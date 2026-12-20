@@ -1,0 +1,23 @@
+name: PrettaDS Cross-Platform Build
+on: [push, workflow_dispatch]
+jobs:
+  build-linux-windows:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux Deps
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev
+      - name: Configure & Build PrettaDS
+        run: |
+          mkdir -p build && cd build
+          cmake .. -G Ninja
+          ninja
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-${{ matrix.os }}
+          path: build/PrettaDS*
