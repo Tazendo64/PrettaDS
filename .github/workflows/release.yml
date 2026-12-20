@@ -23,11 +23,14 @@ jobs:
           cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
           rm -rf android/app/src/main/cpp/SDL2
           mv sdl2_repo android/app/src/main/cpp/SDL2
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
       - name: Compilar y Empaquetar PrettaDS.apk
         run: |
           cd android
-          gradle wrapper --gradle-version 8.5
-          ./gradlew assembleDebug
+          gradle assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-v1.2.0-Android.apk
       - uses: actions/upload-artifact@v5
         with:
