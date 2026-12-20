@@ -104,12 +104,13 @@ class GamePlayActivity : AppCompatActivity() {
             val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
 
             runOnUiThread { statusDataTv.text = "Iniciando motor $tag (${File(coreSo).name})..." }
-            val loaded = if (romFile != null && File(coreSo).exists()) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
+            val coreExists = File(coreSo).exists()
+            val loaded = if (romFile != null && coreExists) PrettaCoreBridge.nativeLoadGame(coreSo, romFile.absolutePath, sysDir, savDir) else false
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {
                     val msg = if (romFile == null) "Error al cargar ROM, por favor seleccione un archivo válido"
-                              else "No se pudo iniciar $tag: ${PrettaCoreBridge.nativeGetLastError()}"
+                              else if (!coreExists) "Núcleo no encontrado en APK: ${File(coreSo).name}" else "No se pudo iniciar $tag: ${PrettaCoreBridge.nativeGetLastError()}"
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     finish()
                 } else {
