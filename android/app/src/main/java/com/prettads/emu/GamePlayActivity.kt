@@ -107,7 +107,7 @@ class GamePlayActivity : AppCompatActivity() {
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {
                     val msg = if (romFile == null) "Error al cargar ROM, por favor seleccione un archivo válido"
-                              else "No se pudo iniciar $tag (verifica BIOS/Firmware en Ajustes o núcleo)"
+                              else "No se pudo iniciar $tag: ${PrettaCoreBridge.nativeGetLastError()}"
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     finish()
                 } else {

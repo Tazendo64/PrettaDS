@@ -18,6 +18,7 @@ object PrettaCoreBridge {
     external fun nativeSetButton(retroId: Int, pressed: Boolean)
     external fun nativeSetTouch(x: Int, y: Int, pressed: Boolean)
     external fun nativeUnload()
+    external fun nativeGetLastError(): String
 
     fun resolveCoreSo(ctx: Context, consoleTag: String): String {
         val libDir = ctx.applicationInfo.nativeLibraryDir
