@@ -341,6 +341,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             holder.title.text = item.title
+            PrettaUiKit.attachPressBounce(holder.card)
             holder.card.setOnLongClickListener {
                 val gbaGames = PrettaStore.games.filter { it.consoleTag == "GBA" }
                 val opts = arrayOf(

@@ -204,13 +204,13 @@ class GamePlayActivity : AppCompatActivity() {
         val fpsBadge = TextView(this).apply {
             text = "60 FPS"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C"))
             setPadding(18, 8, 18, 8)
-            background = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.parseColor("#991E2025")) }
+            background = PrettaUiKit.glassHudDrawable(16f, "#44E59A3C")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { rightMargin = 160; topMargin = 18 }
         }
 
                 val swapPill = TextView(this).apply {
             text = "⇄ SWAP"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F28BB2")); setPadding(22, 12, 22, 12)
-            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#CC1E2025")); setStroke(2, Color.parseColor("#E59A3C")) }
+            background = PrettaUiKit.glassHudDrawable(20f, "#66E59A3C")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { leftMargin = 160; topMargin = 14 }
             setOnClickListener {
                 swapScreens = !swapScreens
@@ -221,7 +221,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         val menuPill = TextView(this).apply {
             text = "II  PAUSA • MENÚ"; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
-            background = GradientDrawable().apply { cornerRadius = 22f; setColor(Color.parseColor("#CC1E2025")); setStroke(2, Color.parseColor("#F28BB2")) }
+            background = PrettaUiKit.glassHudDrawable(22f, "#77F28BB2")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 14 }
             setOnClickListener {
                 setPausedState(true)
