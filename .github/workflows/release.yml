@@ -24,7 +24,7 @@ jobs:
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
           for core in melonds_libretro_android.so citra_libretro_android.so mgba_libretro_android.so; do
-            curl -fL -A "Mozilla/5.0 (Linux; Android 14)" "https://libretro.com{core}.zip" -o "${core}.zip" || true
+            curl -sL -A "Mozilla/5.0" "https://libretro.com{core}.zip" -o "${core}.zip" || true
             if [ -s "${core}.zip" ]; then
               unzip -oq "${core}.zip" || true
               rm -f "${core}.zip"
@@ -85,7 +85,7 @@ jobs:
         run: |
           mkdir -p cores
           for c in melonds_libretro.so citra_libretro.so mgba_libretro.so; do
-            curl -fL -A "Mozilla/5.0" "https://libretro.com{c}.zip" -o "cores/${c}.zip" && unzip -oq "cores/${c}.zip" -d cores && rm -f "cores/${c}.zip" || true
+            curl -sL -A "Mozilla/5.0" "https://libretro.com{c}.zip" -o "cores/${c}.zip" && unzip -oq "cores/${c}.zip" -d cores && rm -f "cores/${c}.zip" || true
           done
       - name: Compilar PrettaDS-Linux-x64.zip
         run: |
