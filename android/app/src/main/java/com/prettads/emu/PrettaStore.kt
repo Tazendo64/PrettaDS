@@ -48,42 +48,26 @@ object PrettaStore {
 
     fun scanAll(ctx: Context) {
         restoreLibrarySnapshot(ctx)
-        val favSet = getPrefs(ctx).getStringSet("favorites", emptySet()) ?: emptySet()
-        games.clear()
-
-        // 1. Escanear carpeta interna y /sdcard/Download
-        val localDirs = listOfNotNull(
-            File(ctx.getExternalFilesDir(null), "ROMs"),
-            File("/sdcard/Download"),
-            File("/sdcard/ROMs")
-        )
-        for (dir in localDirs) {
-            if (!dir.exists() || !dir.isDirectory) continue
-            dir.walkTopDown().maxDepth(3).forEach { f ->
-                if (f.isFile) {
-                    val tag = detectConsole(f.name)
-                    if (tag != null && games.none { it.fileName == f.name }) {
-                        games.add(GameRom(f.absolutePath, f.nameWithoutExtension, f.name, Uri.fromFile(f).toString(), tag, favSet.contains(f.name)))
-                    }
-                }
-            }
-        }
-
-        // 2. Escanear carpeta SAF elegida por el usuario (Android 11-15+)
-        val treeUriStr = getStr(ctx, "saf_folder_uri", "")
-        if (treeUriStr.isNotEmpty()) {
+        val folders = getStr(ctx, "saved_folders_v1", "").lines().filter { it.isNotEmpty() }
+        for (fUri in folders) {
             try {
-                val tree = DocumentFile.fromTreeUri(ctx, Uri.parse(treeUriStr))
+                val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, android.net.Uri.parse(fUri))
                 tree?.listFiles()?.forEach { doc ->
-                    val name = doc.name ?: return@forEach
-                    val tag = detectConsole(name)
-                    if (doc.isFile && tag != null && games.none { it.fileName == name }) {
-                        val title = name.substringBeforeLast('.')
-                        games.add(GameRom(doc.uri.toString(), title, name, doc.uri.toString(), tag, favSet.contains(name)))
+                    val n = doc.name ?: return@forEach
+                    val low = n.lowercase()
+                    if (doc.isFile && (low.endsWith(".nds") || low.endsWith(".dsi") || low.endsWith(".gba") || low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".cxi") || low.endsWith(".3dsx") || low.endsWith(".zip") || low.endsWith(".7z") || low.endsWith(".cia"))) {
+                        addSingleFileUri(ctx, doc.uri.toString())
                     }
                 }
             } catch (_: Exception) {}
         }
+        val localDirs = listOf(java.io.File(ctx.getExternalFilesDir(null), "roms"), java.io.File(ctx.getExternalFilesDir(null), "patched_roms"))
+        for (d in localDirs) {
+            d.listFiles()?.forEach { f ->
+                if (f.isFile) addSingleFileUri(ctx, android.net.Uri.fromFile(f).toString())
+            }
+        }
+        saveLibrarySnapshot(ctx)
     }
 
     fun toggleFavorite(ctx: Context, game: GameRom) {
@@ -133,13 +117,14 @@ object PrettaStore {
 
 
     fun filteredGames(consoleTag: String, favOnly: Boolean): List<GameRom> {
-        return games.filter { g -> if (favOnly) g.isFavorite else g.consoleTag.equals(consoleTag, ignoreCase = true) }
+        return games.filter { g -> if (favOnly) g.isFavorite else (g.consoleTag.equals(consoleTag, ignoreCase = true) || (consoleTag == "NDS" && g.consoleTag.equals("DS", true))) }
     }
 
 
     fun addSingleFileUri(ctx: Context, uriStr: String): Boolean {
         val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, android.net.Uri.parse(uriStr))?.name ?: android.net.Uri.parse(uriStr).lastPathSegment ?: return false
-        val tag = detectConsole(name) ?: return false
+        val rawTag = detectConsole(name) ?: "NDS"
+        val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
         if (games.none { it.uriString == uriStr }) {
             games.add(GameRom(name.substringBeforeLast("."), name, tag, uriStr, "", false))
         }

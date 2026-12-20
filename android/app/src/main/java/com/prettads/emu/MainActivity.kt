@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             background = PrettaUiKit.proCardDrawable(20f, "#2E271E", 2)
             setPadding(16, 20, 16, 20)
-            layoutParams = LinearLayout.LayoutParams(225, ViewGroup.LayoutParams.MATCH_PARENT).apply { rightMargin = 20 }
+            layoutParams = LinearLayout.LayoutParams(262, ViewGroup.LayoutParams.MATCH_PARENT).apply { rightMargin = 20 }
         }
 
         sideNav.addView(TextView(this).apply {
@@ -123,7 +123,8 @@ class MainActivity : AppCompatActivity() {
         fun navPill(iconKey: String, label: String, active: Boolean, onClick: () -> Unit): TextView {
             return TextView(this).apply {
                 text = label
-                textSize = 12f
+                textSize = 11f
+                maxLines = 1
                 PrettaUiKit.applyPixelStyle(this, active)
                 setTextColor(if (active) Color.parseColor("#12100C") else Color.WHITE)
                 gravity = Gravity.CENTER_VERTICAL
