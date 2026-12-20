@@ -139,6 +139,7 @@ switchCard("raw_sav", "Raw .sav format", "Saves .sav without extra header", fals
 switchCard("unzip_rom", "Unzip ZIP to file", "Extracts zipped ROMs automatically", true)
 switchCard("auto_trim", "ROM auto-trim", "Trims ROM padding", false)
 switchCard("cheats_en", "Enable cheats", "Enable Action Replay / GameShark", true)
+            switchCard("show_extra_add_btns", "Mostrar botones ADD FILE / + ADD ROMS", "Barra secundaria en pantalla principal", true)
 choiceCard("Online Communities", "Wiimmfi • Kaeru WFC • Sudomemo • Pretendo", "Active") {}
 } else if (subPage == 8) {
 switchCard("ra_en", "Enable RetroAchievements", "Tracks achievements during play", true)

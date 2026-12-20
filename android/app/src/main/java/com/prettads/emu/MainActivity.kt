@@ -6,29 +6,26 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.documentfile.provider.DocumentFile
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
-    private var activeFilter = "ALL"
-    private var sortMode = "A-Z"
-    private var gridMode = true
-    private var queryText = ""
+    private var selectedConsole = "DS"
+    private var favoritesOnly = false
+    private var deleteMode = false
+    private val selectedForDelete = mutableSetOf<String>()
     private lateinit var recycler: RecyclerView
-    private lateinit var subtitleTv: TextView
-    private lateinit var emptyBox: LinearLayout
+    private lateinit var emptyHint: TextView
 
     private val pickFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -37,244 +34,190 @@ class MainActivity : AppCompatActivity() {
             reloadGames()
         }
     }
-
     private val pickFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            importSingleFile(uri)
-        }
+        if (uri != null) importUriFile(uri, "ROMs")
+    }
+    private val pickResourceLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) importUriFile(uri, "system")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PrettaStore.scanAll(this)
-        buildNativeUi()
+        buildSketchUi()
     }
+    override fun onResume() { super.onResume(); reloadGames() }
 
-    override fun onResume() {
-        super.onResume()
-        reloadGames()
-    }
-
-    private fun importSingleFile(uri: Uri) {
+    private fun importUriFile(uri: Uri, subFolder: String) {
         try {
             val doc = DocumentFile.fromSingleUri(this, uri)
-            val name = doc?.name ?: "juego_importado.nds"
-            val dir = File(getExternalFilesDir(null), "ROMs").apply { mkdirs() }
+            val name = doc?.name ?: "archivo_importado.bin"
+            val dir = File(getExternalFilesDir(null), subFolder).apply { mkdirs() }
             val out = File(dir, name)
-            contentResolver.openInputStream(uri)?.use { inp ->
-                FileOutputStream(out).use { fos -> inp.copyTo(fos) }
+            contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
+            if (subFolder == "system") {
+                PrettaStore.setStr(this, "bios_uri", out.absolutePath)
+                Toast.makeText(this, "Recurso guardado: $name", Toast.LENGTH_SHORT).show()
+            } else {
+                reloadGames()
+                Toast.makeText(this, "ROM añadida: $name", Toast.LENGTH_SHORT).show()
             }
-            reloadGames()
-            Toast.makeText(this, "Importado: $name", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {}
     }
 
-    private fun buildNativeUi() {
+    private fun buildSketchUi() {
         val light = PrettaStore.isLightTheme(this)
         val bgCol = if (light) Color.parseColor("#F2EFE8") else Color.parseColor("#141619")
         val cardCol = if (light) Color.parseColor("#E6E3DC") else Color.parseColor("#1E2025")
         val textCol = if (light) Color.parseColor("#191C20") else Color.parseColor("#F2F4F8")
-        val subCol = if (light) Color.parseColor("#656A72") else Color.parseColor("#9095A0")
+        val subCol = Color.parseColor("#9095A0")
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bgCol)
-            setPadding(32, 24, 32, 16)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bgCol); setPadding(24, 18, 24, 18) }
+        val topTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 16) }
+        for (c in listOf("DS", "GBA", "DSi", "3DS")) {
+            val active = (!favoritesOnly && selectedConsole == c)
+            topTabs.addView(TextView(this).apply {
+                text = c; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(if (active) Color.WHITE else textCol); gravity = Gravity.CENTER; setPadding(0, 18, 0, 18)
+                background = GradientDrawable().apply { cornerRadius = 20f; setColor(if (active) Color.parseColor("#E59A3C") else cardCol); if (active) setStroke(3, Color.parseColor("#F28BB2")) }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 }
+                setOnClickListener { favoritesOnly = false; selectedConsole = c; deleteMode = false; selectedForDelete.clear(); buildSketchUi() }
+            })
         }
+        topTabs.addView(TextView(this).apply {
+            text = "AJUSTES ⚙"; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(24, 18, 24, 18)
+            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#F28BB2")) }
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        })
+        root.addView(topTabs)
+        val mainBody = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
+        val leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 20, 0); layoutParams = LinearLayout.LayoutParams(270, ViewGroup.LayoutParams.MATCH_PARENT) }
 
-        // --- TOP BAR ESTILO SEEDLESSDS ---
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val brandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 14) }
+        brandRow.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher); layoutParams = LinearLayout.LayoutParams(82, 82) })
+        val brandTxtCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(14, 0, 0, 0)
+            addView(TextView(this@MainActivity).apply { text = "PRETTA DS"; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textCol) })
+            addView(TextView(this@MainActivity).apply { text = "POR TAZENDO64"; textSize = 10f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C")) })
         }
+        brandRow.addView(brandTxtCol); leftCol.addView(brandRow)
 
-        val logoView = ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher)
-            layoutParams = LinearLayout.LayoutParams(96, 96)
-        }
-        topBar.addView(logoView)
+        val romTagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(4, 4, 4, 14) }
+        romTagRow.addView(TextView(this).apply { text = "ROMS  "; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(subCol) })
+        romTagRow.addView(TextView(this).apply {
+            text = if (favoritesOnly) "★ FAV" else selectedConsole; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(16, 6, 16, 6)
+            background = GradientDrawable().apply { cornerRadius = 12f; setColor(Color.parseColor("#735AE1")) }
+        })
+        leftCol.addView(romTagRow)
 
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 0, 16, 0)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val titleTv = TextView(this).apply {
-            text = "PrettaDS"
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(textCol)
-        }
-        subtitleTv = TextView(this).apply {
-            text = "${PrettaStore.games.size} juegos • Owner: Tazendo64"
-            textSize = 12f
-            setTextColor(subCol)
-        }
-        titleCol.addView(titleTv)
-        titleCol.addView(subtitleTv)
-        topBar.addView(titleCol)
-
-        fun pillBtn(label: String, bgHex: String, onClick: () -> Unit): TextView {
-            return TextView(this).apply {
-                text = label
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                setPadding(28, 16, 28, 16)
-                background = GradientDrawable().apply {
-                    cornerRadius = 40f
-                    setColor(Color.parseColor(bgHex))
-                }
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginStart = 12
-                }
+        fun leftActionBtn(iconTxt: String, label: String, activeHighlight: Boolean = false, onClick: () -> Unit): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(18, 16, 18, 16)
+                background = GradientDrawable().apply { cornerRadius = 18f; setColor(if (activeHighlight) Color.parseColor("#E04848") else cardCol) }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
+                addView(TextView(this@MainActivity).apply { text = iconTxt; textSize = 17f; setPadding(0, 0, 14, 0) })
+                addView(TextView(this@MainActivity).apply { text = label; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(if (activeHighlight) Color.WHITE else textCol) })
                 setOnClickListener { onClick() }
             }
         }
 
-        topBar.addView(pillBtn("+ Carpeta", "#3EB85A") { pickFolderLauncher.launch(null) })
-        topBar.addView(pillBtn("+ ROM / Drive", "#E59A3C") { pickFileLauncher.launch("*/*") })
-        topBar.addView(pillBtn(if (gridMode) "Lista" else "Grid", "#2B2F38") {
-            gridMode = !gridMode
-            updateLayoutManager()
-        })
-        topBar.addView(pillBtn(if (light) "Oscuro" else "Claro", "#2B2F38") {
-            PrettaStore.setLightTheme(this, !light)
-            buildNativeUi()
-        })
-        topBar.addView(pillBtn("Ajustes", "#F28BB2") {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        })
-        root.addView(topBar)
-
-        // --- FILTROS DE CONSOLA + BUSQUEDA ---
-        val filterScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setPadding(0, 20, 0, 12)
-        }
-        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val filters = listOf("ALL", "FAVORITES", "GBA", "NDS", "DSi", "3DS")
-        for (f in filters) {
-            val isAct = (activeFilter == f)
-            val chip = TextView(this).apply {
-                text = if (f == "FAVORITES") "★ FAVORITES" else f
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(if (isAct) Color.WHITE else subCol)
-                setPadding(28, 12, 28, 12)
-                background = GradientDrawable().apply {
-                    cornerRadius = 36f
-                    setColor(if (isAct) Color.parseColor("#E65548") else cardCol)
+        leftCol.addView(leftActionBtn("🎮", "Activar DS / DSi") {
+            val opts = arrayOf("Activar modo DS estándar", "Activar DSi (Experimental)", "Configurar Controles Táctiles")
+            AlertDialog.Builder(this).setTitle("Modo de Consola y Mando").setItems(opts) { _, which ->
+                when (which) {
+                    0 -> { selectedConsole = "DS"; favoritesOnly = false; buildSketchUi() }
+                    1 -> { selectedConsole = "DSi"; favoritesOnly = false; buildSketchUi() }
+                    2 -> startActivity(Intent(this, SettingsActivity::class.java))
                 }
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = 12
-                }
-                setOnClickListener { activeFilter = f; buildNativeUi() }
+            }.show()
+        })
+        leftCol.addView(leftActionBtn("📁+", "Buscar Carpeta") { pickFolderLauncher.launch(null) })
+        leftCol.addView(leftActionBtn("🗑️", if (deleteMode) "Borrar (${selectedForDelete.size})" else "Eliminar ROMs", deleteMode) {
+            if (!deleteMode) { deleteMode = true; selectedForDelete.clear(); Toast.makeText(this, "Toca las ROMs a quitar y vuelve a pulsar Borrar", Toast.LENGTH_SHORT).show(); reloadGames() }
+            else { if (selectedForDelete.isNotEmpty()) { PrettaStore.games.removeAll { selectedForDelete.contains(it.id) }; Toast.makeText(this, "ROMs eliminadas", Toast.LENGTH_SHORT).show() }; deleteMode = false; selectedForDelete.clear(); reloadGames() }
+        })
+        mainBody.addView(leftCol)
+        val rightCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f) }
+        val openRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 12) }
+        fun actionPill(label: String, hex: String, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(16, 16, 16, 16)
+                background = GradientDrawable().apply { cornerRadius = 18f; setColor(Color.parseColor(hex)) }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 }
+                setOnClickListener { onClick() }
             }
-            filterRow.addView(chip)
         }
-        filterScroll.addView(filterRow)
-        root.addView(filterScroll)
+        openRow.addView(actionPill("Open resource files", "#2B2F38") { pickResourceLauncher.launch("*/*") })
+        openRow.addView(actionPill("Open specific Roms", "#3EB85A") { pickFileLauncher.launch("*/*") })
+        openRow.addView(actionPill("Open from Drive", "#E59A3C") { pickFileLauncher.launch("*/*") })
+        rightCol.addView(openRow)
 
-        val sortBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 4, 0, 14) }
-        val searchEt = EditText(this).apply {
-            hint = "Buscar juego..."; setText(queryText); setHintTextColor(subCol); setTextColor(textCol); textSize = 13f; setPadding(24, 14, 24, 14)
-            background = GradientDrawable().apply { cornerRadius = 24f; setColor(cardCol) }
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(s: Editable?) { queryText = s?.toString() ?: ""; reloadGames() }
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            })
+        if (PrettaStore.getBool(this, "show_extra_add_btns", true)) {
+            val addRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 12) }
+            addRow.addView(actionPill("ADD FILE", "#252830") { pickFileLauncher.launch("*/*") })
+            addRow.addView(actionPill("+ ADD ROMS", "#252830") { pickFolderLauncher.launch(null) })
+            rightCol.addView(addRow)
         }
-        sortBar.addView(searchEt)
-        for (sm in listOf("A-Z", "RECENT")) {
-            sortBar.addView(pillBtn(sm, if (sortMode == sm) "#3EB85A" else "#2B2F38") { sortMode = sm; buildNativeUi() })
-        }
-        root.addView(sortBar)
 
-        emptyBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        emptyHint = TextView(this).apply {
+            text = "Sin juegos en $selectedConsole. Usa 'Open specific Roms', 'Open from Drive' o 'Buscar Carpeta'."; textSize = 13f; setTextColor(subCol); gravity = Gravity.CENTER; setPadding(24, 48, 24, 48)
+        }
+        rightCol.addView(emptyHint)
+
+        recycler = RecyclerView(this).apply {
+            val cols = if (resources.displayMetrics.widthPixels > 1300) 4 else 2
+            layoutManager = GridLayoutManager(this@MainActivity, cols)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            addView(TextView(this@MainActivity).apply { text = "Tu biblioteca está vacía"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(textCol); gravity = Gravity.CENTER })
-            addView(TextView(this@MainActivity).apply { text = "Añade una carpeta con ROMs o abre un archivo desde tu dispositivo o Google Drive"; textSize = 13f; setTextColor(subCol); gravity = Gravity.CENTER; setPadding(0, 12, 0, 28) })
-            val btnRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                addView(pillBtn("+ Añadir carpeta", "#3EB85A") { pickFolderLauncher.launch(null) })
-                addView(pillBtn("+ Abrir ROM / Drive", "#2B2F38") { pickFileLauncher.launch("*/*") })
-            }
-            addView(btnRow)
         }
-        root.addView(emptyBox)
+        rightCol.addView(recycler)
 
-        recycler = RecyclerView(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
-        updateLayoutManager()
-        root.addView(recycler)
-        setContentView(root)
-        reloadGames()
-    }
-
-    private fun updateLayoutManager() {
-        val cols = if (resources.displayMetrics.widthPixels > 1400) 5 else 3
-        recycler.layoutManager = if (gridMode) GridLayoutManager(this, cols) else LinearLayoutManager(this)
+        val bottomBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; setPadding(0, 10, 0, 0) }
+        bottomBar.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(26, 14, 26, 14)
+            background = GradientDrawable().apply { cornerRadius = 20f; setColor(if (favoritesOnly) Color.parseColor("#E59A3C") else cardCol); setStroke(3, Color.parseColor("#F28BB2")) }
+            addView(TextView(this@MainActivity).apply { text = "📁★  FAVORITOS"; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(if (favoritesOnly) Color.WHITE else textCol) })
+            setOnClickListener { favoritesOnly = !favoritesOnly; buildSketchUi() }
+        })
+        rightCol.addView(bottomBar)
+        mainBody.addView(rightCol); root.addView(mainBody); setContentView(root); reloadGames()
     }
 
     private fun reloadGames() {
         PrettaStore.scanAll(this)
-        var list = PrettaStore.games.filter { g ->
-            val okF = when (activeFilter) { "ALL" -> true; "FAVORITES" -> g.isFavorite; else -> g.consoleTag == activeFilter }
-            okF && (queryText.isEmpty() || g.title.contains(queryText, ignoreCase = true))
-        }
-        if (sortMode == "A-Z") list = list.sortedBy { it.title.lowercase() }
-        subtitleTv.text = "${list.size} juegos • Owner: Tazendo64"
-        emptyBox.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-        recycler.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
-        recycler.adapter = GameAdapter(list, gridMode, PrettaStore.isLightTheme(this))
+        val filtered = PrettaStore.games.filter { g -> if (favoritesOnly) g.isFavorite else g.consoleTag.equals(selectedConsole, ignoreCase = true) }
+        emptyHint.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        recycler.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+        recycler.adapter = SketchGameAdapter(filtered, PrettaStore.isLightTheme(this))
     }
 
-    inner class GameAdapter(private val items: List<GameRom>, private val isGrid: Boolean, private val light: Boolean) : RecyclerView.Adapter<GameAdapter.VH>() {
-        inner class VH(val box: LinearLayout, val badge: TextView, val title: TextView, val sub: TextView, val cfg: TextView) : RecyclerView.ViewHolder(box)
+    inner class SketchGameAdapter(private val items: List<GameRom>, private val light: Boolean) : RecyclerView.Adapter<SketchGameAdapter.VH>() {
+        inner class VH(val card: LinearLayout, val badge: TextView, val title: TextView, val cfg: TextView) : RecyclerView.ViewHolder(card)
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val box = LinearLayout(parent.context).apply {
-                orientation = if (isGrid) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-                gravity = if (isGrid) Gravity.CENTER else Gravity.CENTER_VERTICAL
-                setPadding(20, 20, 20, 20)
-                background = GradientDrawable().apply { cornerRadius = 24f; setColor(if (light) Color.parseColor("#E6E3DC") else Color.parseColor("#1E2025")) }
-                layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(10, 10, 10, 10) }
+            val card = LinearLayout(parent.context).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(16, 16, 16, 16)
+                layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(8, 8, 8, 8) }
             }
-            val badge = TextView(parent.context).apply {
-                textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(if (isGrid) 140 else 96, if (isGrid) 140 else 96)
-            }
-            box.addView(badge)
-            val infoCol = LinearLayout(parent.context).apply {
-                orientation = LinearLayout.VERTICAL; gravity = if (isGrid) Gravity.CENTER_HORIZONTAL else Gravity.START
-                setPadding(if (isGrid) 0 else 22, if (isGrid) 14 else 0, 12, 0)
-                layoutParams = if (isGrid) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val title = TextView(parent.context).apply { textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(if (light) Color.parseColor("#191C20") else Color.parseColor("#F2F4F8")); maxLines = 1 }
-            val sub = TextView(parent.context).apply { textSize = 11f; setTextColor(Color.parseColor("#9095A0")); maxLines = 1 }
-            infoCol.addView(title); infoCol.addView(sub); box.addView(infoCol)
-            val cfg = TextView(parent.context).apply { text = "⚙"; textSize = 18f; setTextColor(Color.parseColor("#E59A3C")); setPadding(20, 10, 20, 10) }
-            box.addView(cfg)
-            return VH(box, badge, title, sub, cfg)
+            val badge = TextView(parent.context).apply { textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(120, 120) }
+            val title = TextView(parent.context).apply { textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(if (light) Color.parseColor("#191C20") else Color.parseColor("#F2F4F8")); gravity = Gravity.CENTER; maxLines = 1; setPadding(0, 10, 0, 4) }
+            val cfg = TextView(parent.context).apply { text = "⚙ Opciones"; textSize = 11f; setTextColor(Color.parseColor("#E59A3C")) }
+            card.addView(badge); card.addView(title); card.addView(cfg)
+            return VH(card, badge, title, cfg)
         }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
+            val isMarkedDel = deleteMode && selectedForDelete.contains(item.id)
+            holder.card.background = GradientDrawable().apply {
+                cornerRadius = 22f; setColor(if (isMarkedDel) Color.parseColor("#55E04848") else if (light) Color.parseColor("#E6E3DC") else Color.parseColor("#1E2025"))
+                if (isMarkedDel) setStroke(3, Color.parseColor("#E04848"))
+            }
             val hex = when (item.consoleTag) { "3DS" -> "#F27328"; "GBA" -> "#735AE1"; "DSi" -> "#35A7FF"; else -> "#2D9BEB" }
-            holder.badge.text = item.consoleTag
-            holder.badge.background = GradientDrawable().apply { cornerRadius = 22f; setColor(Color.parseColor(hex)) }
+            holder.badge.text = item.consoleTag; holder.badge.background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor(hex)) }
             holder.title.text = (if (item.isFavorite) "★ " else "") + item.title
-            holder.sub.text = item.fileName
-            holder.box.setOnClickListener {
-                startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
-                    putExtra("rom_title", item.title); putExtra("rom_tag", item.consoleTag); putExtra("rom_uri", item.uriString)
-                })
+            holder.card.setOnClickListener {
+                if (deleteMode) { if (selectedForDelete.contains(item.id)) selectedForDelete.remove(item.id) else selectedForDelete.add(item.id); notifyItemChanged(position); buildSketchUi() }
+                else startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", item.title); putExtra("rom_tag", item.consoleTag); putExtra("rom_uri", item.uriString) })
             }
-            holder.cfg.setOnClickListener {
-                startActivity(Intent(this@MainActivity, GameDetailActivity::class.java).apply { putExtra("rom_id", item.id) })
-            }
+            holder.cfg.setOnClickListener { startActivity(Intent(this@MainActivity, GameDetailActivity::class.java).apply { putExtra("rom_id", item.id) }) }
         }
     }
 }
