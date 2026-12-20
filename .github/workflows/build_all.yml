@@ -21,7 +21,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           choco install ninja -y
-          git clone https://github.com -b release-2.30.0 --depth 1 C:/SDL2
+          git clone https://github.com/libsdl-org/SDL.git -b release-2.30.0 --depth 1 C:/SDL2
           cmake -S C:/SDL2 -B C:/SDL2/build -G Ninja -DCMAKE_INSTALL_PREFIX=C:/SDL2/install
           cmake --build C:/SDL2/build --target install
       - name: Compilar PrettaDS
@@ -57,7 +57,7 @@ jobs:
           java-version: '17'
       - name: Descargar SDL2 Java Bridge para Android
         run: |
-          git clone https://github.com -b release-2.30.0 --depth 1 sdl2_repo
+          git clone https://github.com/libsdl-org/SDL.git -b release-2.30.0 --depth 1 sdl2_repo
           cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
           cp -r sdl2_repo/include android/app/src/main/cpp_sdl_inc 2>/dev/null || true
       - name: Compilar PrettaDS-Android.apk
