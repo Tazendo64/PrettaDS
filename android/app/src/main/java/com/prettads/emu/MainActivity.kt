@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.RecyclerView
 class MainActivity : AppCompatActivity() {
     private var selectedConsole = "NDS"
     private var favoritesOnly = false
+    private var historyOnly = false
     private var deleteMode = false
     private var searchQuery = ""
     private val selectedToDelete = mutableSetOf<String>()
@@ -42,7 +43,7 @@ class MainActivity : AppCompatActivity() {
             var added = 0
             for (u in uris) {
                 try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-                if (PrettaStore.addSingleFileUri(this, u.toString())) added++
+                if (PrettaStore.addSingleFileUri(this, u.toString())) { PrettaStore.saveLibrarySnapshot(this); added++ }
             }
             Toast.makeText(this, if (added > 0) "$added JUEGO(S) AGREGADOS" else "SIN ARCHIVOS VALIDOS", Toast.LENGTH_SHORT).show()
             buildSketchUi()
@@ -71,11 +72,13 @@ class MainActivity : AppCompatActivity() {
     private fun reloadLibrary() {
         Thread {
             PrettaStore.scanAll(this)
+            PrettaStore.saveLibrarySnapshot(this)
             runOnUiThread { buildSketchUi() }
         }.start()
     }
 
     private fun consoleFullName(tag: String): String = when {
+        historyOnly -> "HISTORIAL RECIENTE"
         favoritesOnly -> "FAVORITOS"
         tag == "DSi" -> "NINTENDO DSi"
         tag == "3DS" -> "NINTENDO 3DS"
@@ -136,11 +139,14 @@ class MainActivity : AppCompatActivity() {
         val consoles = listOf("NDS" to "NINTENDO DS", "DSi" to "NINTENDO DSi", "3DS" to "NINTENDO 3DS", "GBA" to "GBA")
         for ((tag, title) in consoles) {
             sideNav.addView(navPill(tag, title, !favoritesOnly && selectedConsole == tag) {
-                favoritesOnly = false; deleteMode = false; selectedToDelete.clear(); selectedConsole = tag; buildSketchUi()
+                favoritesOnly = false; historyOnly = false; deleteMode = false; selectedToDelete.clear(); selectedConsole = tag; buildSketchUi()
             })
         }
-        sideNav.addView(navPill("STAR", "FAVORITOS", favoritesOnly) {
-            favoritesOnly = true; deleteMode = false; selectedToDelete.clear(); buildSketchUi()
+        sideNav.addView(navPill("STAR", "FAVORITOS", favoritesOnly && !historyOnly) {
+            favoritesOnly = true; historyOnly = false; deleteMode = false; selectedToDelete.clear(); buildSketchUi()
+        })
+        sideNav.addView(navPill("NDS", "HISTORIAL", historyOnly) {
+            historyOnly = true; favoritesOnly = false; historyOnly = false; deleteMode = false; selectedToDelete.clear(); buildSketchUi()
         })
 
         sideNav.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) })
@@ -168,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
 
-        val list = PrettaStore.filteredGames(selectedConsole, favoritesOnly).filter {
+        val list = (if (historyOnly) PrettaStore.historyGames(this@MainActivity) else PrettaStore.filteredGames(selectedConsole, favoritesOnly)).filter {
             val customName = PrettaStore.getStr(this, "custom_title_${it.fileName}", it.title)
             searchQuery.isEmpty() || customName.contains(searchQuery, ignoreCase = true)
         }
@@ -229,7 +235,7 @@ class MainActivity : AppCompatActivity() {
             setHasFixedSize(true)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             adapter = object : RecyclerView.Adapter<GameVH>() {
-                private fun currentItems() = PrettaStore.filteredGames(selectedConsole, favoritesOnly).filter {
+                private fun currentItems() = (if (historyOnly) PrettaStore.historyGames(this@MainActivity) else PrettaStore.filteredGames(selectedConsole, favoritesOnly)).filter {
                     val cn = PrettaStore.getStr(this@MainActivity, "custom_title_${it.fileName}", it.title)
                     searchQuery.isEmpty() || cn.contains(searchQuery, ignoreCase = true)
                 }
@@ -290,7 +296,7 @@ class MainActivity : AppCompatActivity() {
                         )
                         AlertDialog.Builder(this@MainActivity).setTitle(customName).setItems(opts) { _, which ->
                             when (which) {
-                                0 -> { PrettaStore.toggleFavorite(this@MainActivity, item); buildSketchUi() }
+                                0 -> { PrettaStore.toggleFavorite(this@MainActivity, item); PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
                                 1 -> {
                                     if (gbaGames.isEmpty()) Toast.makeText(this@MainActivity, "IMPORTA UN JUEGO .GBA PRIMERO", Toast.LENGTH_LONG).show()
                                     else {
@@ -319,7 +325,7 @@ class MainActivity : AppCompatActivity() {
                                     ShortcutManagerCompat.requestPinShortcut(this@MainActivity, scInfo, null)
                                 }
                                 4 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "SINCRONIZANDO CON DRIVE...", Toast.LENGTH_SHORT).show() }
-                                5 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; buildSketchUi() }
+                                5 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
                             }
                         }.show()
                         true
@@ -330,6 +336,8 @@ class MainActivity : AppCompatActivity() {
                             if (selectedToDelete.contains(item.uriString)) selectedToDelete.remove(item.uriString) else selectedToDelete.add(item.uriString)
                             buildSketchUi()
                         } else {
+                            PrettaStore.recordHistory(this@MainActivity, item.uriString)
+                            PrettaStore.saveLibrarySnapshot(this@MainActivity)
                             startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
                                 putExtra("rom_title", customName)
                                 putExtra("rom_tag", item.consoleTag)

@@ -47,6 +47,7 @@ object PrettaStore {
     }
 
     fun scanAll(ctx: Context) {
+        restoreLibrarySnapshot(ctx)
         val favSet = getPrefs(ctx).getStringSet("favorites", emptySet()) ?: emptySet()
         games.clear()
 
@@ -91,4 +92,43 @@ object PrettaStore {
         if (game.isFavorite) favs.add(game.fileName) else favs.remove(game.fileName)
         getPrefs(ctx).edit().putStringSet("favorites", favs).apply()
     }
+
+    fun saveLibrarySnapshot(ctx: Context) {
+        val sb = StringBuilder()
+        val favs = StringBuilder()
+        for (g in games) {
+            sb.append("${g.uriString}|${g.fileName}|${g.title}|${g.consoleTag}\n")
+            if (g.isFavorite) favs.append("${g.uriString}\n")
+        }
+        setStr(ctx, "persisted_library_v1", sb.toString())
+        setStr(ctx, "persisted_favs_v1", favs.toString())
+    }
+
+    fun restoreLibrarySnapshot(ctx: Context) {
+        val raw = getStr(ctx, "persisted_library_v1", "")
+        val favSet = getStr(ctx, "persisted_favs_v1", "").lines().filter { it.isNotEmpty() }.toSet()
+        if (raw.isNotEmpty()) {
+            for (line in raw.lines()) {
+                val p = line.split("|")
+                if (p.size >= 4 && games.none { it.uriString == p[0] }) {
+                    games.add(RomItem(p[2], p[1], p[3], p[0], favSet.contains(p[0])))
+                }
+            }
+        }
+        for (g in games) {
+            if (favSet.contains(g.uriString)) g.isFavorite = true
+        }
+    }
+
+    fun recordHistory(ctx: Context, uriStr: String) {
+        val prev = getStr(ctx, "persisted_history_v1", "").lines().filter { it.isNotEmpty() && it != uriStr }.toMutableList()
+        prev.add(0, uriStr)
+        setStr(ctx, "persisted_history_v1", prev.take(40).joinToString("\n"))
+    }
+
+    fun historyGames(ctx: Context): List<RomItem> {
+        val order = getStr(ctx, "persisted_history_v1", "").lines().filter { it.isNotEmpty() }
+        return order.mapNotNull { u -> games.find { it.uriString == u } }
+    }
+
 }
