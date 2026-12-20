@@ -9,17 +9,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Instalar dependencias
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev zip
+      - name: Instalar dependencias Linux
+        run: sudo apt-get update && sudo apt-get install -y g++ cmake ninja-build libsdl2-dev libgl1-mesa-dev pkg-config zip
       - name: Compilar PrettaDS Linux
         run: |
-          mkdir -p build && cd build
-          cmake .. -G Ninja
-          ninja
+          g++ -std=c++20 -O2 -fpermissive -Isrc -Iexternal/imgui -Iexternal/imgui/backends \
+            src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
+            external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
+            external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
+            $(pkg-config --cflags --libs sdl2) -lGL -ldl -lpthread -o PrettaDS
       - name: Empaquetar Linux ZIP
         run: |
           mkdir -p dist/PrettaDS
-          cp build/PrettaDS dist/PrettaDS/
+          cp PrettaDS dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
           cd dist && zip -r PrettaDS-Linux-x64.zip PrettaDS
       - uses: actions/upload-artifact@v4
@@ -28,28 +30,27 @@ jobs:
           path: dist/PrettaDS-Linux-x64.zip
 
   build-windows:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Instalar SDL2 en Windows (vcpkg/choco)
-        run: choco install sdl2 ninja -y
-      - name: Compilar PrettaDS.exe
-        shell: pwsh
+      - name: Instalar compilador cruzado Windows (MinGW-w64) y SDL2 Windows
         run: |
-          $sdlDir = "C:/ProgramData/chocolatey/lib/sdl2/tools"
-          $inc = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL.h" | Select-Object -First 1).DirectoryName
-          $lib = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL2.lib" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1).FullName
-          $mainLib = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL2main.lib" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1).FullName
-          $dll = (Get-ChildItem -Path $sdlDir -Recurse -Filter "SDL2.dll" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1).FullName
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
-            -DSDL2_INCLUDE_DIRS="$inc" `
-            -DSDL2_LIBRARIES="$mainLib;$lib"
-          cmake --build build --config Release
-          New-Item -ItemType Directory -Force -Path dist/PrettaDS
-          Copy-Item build/Release/PrettaDS.exe dist/PrettaDS/
-          Copy-Item "$dll" dist/PrettaDS/
-          Copy-Item -Recurse assets, server, README.md dist/PrettaDS/
-          Compress-Archive -Path dist/PrettaDS -DestinationPath dist/PrettaDS-Windows-x64.zip
+          sudo apt-get update && sudo apt-get install -y mingw-w64 curl zip
+          python3 -c 'import urllib.request; u="https://github."+"com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-devel-2.30.0-mingw.tar.gz"; urllib.request.urlretrieve(u, "sdl2_win.tar.gz")'
+          tar -xzf sdl2_win.tar.gz
+      - name: Compilar PrettaDS.exe (Windows 64-bit)
+        run: |
+          SDL_WIN=SDL2-2.30.0/x86_64-w64-mingw32
+          x86_64-w64-mingw32-g++ -std=c++20 -O2 -fpermissive -static-libgcc -static-libstdc++ \
+            -Isrc -Iexternal/imgui -Iexternal/imgui/backends -I$SDL_WIN/include/SDL2 \
+            src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
+            external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
+            external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
+            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS.exe
+          mkdir -p dist/PrettaDS
+          cp PrettaDS.exe $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
+          cp -r assets server README.md dist/PrettaDS/
+          cd dist && zip -r PrettaDS-Windows-x64.zip PrettaDS
       - uses: actions/upload-artifact@v4
         with:
           name: PrettaDS-Windows-x64
