@@ -167,7 +167,7 @@ object PrettaStore {
         val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
         val cleanTitle = name.substringBeforeLast(".")
         games.removeAll { it.uriString == uriStr }
-        games.add(0, GameRom(cleanTitle, name, tag, uriStr, false, ""))
+        games.add(0, GameRom(cleanTitle, name, tag, uriStr, "", false))
         saveLibrarySnapshot(ctx)
         return true
     }
@@ -212,7 +212,7 @@ object PrettaStore {
                                     val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
                                     val fUri = android.net.Uri.fromFile(outFile).toString()
                                     games.removeAll { it.uriString == fUri }
-                                    games.add(0, GameRom(outFile.nameWithoutExtension, zn, tag, fUri, false, ""))
+                                    games.add(0, GameRom(outFile.nameWithoutExtension, zn, tag, fUri, "", false))
                                     count++
                                 }
                             }
@@ -235,7 +235,7 @@ object PrettaStore {
                     val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
                     val fUri = android.net.Uri.fromFile(ex).toString()
                     games.removeAll { it.uriString == fUri }
-                    games.add(0, GameRom(ex.nameWithoutExtension, ex.name, tag, fUri, false, ""))
+                    games.add(0, GameRom(ex.nameWithoutExtension, ex.name, tag, fUri, "", false))
                     saveLibrarySnapshot(ctx)
                     return 1
                 }
