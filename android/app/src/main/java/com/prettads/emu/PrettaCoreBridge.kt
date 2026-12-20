@@ -8,15 +8,19 @@ import java.io.File
 import java.io.FileOutputStream
 
 object PrettaCoreBridge {
-    init {
-        System.loadLibrary("prettads_core")
-    }
+    init { System.loadLibrary("prettads_core") }
 
     external fun nativeSetSurface(surface: Surface?)
     external fun nativeLoadGame(corePath: String, romPath: String, sysDir: String, saveDir: String): Boolean
     external fun nativeStepFrame()
     external fun nativeSetButton(retroId: Int, pressed: Boolean)
+    external fun nativeSetAnalog(x: Int, y: Int)
     external fun nativeSetTouch(x: Int, y: Int, pressed: Boolean)
+    external fun nativeSaveState(path: String): Boolean
+    external fun nativeLoadState(path: String): Boolean
+    external fun nativeApplyCheat(code: String)
+    external fun nativeDrainAudio(): ShortArray?
+    external fun nativeGetSampleRate(): Int
     external fun nativeUnload()
     external fun nativeGetLastError(): String
 
@@ -25,7 +29,7 @@ object PrettaCoreBridge {
         val soName = when (consoleTag.uppercase()) {
             "GBA" -> "libmgba_libretro_android.so"
             "3DS" -> "libcitra_libretro_android.so"
-            else -> "libmelonds_libretro_android.so" // DS y DSi
+            else -> "libmelonds_libretro_android.so"
         }
         return "$libDir/$soName"
     }
@@ -44,12 +48,27 @@ object PrettaCoreBridge {
             val ext = when (consoleTag.uppercase()) { "GBA" -> ".gba"; "3DS" -> ".3ds"; "DSI" -> ".dsi"; else -> ".nds" }
             val name = doc?.name ?: "game_run$ext"
             val out = File(cacheRomDir, name)
-            ctx.contentResolver.openInputStream(uri)?.use { inp ->
-                FileOutputStream(out).use { fos -> inp.copyTo(fos) }
-            }
+            ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
             if (out.exists() && out.length() > 0L) out else null
-        } catch (_: Exception) {
-            null
-        }
+        } catch (_: Exception) { null }
+    }
+
+    fun syncSavesToDrive(ctx: Context) {
+        val driveUriStr = PrettaStore.getStr(ctx, "drive_saves_uri", "")
+        if (driveUriStr.isEmpty() || !PrettaStore.getBool(ctx, "auto_cloud_sync", true)) return
+        try {
+            val tree = DocumentFile.fromTreeUri(ctx, Uri.parse(driveUriStr)) ?: return
+            val savDir = File(ctx.getExternalFilesDir(null), "saves")
+            savDir.listFiles()?.forEach { f ->
+                if (f.isFile && (f.name.endsWith(".sav") || f.name.endsWith(".state"))) {
+                    val target = tree.findFile(f.name) ?: tree.createFile("application/octet-stream", f.name)
+                    if (target != null) {
+                        ctx.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
+                            f.inputStream().use { inp -> inp.copyTo(out) }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
     }
 }

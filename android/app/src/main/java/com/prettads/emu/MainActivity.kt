@@ -320,7 +320,8 @@ class MainActivity : AppCompatActivity() {
                 if (isMarkedDel) setStroke(3, Color.parseColor("#E04848"))
             }
             val hex = when (item.consoleTag) { "3DS" -> "#F27328"; "GBA" -> "#735AE1"; "DSi" -> "#35A7FF"; else -> "#2D9BEB" }
-            holder.badge.text = item.consoleTag; holder.badge.background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor(hex)) }
+            val bmp = PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
+            if (bmp != null) { holder.badge.text = ""; holder.badge.background = android.graphics.drawable.BitmapDrawable(resources, bmp) } else { holder.badge.text = item.consoleTag; holder.badge.background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor(hex)) } }
             holder.title.text = item.title
             holder.card.setOnClickListener {
                 if (deleteMode) { if (selectedForDelete.contains(item.id)) selectedForDelete.remove(item.id) else selectedForDelete.add(item.id); notifyItemChanged(position); buildSketchUi() }
