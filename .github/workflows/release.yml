@@ -1,4 +1,4 @@
-name: PrettaDS Release (.exe, .zip)
+name: PrettaDS Instaladores (.apk, .exe, .zip)
 on:
   push:
     branches: [ main, master ]
@@ -9,40 +9,41 @@ permissions:
   contents: write
 
 jobs:
-  build-linux:
+  build-android-apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Instalar dependencias Linux
-        run: sudo apt-get update && sudo apt-get install -y g++ libsdl2-dev libgl1-mesa-dev pkg-config zip
-      - name: Compilar PrettaDS Linux
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Descargar SDL2 y preparar puente Java/C++ Android
         run: |
-          g++ -std=c++20 -O2 -fpermissive -Isrc -Iexternal/imgui -Iexternal/imgui/backends \
-            src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
-            external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
-            external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
-            $(pkg-config --cflags --libs sdl2) -lGL -ldl -lpthread -o PrettaDS
-      - name: Empaquetar Linux ZIP
+          python3 -c 'import subprocess; u="https://github."+"com/libsdl-org/SDL.git"; subprocess.run(["git","clone",u,"-b","release-2.30.0","--depth","1","sdl2_repo"],check=True)'
+          cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
+          rm -rf android/app/src/main/cpp/SDL2
+          mv sdl2_repo android/app/src/main/cpp/SDL2
+      - name: Compilar y Empaquetar PrettaDS.apk
         run: |
-          mkdir -p dist/PrettaDS
-          cp PrettaDS dist/PrettaDS/
-          cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r PrettaDS-Linux-x64.zip PrettaDS
+          cd android
+          gradle wrapper --gradle-version 8.5
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-v1.2.0-Android.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: PrettaDS-Linux-x64
-          path: dist/PrettaDS-Linux-x64.zip
+          name: PrettaDS-Android-APK
+          path: PrettaDS-v1.2.0-Android.apk
 
-  build-windows:
+  build-windows-exe:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Instalar compilador cruzado Windows (MinGW-w64) y SDL2
+      - name: Instalar MinGW-w64 y SDL2 Windows
         run: |
           sudo apt-get update && sudo apt-get install -y mingw-w64 zip
           python3 -c 'import urllib.request; u="https://github."+"com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-devel-2.30.0-mingw.tar.gz"; urllib.request.urlretrieve(u, "sdl2_win.tar.gz")'
           tar -xzf sdl2_win.tar.gz
-      - name: Compilar PrettaDS.exe
+      - name: Compilar PrettaDS.exe y Windows ZIP
         run: |
           SDL_WIN=SDL2-2.30.0/x86_64-w64-mingw32
           x86_64-w64-mingw32-g++ -std=c++20 -O2 -fpermissive -static-libgcc -static-libstdc++ \
@@ -50,34 +51,42 @@ jobs:
             src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
             external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
             external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
-            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS.exe
+            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS-v1.2.0-Windows.exe
           mkdir -p dist/PrettaDS
-          cp PrettaDS.exe $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
+          cp PrettaDS-v1.2.0-Windows.exe dist/PrettaDS/PrettaDS.exe
+          cp $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r PrettaDS-Windows-x64.zip PrettaDS
+          cd dist && zip -r ../PrettaDS-v1.2.0-Windows-Portable.zip PrettaDS
       - uses: actions/upload-artifact@v5
         with:
-          name: PrettaDS-Windows-x64
+          name: PrettaDS-Windows-Installer
           path: |
-            dist/PrettaDS-Windows-x64.zip
-            dist/PrettaDS/PrettaDS.exe
+            PrettaDS-v1.2.0-Windows.exe
+            PrettaDS-v1.2.0-Windows-Portable.zip
 
-  build-android-bundle:
+  build-linux-zip:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Empaquetar Kit Android
+      - name: Compilar PrettaDS Linux ZIP
         run: |
-          mkdir -p dist_android
-          cp -r android src external CMakeLists.txt assets server README.md dist_android/
-          zip -r PrettaDS-Android-Kit.zip dist_android
+          sudo apt-get update && sudo apt-get install -y g++ libsdl2-dev libgl1-mesa-dev pkg-config zip
+          g++ -std=c++20 -O2 -fpermissive -Isrc -Iexternal/imgui -Iexternal/imgui/backends \
+            src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
+            external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
+            external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
+            $(pkg-config --cflags --libs sdl2) -lGL -ldl -lpthread -o PrettaDS
+          mkdir -p dist/PrettaDS
+          cp PrettaDS dist/PrettaDS/
+          cp -r assets server README.md dist/PrettaDS/
+          cd dist && zip -r ../PrettaDS-v1.2.0-Linux-Portable.zip PrettaDS
       - uses: actions/upload-artifact@v5
         with:
-          name: PrettaDS-Android-Kit
-          path: PrettaDS-Android-Kit.zip
+          name: PrettaDS-Linux-Installer
+          path: PrettaDS-v1.2.0-Linux-Portable.zip
 
-  publish-github-release:
-    needs: [build-linux, build-windows, build-android-bundle]
+  publish-release:
+    needs: [build-android-apk, build-windows-exe, build-linux-zip]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -85,10 +94,10 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           path: release_files
-      - name: Crear GitHub Release con todos los instaladores
+      - name: Publicar Instaladores en GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ github.ref_name }}" $(find release_files -type f) \
-            --title "PrettaDS ${{ github.ref_name }} — Windows, Linux & Android" \
-            --notes "Lanzamiento oficial de PrettaDS (GBA, Nintendo DS, DSi y 3DS) con Servidor Maestro, Host Universal AP, RetroAchievements y Pretta Mascot Edition."
+            --title "PrettaDS ${{ github.ref_name }} — Instaladores Oficiales (.apk, .exe, .zip)" \
+            --notes "Descarga directa para Android (.apk), Windows (.exe / .zip portable) y Linux (.zip)."
