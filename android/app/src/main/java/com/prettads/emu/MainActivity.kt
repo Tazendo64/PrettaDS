@@ -111,7 +111,8 @@ class MainActivity : AppCompatActivity() {
         topTabs.addView(settingsBtn)
         root.addView(topTabs)
         val mainBody = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
-        val leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 20, 0); layoutParams = LinearLayout.LayoutParams(290, ViewGroup.LayoutParams.MATCH_PARENT) }
+        val leftScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; setPadding(0, 0, 20, 0); layoutParams = LinearLayout.LayoutParams(315, ViewGroup.LayoutParams.MATCH_PARENT) }
+        val leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val brandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 14) }
         brandRow.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher); layoutParams = LinearLayout.LayoutParams(86, 86) })
@@ -176,7 +177,33 @@ class MainActivity : AppCompatActivity() {
                 deleteMode = false; selectedForDelete.clear(); reloadGames()
             }
         })
-        mainBody.addView(leftCol)
+
+        val driveLinked = PrettaStore.getStr(this, "drive_saves_uri", "").isNotEmpty()
+        leftCol.addView(leftVectorBtn(PrettaIcons.cloudDrive(this, 68), if (driveLinked) "Drive Saves: ON" else "Link Drive (.sav)", driveLinked) {
+            linkDriveSavesLauncher.launch(null)
+        })
+
+        val raUser = PrettaStore.getStr(this, "ra_username", "")
+        leftCol.addView(leftVectorBtn(PrettaIcons.trophy(this, 68), if (raUser.isNotEmpty()) "RA: $raUser" else "RetroAchievements", raUser.isNotEmpty()) {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 8) }
+            val uEt = EditText(this).apply { hint = "Usuario RetroAchievements"; setText(raUser) }
+            val pEt = EditText(this).apply { hint = "Contraseña o API Token"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+            box.addView(uEt); box.addView(pEt)
+            AlertDialog.Builder(this).setTitle("Vincular RetroAchievements").setView(box).setPositiveButton("Conectar") { _, _ ->
+                PrettaStore.setStr(this, "ra_username", uEt.text.toString().trim())
+                PrettaStore.setBool(this, "ra_en", true)
+                buildSketchUi()
+                Toast.makeText(this, "RetroAchievements vinculado", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Cancelar", null).show()
+        })
+
+        leftCol.addView(leftVectorBtn(PrettaIcons.star(this, 68), "FAVORITOS", favoritesOnly) {
+            favoritesOnly = !favoritesOnly
+            buildSketchUi()
+        })
+
+        leftScroll.addView(leftCol)
+        mainBody.addView(leftScroll)
 
         // Zona central + panel derecho enriquecido
         val rightCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f) }
@@ -214,47 +241,6 @@ class MainActivity : AppCompatActivity() {
         }
         rightCol.addView(recycler)
 
-        // Barra inferior derecha con iconos vectoriales blancos: Drive Sync (.sav/States) + RetroAchievements + Favoritos
-        val bottomBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; setPadding(0, 10, 0, 0) }
-        fun rightServicePill(iconRes: Int, titleTxt: String, active: Boolean, onClick: () -> Unit): LinearLayout {
-            return LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(20, 14, 22, 14)
-                background = GradientDrawable().apply {
-                    cornerRadius = 20f
-                    setColor(if (active) Color.parseColor("#E59A3C") else cardCol)
-                    setStroke(2, Color.parseColor("#F28BB2"))
-                }
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = 12 }
-                addView(ImageView(this@MainActivity).apply { setImageResource(iconRes); layoutParams = LinearLayout.LayoutParams(44, 44).apply { marginEnd = 10 } })
-                addView(TextView(this@MainActivity).apply { text = titleTxt; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(if (active) Color.WHITE else textCol) })
-                setOnClickListener { onClick() }
-            }
-        }
-
-        val driveLinked = PrettaStore.getStr(this, "drive_saves_uri", "").isNotEmpty()
-        bottomBar.addView(rightServicePill(R.drawable.ic_vec_cloud_drive, if (driveLinked) "Drive Saves: ON" else "Link Drive (.sav/States)", driveLinked) {
-            linkDriveSavesLauncher.launch(null)
-        })
-
-        val raUser = PrettaStore.getStr(this, "ra_username", "")
-        bottomBar.addView(rightServicePill(R.drawable.ic_vec_trophy, if (raUser.isNotEmpty()) "RA: $raUser" else "Link RetroAchievements", raUser.isNotEmpty()) {
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 8) }
-            val uEt = EditText(this).apply { hint = "Usuario RetroAchievements"; setText(raUser) }
-            val pEt = EditText(this).apply { hint = "Contraseña o API Token"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
-            box.addView(uEt); box.addView(pEt)
-            AlertDialog.Builder(this).setTitle("Vincular RetroAchievements").setView(box).setPositiveButton("Conectar") { _, _ ->
-                PrettaStore.setStr(this, "ra_username", uEt.text.toString().trim())
-                PrettaStore.setBool(this, "ra_en", true)
-                buildSketchUi()
-                Toast.makeText(this, "RetroAchievements vinculado", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Cancelar", null).show()
-        })
-
-        bottomBar.addView(rightServicePill(R.drawable.ic_vec_star, "FAVORITOS", favoritesOnly) {
-            favoritesOnly = !favoritesOnly; buildSketchUi()
-        })
-
-        rightCol.addView(bottomBar)
         mainBody.addView(rightCol); root.addView(mainBody); setContentView(root); reloadGames()
     }
 
