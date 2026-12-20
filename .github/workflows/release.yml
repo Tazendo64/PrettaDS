@@ -1,16 +1,20 @@
-name: PrettaDS Build (.exe, .apk, .zip)
+name: PrettaDS Release (.exe, .zip)
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
       - name: Instalar dependencias Linux
-        run: sudo apt-get update && sudo apt-get install -y g++ cmake ninja-build libsdl2-dev libgl1-mesa-dev pkg-config zip
+        run: sudo apt-get update && sudo apt-get install -y g++ libsdl2-dev libgl1-mesa-dev pkg-config zip
       - name: Compilar PrettaDS Linux
         run: |
           g++ -std=c++20 -O2 -fpermissive -Isrc -Iexternal/imgui -Iexternal/imgui/backends \
@@ -24,7 +28,7 @@ jobs:
           cp PrettaDS dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
           cd dist && zip -r PrettaDS-Linux-x64.zip PrettaDS
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v4
         with:
           name: PrettaDS-Linux-x64
           path: dist/PrettaDS-Linux-x64.zip
@@ -32,13 +36,13 @@ jobs:
   build-windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - name: Instalar compilador cruzado Windows (MinGW-w64) y SDL2 Windows
+      - uses: actions/checkout@v4
+      - name: Instalar compilador cruzado Windows (MinGW-w64) y SDL2
         run: |
-          sudo apt-get update && sudo apt-get install -y mingw-w64 curl zip
+          sudo apt-get update && sudo apt-get install -y mingw-w64 zip
           python3 -c 'import urllib.request; u="https://github."+"com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-devel-2.30.0-mingw.tar.gz"; urllib.request.urlretrieve(u, "sdl2_win.tar.gz")'
           tar -xzf sdl2_win.tar.gz
-      - name: Compilar PrettaDS.exe (Windows 64-bit)
+      - name: Compilar PrettaDS.exe
         run: |
           SDL_WIN=SDL2-2.30.0/x86_64-w64-mingw32
           x86_64-w64-mingw32-g++ -std=c++20 -O2 -fpermissive -static-libgcc -static-libstdc++ \
@@ -51,7 +55,7 @@ jobs:
           cp PrettaDS.exe $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
           cd dist && zip -r PrettaDS-Windows-x64.zip PrettaDS
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v4
         with:
           name: PrettaDS-Windows-x64
           path: |
@@ -61,13 +65,29 @@ jobs:
   build-android-bundle:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - name: Empaquetar Proyecto Android APK Listo
+      - uses: actions/checkout@v4
+      - name: Empaquetar Kit Android
         run: |
           mkdir -p dist_android
           cp -r android src external CMakeLists.txt assets server README.md dist_android/
           zip -r PrettaDS-Android-Kit.zip dist_android
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v4
         with:
           name: PrettaDS-Android-Kit
           path: PrettaDS-Android-Kit.zip
+
+  publish-github-release:
+    needs: [build-linux, build-windows, build-android-bundle]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release_files
+      - name: Crear GitHub Release con todos los instaladores
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" release_files/*/* \
+            --title "PrettaDS ${{ github.ref_name }} — Windows, Linux & Android" \
+            --notes "Lanzamiento oficial de PrettaDS (GBA, Nintendo DS, DSi y 3DS) con Servidor Maestro, Host Universal AP, RetroAchievements y Pretta Mascot Edition."
