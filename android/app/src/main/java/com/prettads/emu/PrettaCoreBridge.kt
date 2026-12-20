@@ -32,6 +32,7 @@ object PrettaCoreBridge {
     external fun nativeApplyCheat(code: String)
     external fun nativeDrainAudio(): ShortArray?
     external fun nativeGetSampleRate(): Int
+    external fun nativeGetAudioFill(): Int
     external fun nativeUnload()
     external fun nativeGetLastError(): String
     external fun nativeConsumeRumble(): Int

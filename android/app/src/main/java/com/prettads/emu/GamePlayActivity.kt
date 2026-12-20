@@ -431,7 +431,9 @@ class GamePlayActivity : AppCompatActivity() {
                         }
                     }
                 }
-                val sleepMs = targetFrameMs - ((System.nanoTime() - t0) / 1_000_000L)
+                val fill = PrettaCoreBridge.nativeGetAudioFill()
+                val audioAdj = when { fill < 1500 -> -3L; fill > 4500 -> 4L; else -> 0L }
+                val sleepMs = (targetFrameMs + audioAdj) - ((System.nanoTime() - t0) / 1_000_000L)
                 if (sleepMs > 0L) { try { Thread.sleep(sleepMs) } catch (_: Exception) {} }
             }
         }.apply { start() }

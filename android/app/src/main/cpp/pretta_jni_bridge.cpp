@@ -66,14 +66,31 @@ static void destroyOpenSL() {
     slActiveRate = 0;
 }
 
+static int16_t slLastL = 0, slLastR = 0;
 static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
     std::lock_guard<std::mutex> lk(slMtx);
     int16_t* dst = slBufs[slCurBuf]; slCurBuf ^= 1;
-    memset(dst, 0, sizeof(slBufs[0]));
-    if (!slMuted && slRing.size() >= 1024) {
-        for (int i = 0; i < 1024; ++i) {
-            dst[i] = slRing.front();
-            slRing.pop_front();
+    if (slMuted || slRing.empty()) {
+        for (int i = 0; i < 1024; i += 2) {
+            slLastL = (int16_t)((slLastL * 7) / 8);
+            slLastR = (int16_t)((slLastR * 7) / 8);
+            dst[i] = slLastL; dst[i + 1] = slLastR;
+        }
+    } else {
+        size_t avail = slRing.size();
+        if (avail >= 1024) {
+            for (int i = 0; i < 1024; ++i) { dst[i] = slRing.front(); slRing.pop_front(); }
+            slLastL = dst[1022]; slLastR = dst[1023];
+        } else {
+            // Interpolacion suave cuando quedan pocas muestras para evitar chasquidos
+            size_t pairs = avail / 2;
+            for (size_t i = 0; i < 512; ++i) {
+                size_t srcPair = (i * pairs) / 512;
+                dst[i * 2] = slRing[srcPair * 2];
+                dst[i * 2 + 1] = slRing[srcPair * 2 + 1];
+            }
+            slRing.clear();
+            slLastL = dst[1022]; slLastR = dst[1023];
         }
     }
     (*bq)->Enqueue(bq, dst, sizeof(slBufs[0]));
@@ -204,6 +221,13 @@ static bool cb_environment(unsigned cmd, void* data) {
             return false;
         }
         case 16: if (data) *(bool*)data = false; return true;
+        case 32: {
+            if (data) {
+                auto* av = (retro_system_av_info*)data;
+                if (av->timing.sample_rate > 8000.0) { g_sampleRate = av->timing.sample_rate; initOpenSL((int)g_sampleRate); }
+            }
+            return true;
+        }
         default: return false;
     }
 }
@@ -474,4 +498,9 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEn
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
+
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetAudioFill(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lk(slMtx);
+    return (jint)slRing.size();
+}
 }
