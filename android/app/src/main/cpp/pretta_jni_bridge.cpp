@@ -35,6 +35,9 @@ static bool g_touchPressed = false;
 static int16_t g_analogX = 0, g_analogY = 0;
 static bool g_lidClosed = false, g_micBlow = false;
 static int g_solarLevel = 5;
+static volatile uint16_t g_rumbleStrength = 0;
+struct retro_rumble_interface { bool (*set_rumble_state)(unsigned port, unsigned effect, uint16_t strength); };
+static bool cb_set_rumble(unsigned port, unsigned, uint16_t strength) { if (port == 0) g_rumbleStrength = strength; return true; }
 static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 44100.0;
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
@@ -150,6 +153,7 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
         case 9:  if (data) *(const char**)data = g_sysDir.c_str(); return true;
         case 31: if (data) *(const char**)data = g_saveDir.c_str(); return true;
+        case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
         case 3:  if (data) *(bool*)data = true; return true;
         case 15: {
             if (!data) return false;
@@ -443,5 +447,9 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
+}
+
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) {
+    jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v;
 }
 }

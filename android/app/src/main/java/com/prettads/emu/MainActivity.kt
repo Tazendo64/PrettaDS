@@ -321,8 +321,17 @@ class MainActivity : AppCompatActivity() {
                 if (isMarkedDel) setStroke(3, Color.parseColor("#E04848"))
             }
             val hex = when (item.consoleTag) { "3DS" -> "#F27328"; "GBA" -> "#735AE1"; "DSi" -> "#35A7FF"; else -> "#2D9BEB" }
-            val bmp = PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
-            if (bmp != null) { holder.badge.text = ""; holder.badge.background = android.graphics.drawable.BitmapDrawable(resources, bmp) } else { holder.badge.text = item.consoleTag; holder.badge.background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor(hex)) } }
+            val boxBmp = PrettaBoxartFetcher.getCachedBoxart(this@MainActivity, item.title, item.consoleTag) ?: PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
+            if (boxBmp != null) {
+                holder.badge.text = ""
+                holder.badge.background = android.graphics.drawable.BitmapDrawable(resources, boxBmp)
+            } else {
+                holder.badge.text = item.consoleTag
+                holder.badge.background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor(hex)) }
+                PrettaBoxartFetcher.fetchAsync(this@MainActivity, item.title, item.consoleTag) { dlBmp ->
+                    runOnUiThread { holder.badge.text = ""; holder.badge.background = android.graphics.drawable.BitmapDrawable(resources, dlBmp) }
+                }
+            }
             holder.title.text = item.title
             holder.card.setOnLongClickListener {
                 val gbaGames = PrettaStore.games.filter { it.consoleTag == "GBA" }
