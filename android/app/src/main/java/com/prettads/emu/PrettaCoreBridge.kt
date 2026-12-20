@@ -36,6 +36,7 @@ object PrettaCoreBridge {
     external fun nativeConsumeRumble(): Int
     external fun nativeSetMuted(muted: Boolean)
     external fun nativeSetScreenLayout(layout: String)
+    external fun nativeSetConsoleMode(mode: String)
     external fun nativeSetLidClosed(closed: Boolean)
     external fun nativeSetMicBlow(blowing: Boolean)
     external fun nativeSetSolarLevel(level: Int)
@@ -58,6 +59,8 @@ object PrettaCoreBridge {
     fun prepareLocalRom(ctx: Context, uriStr: String, consoleTag: String): File? {
         PrettaBiosManager.syncFromCommonFolders(ctx)
         if (uriStr == "BIOS_BOOT") return File(PrettaBiosManager.getSystemDir(ctx), "firmware.bin")
+        if (uriStr == "BIOS_BOOT_DSI") return File(PrettaBiosManager.getSystemDir(ctx), "dsi_nand.bin")
+        if (uriStr == "BIOS_BOOT_3DS") return File(PrettaBiosManager.getCitraSysdataDir(ctx), "aes_keys.txt")
         return try {
             val uri = Uri.parse(uriStr)
             val cacheRomDir = File(ctx.cacheDir, "active_rom").apply { mkdirs() }

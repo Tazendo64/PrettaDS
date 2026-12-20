@@ -19,6 +19,7 @@ object PrettaMultiplayer {
         val status = if (activeRoomName.isNotEmpty()) "Conectado a: $activeRoomName ($activeHostIp:$activePort)" else "Sin sala activa"
         val opts = arrayOf(
             "Crear Sala LAN / Wi-Fi Local ($consoleTag)",
+            "Enlace Cable Link GBA (2 Jugadores / Intercambio Pokémon)",
             "Unirse a Sala por IP / Puerto (Citra / melonDS)",
             "Buscar Salas en Red Local (Escaneo UDP)",
             "Configurar Servidor Online (Wiimmfi / Kaeru / Sudomemo / Pretendo)"
@@ -35,6 +36,13 @@ object PrettaMultiplayer {
                         Toast.makeText(activity, "Sala creada en puerto $DISCOVERY_PORT (LAN / Hotspot lista)", Toast.LENGTH_LONG).show()
                     }
                     1 -> {
+                        activeRoomName = "Cable Link GBA ($gameTitle)"
+                        activeHostIp = "127.0.0.1"
+                        activePort = DISCOVERY_PORT
+                        broadcastPresence(gameTitle, "GBA-LINK")
+                        Toast.makeText(activity, "Modo Cable Link GBA activo en puerto $DISCOVERY_PORT (listo para 2do jugador en LAN)", Toast.LENGTH_LONG).show()
+                    }
+                    4 -> {
                         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 8) }
                         val ipEt = EditText(activity).apply { hint = "IP del Host (ej. 192.168.1.45 o sala pública)"; setText(activeHostIp) }
                         val portEt = EditText(activity).apply { hint = "Puerto (por defecto 24872)"; setText("24872") }

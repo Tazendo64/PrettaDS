@@ -222,6 +222,20 @@ class SettingsActivity : AppCompatActivity() {
                     putExtra("rom_uri", "BIOS_BOOT")
                 })
             }
+            choiceCard("Iniciar Menú Nativo Nintendo DSi (NAND)", "Arranca el sistema operativo DSi y DSiWare (requiere dsi_nand.bin)", "Arrancar DSi") {
+                startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                    putExtra("rom_title", "Nintendo DSi System Menu")
+                    putExtra("rom_tag", "DSi")
+                    putExtra("rom_uri", "BIOS_BOOT_DSI")
+                })
+            }
+            choiceCard("Iniciar Menú HOME Nintendo 3DS", "Arranca el entorno de sistema 3DS desde /system/sysdata", "Arrancar 3DS") {
+                startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                    putExtra("rom_title", "Nintendo 3DS HOME Menu")
+                    putExtra("rom_tag", "3DS")
+                    putExtra("rom_uri", "BIOS_BOOT_3DS")
+                })
+            }
             switchCard("boot_bios_first", "Arrancar siempre pasando por logo/menú BIOS", "Muestra la animación de inicio original antes de cargar el cartucho", true)
             val langs = listOf("Español", "English", "日本語"); val cLang = PrettaStore.getInt(this, "sys_lang", 0)
             choiceCard("Idioma del Firmware", "Idioma interno reportado a los juegos", langs[cLang]) { PrettaStore.setInt(this, "sys_lang", (cLang + 1) % 3) }

@@ -45,6 +45,7 @@ static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 44100.0;
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
 static std::string g_screenLayout = "Left/Right";
+static std::string g_consoleMode = "DS";
 static bool g_gameLoaded = false, g_builtinFallback = false;
 
 // OpenSL ES
@@ -170,7 +171,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
                 var->value = "enabled"; return true;
             }
-            if (k == "melonds_console_mode") { var->value = "DS"; return true; }
+            if (k == "melonds_console_mode") { var->value = g_consoleMode.c_str(); return true; }
             if (k == "melonds_screen_layout") {
                 if (g_swapScreens && g_screenLayout == "Left/Right") var->value = "Right/Left";
                 else if (g_swapScreens && g_screenLayout == "Top/Bottom") var->value = "Bottom/Top";
@@ -317,6 +318,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetShaderMode(JNIEnv*, jobject, jint mode) { g_shaderMode = mode; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMuted(JNIEnv*, jobject, jboolean m) { slMuted = m; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetConsoleMode(JNIEnv* env, jobject, jstring jM) { const char* p = env->GetStringUTFChars(jM, nullptr); if (p) g_consoleMode = p; env->ReleaseStringUTFChars(jM, p); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetScreenLayout(JNIEnv* env, jobject, jstring jL) {
     const char* p = env->GetStringUTFChars(jL, nullptr); if (p) g_screenLayout = p; env->ReleaseStringUTFChars(jL, p);
 }
