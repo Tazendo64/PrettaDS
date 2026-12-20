@@ -150,7 +150,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         p_retro_set_environment = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
         p_retro_set_video_refresh = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
         p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
-        p_retro_set_audio_sample_batch = (size_t(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
+        p_retro_set_audio_sample_batch = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
         p_retro_set_input_poll = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
         p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
         p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");

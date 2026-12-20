@@ -1,6 +1,12 @@
 #pragma once
+#if __has_include(<SDL2/SDL.h>)
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
+
+#else
+#include <SDL.h>
+#include <SDL_opengl.h>
+#endif
+
 #include <cstdint>
 #include <cstring>
 #include <string>
