@@ -147,13 +147,13 @@ class MainActivity : AppCompatActivity() {
         leftCol.addView(romTagRow)
 
         // Iconos vectoriales blancos estilizados y mas grandes (54x54 px)
-        fun leftVectorBtn(iconRes: Int, label: String, activeHighlight: Boolean = false, onClick: () -> Unit): LinearLayout {
+        fun leftVectorBtn(iconDraw: android.graphics.drawable.Drawable, label: String, activeHighlight: Boolean = false, onClick: () -> Unit): LinearLayout {
             return LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(20, 18, 20, 18)
                 background = GradientDrawable().apply { cornerRadius = 20f; setColor(if (activeHighlight) Color.parseColor("#E04848") else cardCol) }
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 }
                 addView(ImageView(this@MainActivity).apply {
-                    setImageResource(iconRes)
+                    setImageDrawable(iconDraw)
                     layoutParams = LinearLayout.LayoutParams(54, 54).apply { marginEnd = 16 }
                 })
                 addView(TextView(this@MainActivity).apply {
