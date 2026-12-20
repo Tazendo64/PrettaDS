@@ -36,6 +36,7 @@ jobs:
           for core in melonds_libretro_android.so citra_libretro_android.so mgba_libretro_android.so; do
             curl -sL "https://libretro.com{core}.zip" -o "${core}.zip" && unzip -oq "${core}.zip" && rm -f "${core}.zip" || true
             if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
+            if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
           done
           ls -lh
 
