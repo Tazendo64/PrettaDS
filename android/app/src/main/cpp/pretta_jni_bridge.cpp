@@ -1,3 +1,5 @@
+#include <android/log.h>
+#include <cstdarg>
 #include <jni.h>
 #include <GLES3/gl3.h>
 #include <SLES/OpenSLES.h>
@@ -178,13 +180,25 @@ static bool(*p_retro_unserialize)(const void*, size_t) = nullptr;
 static void(*p_retro_cheat_reset)(void) = nullptr;
 static void(*p_retro_cheat_set)(unsigned, bool, const char*) = nullptr;
 
+
+typedef void (*retro_log_printf_t)(int level, const char *fmt, ...);
+struct retro_log_callback { retro_log_printf_t log; };
+static void android_retro_log(int level, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int prio = (level >= 3) ? ANDROID_LOG_ERROR : (level == 2 ? ANDROID_LOG_WARN : ANDROID_LOG_INFO);
+    __android_log_vprint(prio, "PrettaCore", fmt, ap);
+    va_end(ap);
+}
+
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
         case 9:  if (data) *(const char**)data = g_sysDir.c_str(); return true;
         case 31: if (data) *(const char**)data = g_saveDir.c_str(); return true;
         case 3:  if (data) *(bool*)data = true; return true;
-        case 27: if (data) *(bool*)data = true; return true; // RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME
+        case 18: if (data) *(bool*)data = true; return true;
+        case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
         case 15: {
             if (!data) return false;
