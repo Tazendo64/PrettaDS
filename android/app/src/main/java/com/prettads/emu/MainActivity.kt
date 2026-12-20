@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity() {
 
         sideNav.addView(TextView(this).apply {
             text = "PRETTADS"
+            setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
             textSize = 20f
             PrettaUiKit.applyPixelStyle(this, true)
             setTextColor(Color.parseColor(PrettaUiKit.HONEY_LIGHT))
@@ -132,7 +133,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
                 PrettaUiKit.attachPressBounce(this)
-                setOnClickListener { onClick() }
+                setOnClickListener { PrettaRetroSfx.playClick(this@MainActivity); onClick() }
             }
         }
 

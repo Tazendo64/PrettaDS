@@ -238,6 +238,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // 3. CONTROLES Y AUDIO
         list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this, "SEC_3"), "SONIDO OPENSL ES SINCRONIZADO Y MANDOS FISICOS"))
+        toggleRow("GBA", "ui_sfx_en", "EFECTOS RETRO CHIPTUNE EN MENUS", "SONIDOS 8-BIT AL NAVEGAR POR LA INTERFAZ", true)
         toggleRow("GBA", "sound_en", "AUDIO NATIVO OPENSL ES", "SONIDO ESTEREO SINCRONIZADO A LA FRECUENCIA DEL NUCLEO", true)
         toggleRow("GBA", "rumble_en", "VIBRACION HAPTICA (RUMBLE PAK)", "RESPUESTA FISICA EN JUEGOS DE DS Y GBA", true)
         toggleRow("NDS", "touch_vis", "CONTROLES TACTILES EN PANTALLA", "MUESTRA BOTONES VIRTUALES SOBRE EL JUEGO", true)
@@ -254,6 +255,7 @@ class SettingsActivity : AppCompatActivity() {
         actionRow("STAR", "RESTAURAR BACKUP TOTAL (.ZIP)", "RECUPERA TODO TU PROGRESO DESDE UN .ZIP", "RESTAURAR") {
             restoreBackupLauncher.launch(arrayOf("application/zip"))
         }
+        actionRow("STAR", "TARJETA DE ESTADISTICAS (GAMER CARD)", "HORAS JUGADAS, DESGLOSE POR CONSOLA Y RECORD", "VER STATS") { PrettaRetroSfx.showGamerCard(this) }
         actionRow("GEAR", "ACTUALIZAR PRETTADS (GITHUB OTA)", "COMPRUEBA Y DESCARGA NUEVAS VERSIONES", "BUSCAR UPDATE") {
             PrettaUpdater.checkAndPrompt(this)
         }

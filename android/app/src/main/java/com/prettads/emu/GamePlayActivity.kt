@@ -132,6 +132,7 @@ class GamePlayActivity : AppCompatActivity() {
         var layoutStr = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
         var shaderMode = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
         var lidClosed = false
+        var turboAB = false
         var swapScreens = false
         var bezelTheme = when (intent.getStringExtra("host_console_skin")) { "DSi" -> 1; "3DS" -> 2; else -> 0 }
         PrettaCoreBridge.nativeSetBezelTheme(bezelTheme)
@@ -232,7 +233,8 @@ class GamePlayActivity : AppCompatActivity() {
                     "Shader GPU (Perfil Juego): ${shaders[shaderMode]}",
                     "Pantalla (Perfil Juego): ${if (layoutStr == "Left/Right") "Lado a Lado" else "Vertical"}",
                     if (editLayoutMode) "Terminar Edición de Botones" else "Mover / Editar Posición de Controles",
-                    if (fastForward) "Desactivar Avance Rápido (1x)" else "Activar Avance Rápido (2x)",
+                    if (fastForward) "DESACTIVAR AVANCE RAPIDO (1X)" else "ACTIVAR AVANCE RAPIDO (2X)",
+                    if (turboAB) "DESACTIVAR TURBO AUTO (A/B)" else "ACTIVAR TURBO AUTO (A/B)",
                     if (lidClosed) "Abrir Tapa (Lid Open)" else "Cerrar Tapa (Lid Close)",
                     "Soplar Micrófono • Solar GBA ($solarLevel/10)",
                     if (liveMicActive) "Desactivar Micrófono Real en Vivo" else "Activar Micrófono Real en Vivo (Voz/Soplido)",
@@ -283,15 +285,16 @@ class GamePlayActivity : AppCompatActivity() {
                                 setPausedState(false)
                             }
                             8 -> { fastForward = !fastForward; setPausedState(false) }
-                            9 -> { lidClosed = !lidClosed; PrettaCoreBridge.nativeSetLidClosed(lidClosed); setPausedState(false) }
-                            10 -> {
+                            9 -> { turboAB = !turboAB; Toast.makeText(this@GamePlayActivity, if (turboAB) "TURBO AUTO A/B ACTIVO" else "TURBO DESACTIVADO", Toast.LENGTH_SHORT).show(); setPausedState(false) }
+                            10 -> { lidClosed = !lidClosed; PrettaCoreBridge.nativeSetLidClosed(lidClosed); setPausedState(false) }
+                            11 -> {
                                 PrettaCoreBridge.nativeSetMicBlow(true)
                                 solarLevel = (solarLevel + 3) % 11
                                 PrettaCoreBridge.nativeSetSolarLevel(solarLevel)
                                 Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1500L)
                                 setPausedState(false)
                             }
-                            11 -> {
+                            12 -> {
                                 liveMicActive = !liveMicActive
                                 if (liveMicActive) {
                                     if (androidx.core.content.ContextCompat.checkSelfPermission(this@GamePlayActivity, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -317,12 +320,12 @@ class GamePlayActivity : AppCompatActivity() {
                                 }
                                 setPausedState(false)
                             }
-                            12 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
-                            13 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
-                            14 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
-                            15 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
-                            16 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            17 -> exitGameCleanly()
+                            13 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
+                            14 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
+                            15 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
+                            16 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
+                            17 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            18 -> exitGameCleanly()
                         }
                     }.show()
             }
@@ -405,6 +408,7 @@ class GamePlayActivity : AppCompatActivity() {
                 val t0 = System.nanoTime()
                 PrettaCoreBridge.nativeStepFrame()
                 if (fastForward) PrettaCoreBridge.nativeStepFrame()
+                if (turboAB) { val on = (fpsFrames % 4) < 2; PrettaCoreBridge.nativeSetButton(8, on); PrettaCoreBridge.nativeSetButton(0, on) }
 
                 if (rumbleOn && vib != null) {
                     val rStr = PrettaCoreBridge.nativeConsumeRumble()
