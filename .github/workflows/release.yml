@@ -89,6 +89,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ github.ref_name }}" release_files/*/* \
+          gh release create "${{ github.ref_name }}" $(find release_files -type f) \
             --title "PrettaDS ${{ github.ref_name }} — Windows, Linux & Android" \
             --notes "Lanzamiento oficial de PrettaDS (GBA, Nintendo DS, DSi y 3DS) con Servidor Maestro, Host Universal AP, RetroAchievements y Pretta Mascot Edition."
