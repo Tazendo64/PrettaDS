@@ -94,6 +94,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val scUri = intent.getStringExtra("shortcut_uri") ?: ""
+        if (scUri.isNotEmpty()) {
+            startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                putExtra("rom_title", intent.getStringExtra("shortcut_title") ?: "Juego")
+                putExtra("rom_tag", intent.getStringExtra("shortcut_tag") ?: "NDS")
+                putExtra("rom_uri", scUri)
+            })
+        }
         PrettaStore.scanAll(this)
         buildSketchUi()
         PrettaUpdater.checkForUpdates(this, silent = true)
@@ -339,6 +347,7 @@ class MainActivity : AppCompatActivity() {
                     if (item.isFavorite) "Quitar de Favoritos" else "Añadir a Favoritos",
                     "Vincular Cartucho GBA en Slot-2 (Dual-Slot)",
                     "Renombrar Título en Biblioteca",
+                    "Crear Acceso Directo en Inicio (Escritorio)",
                     "Respaldar Partida (.sav) en Drive",
                     "Eliminar ROM del Dispositivo"
                 )
@@ -363,8 +372,24 @@ class MainActivity : AppCompatActivity() {
                                 if (nt.isNotEmpty()) { PrettaStore.setStr(this@MainActivity, "custom_title_${item.fileName}", nt); Toast.makeText(this@MainActivity, "Título guardado: $nt", Toast.LENGTH_SHORT).show() }
                             }.setNegativeButton("Cancelar", null).show()
                         }
-                        3 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "Sincronizando con Drive...", Toast.LENGTH_SHORT).show() }
-                        4 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; buildSketchUi() }
+                        3 -> {
+                            val scIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
+                                action = Intent.ACTION_VIEW
+                                putExtra("shortcut_title", item.title)
+                                putExtra("shortcut_tag", item.consoleTag)
+                                putExtra("shortcut_uri", item.uriString)
+                            }
+                            val bmp = PrettaBoxartFetcher.getCachedBoxart(this@MainActivity, item.title, item.consoleTag) ?: PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
+                            val icon = if (bmp != null) androidx.core.graphics.drawable.IconCompat.createWithBitmap(bmp) else androidx.core.graphics.drawable.IconCompat.createWithResource(this@MainActivity, R.drawable.ic_launcher)
+                            val scInfo = androidx.core.content.pm.ShortcutInfoCompat.Builder(this@MainActivity, "rom_${item.fileName.hashCode()}")
+                                .setShortLabel(item.title)
+                                .setIcon(icon)
+                                .setIntent(scIntent)
+                                .build()
+                            androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this@MainActivity, scInfo, null)
+                        }
+                        4 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "Sincronizando con Drive...", Toast.LENGTH_SHORT).show() }
+                        5 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; buildSketchUi() }
                     }
                 }.show()
                 true

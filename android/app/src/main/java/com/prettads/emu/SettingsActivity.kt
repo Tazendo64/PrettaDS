@@ -56,6 +56,22 @@ Consola: $tag
             patchFileLauncher.launch(arrayOf("*/*"))
         }
     }
+    private val exportBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            Thread {
+                val n = PrettaBackupManager.exportFullBackup(this, uri)
+                runOnUiThread { Toast.makeText(this, "Backup exportado ($n archivos incluidos)", Toast.LENGTH_LONG).show() }
+            }.start()
+        }
+    }
+    private val restoreBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            Thread {
+                val n = PrettaBackupManager.restoreFullBackup(this, uri)
+                runOnUiThread { Toast.makeText(this, "Backup restaurado ($n archivos recuperados)", Toast.LENGTH_LONG).show() }
+            }.start()
+        }
+    }
     private val coreSoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
             var count = 0

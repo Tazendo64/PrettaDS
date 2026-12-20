@@ -1,78 +1,37 @@
-<div align="center">
-  <img src="assets/mascot.png" alt="PrettaDS Logo" width="160" />
-  <h1>PrettaDS — Multi-Console Emulator & Cloud Suite</h1>
-  <p><b>Emulador nativo de alto rendimiento para Game Boy Advance, Nintendo DS, Nintendo DSi y Nintendo 3DS</b></p>
+# PrettaDS — Emulador Multiplataforma (DS, DSi, 3DS & GBA)
 
-  ![Creator](https://shields.io)
-  ![Platforms](https://shields.io)
-  ![C++20](https://shields.io)
-  ![Consoles](https://shields.io)
-</div>
+**PrettaDS** es un emulador moderno y multiplataforma desarrollado para **Android**, **Windows** y **Linux**, diseñado para ejecutar juegos de **Nintendo DS, Nintendo DSi, Nintendo 3DS y Game Boy Advance** con aceleración por GPU, audio de baja latencia, multijugador en red y herramientas avanzadas para fans y creadores de ROM hacks.
 
 ---
 
-## ✨ Características Principales
+## Tabla de Compatibilidad por Consola
 
-| Categoría | Funciones Incluidas |
-| :--- | :--- |
-| **🎮 4 Consolas en 1** | Núcleos nativos Libretro ARM64/x64 para **GBA (mGBA)**, **DS / DSi (melonDS)** y **3DS (Citra)** con **JIT Dinámico** y escalado interno **1x a 4x HD**. |
-| **📱 Interfaz Adaptativa** | Diseño moderno redondeado (*Pretta Mascot Edition*) que se adapta automáticamente a **Celular Vertical, Tablet, PC y TV**, además de ajustarse a **Gama Baja, Media o Alta**. |
-| **🌐 Host Universal AP & Red** | Punto de acceso local estilo *melonDS AP* para las 4 consolas con **Soporte Anti-Caída (Failover)**, **Cross-Play (DS ↔ DSi ↔ 3DS)** y **Multijugador Local / LAN / Online**. |
-| **🛒 Servicios & Bypass** | **eShop**, **SpotPass**, **Bypass de Apagón WFC / Nintendo Network**, **Amiibo NFC** (generador + importador `.bin`), **Perfil Mii** y **RetroAchievements**. |
-| **🛡️ Seguridad & Rendimiento** | **Leyes de Tráfico (QoS)**, **Detector Anti-Cheat** en partidas online, **Rebobinado (Rewind)**, **Save States**, **Shaders OpenGL** y **Texturas HD**. |
-
----
-
-## 📦 Descargas (Windows `.exe`, Android y Linux `.zip`)
-
-Ve a la sección **[Releases](../../releases)** (o a **[Actions](../../actions)**) de este repositorio para descargar los paquetes compilados automáticamente:
-* **`PrettaDS.exe`** y **`PrettaDS-Windows-x64.zip`** (ejecutable directo y paquete portable para Windows).
-* **`PrettaDS-Linux-x64.zip`** (binario nativo para Linux).
-* **`PrettaDS-Android-Kit.zip`** (proyecto listo para compilar e instalar en Android).
+| Consola | Motor / Núcleo | Formatos Soportados | Funciones Destacadas |
+| :--- | :--- | :--- | :--- |
+| **Nintendo DS** | `melonDS` | `.nds`, `.ids` | Dual-Slot (cartucho GBA en Slot-2), Wiimmfi / Kaeru WFC, micrófono, cierre de tapa, intercambio de pantallas (`SWAP`) y arranque de BIOS/Firmware. |
+| **Nintendo DSi** | `melonDS` | `.dsi`, `.app`, `dsi_nand.bin` | Arranque completo de Menú DSi NAND, DSiWare, Flipnote Studio (Sudomemo) y micrófono. |
+| **Nintendo 3DS** | `Citra` | `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.cia` | Stick analógico virtual (*Circle Pad*), texturas personalizadas HD, salas multijugador LAN / Pretendo y cierre de tapa. |
+| **Game Boy Advance** | `mGBA` | `.gba`, `.agb` | 60 FPS nativos, sensor solar (*Boktai*), vibración háptica (*Rumble Pak*), enlace Cable Link local y vínculo Dual-Slot con DS. |
 
 ---
 
-## 🚀 Inicio Rápido del Servidor Maestro (`PrettaDS Master Server`)
+## Características Principales
 
-```bash
-cd server
-python3 nexus_master_server.py
-```
-* **Panel Web de Monitoreo:** `http://127.0.0.1:8080`
-* **Puertos:** `8080` (HTTP/eShop/API), `55435` (UDP Relay), `55436` (Universal AP Radar), `5353` (DNS WFC/Pretendo).
-
----
-
-## 🕹️ Conexión con Consolas Físicas Originales (DS, DSi y 3DS)
-
-**PrettaDS** puede enlazarse con consolas portátiles originales a través de Wi-Fi y las redes comunitarias:
-
-### 1. En Nintendo DS / DS Lite / DSi Original
-1. Enciende el servidor de **PrettaDS** y consulta la IP Wi-Fi local del dispositivo anfitrión (ej. `192.168.100.9`).
-2. En tu **Nintendo DS o DSi**, ve a **Configuración de la consola → Internet → Ajustes de conexión** y edita tu red Wi-Fi *(en DS clásica usa una red abierta o WEP; en DSi funciona con WPA/WPA2 en juegos compatibles con DSi)*.
-3. Cambia **Obtener DNS automáticamente** a **No** y configura:
-   * **DNS Primario:** La IP de tu servidor **PrettaDS** (ej. `192.168.100.9`) o directamente **`95.217.77.181`** (*Wiimmfi*) / **`178.62.43.212`** (*Kaeru WFC*).
-   * **DNS Secundario:** **`1.1.1.1`** o **`8.8.8.8`**.
-4. Guarda los cambios, ejecuta la **Prueba de conexión** y entra al modo **Wi-Fi (WFC)** del juego para jugar e intercambiar con **PrettaDS**.
-
-### 2. En Nintendo 3DS / 2DS Original
-1. Asegúrate de contar con **Luma3DS** (*Enable loading external FIRMs and modules* y *Enable game patching* activados), **Nimbus** (selector de Pretendo Network) y **NetPass**.
-2. Abre **Nimbus**, selecciona **Pretendo** y dentro de **PrettaDS** activa **`3DS: Comunidad Pretendo & NetPass`**.
-3. Ambas consolas compartirán salas multijugador, lista de amigos, **Miiverse (Juxtaposition)** y **StreetPass Relay**.
+* **Motor Gráfico GPU OpenGL ES 3.0 + Shaders GLSL:** Filtros en vivo (*Nítido HD*, *Matriz LCD Portátil*, *Scanlines CRT* y *Bilineal*), marcos decorativos (*Bezels*) y cambio rápido de disposición de pantallas (`⇄ SWAP`).
+* **Audio Nativo OpenSL ES + Respuesta Háptica:** Sonido estéreo de baja latencia sincronizado con vibración física (*Rumble Pak*) y gestos laterales táctiles para brillo y volumen.
+* **Controles Versátiles:** Controles táctiles personalizables con editor visual arrastrable, perfiles individuales por juego y soporte nativo para mandos físicos Bluetooth/USB (Xbox, PlayStation, Gamesir, 8BitDo).
+* **Guardado Inteligente y Rebobinado:** 5 ranuras independientes con miniatura PNG + Auto-Save al salir, rebobinado rápido (`Rewind`), capturas de pantalla HD en galería y sincronización con **Google Drive**.
+* **Herramientas Avanzadas:**
+  * **Parcheador Nativo de ROM Hacks:** Aplica parches `.ips`, `.ups` y `.bps` directamente sobre tus ROMs limpias desde la app.
+  * **Base de Datos de Trucos (`.cht`):** Activa y desactiva códigos *Action Replay* / *GameShark* mediante casillas de verificación.
+  * **Transferencia Wi-Fi Local (Tablet ↔ PC):** Servidor HTTP integrado en puerto `8080` para descargar partidas `.sav` y estados desde el navegador sin cables.
+  * **Backup Total `.zip` y Accesos Directos:** Exporta/restaura toda tu configuración en un archivo `.zip` y crea accesos directos con portada en el escritorio de Android.
 
 ---
 
-## 👑 Creador y Propietario (Owner)
+## Descargas Oficiales
 
-* **Tazendo64** — *Creador, Arquitecto y Owner oficial de **PrettaDS** y **PrettaDS Master Server**.*
-
----
-
-## ❤️ Créditos e Inspiración
-
-Este proyecto nace desde el cariño y el respeto hacia los desarrolladores que marcaron mi infancia y demostraron lo que es posible lograr en la preservación y emulación de consolas portátiles:
-
-* **Equipo de Citra:** Por revolucionar la emulación de Nintendo 3DS y sentar las bases modernas del renderizado 3D portátil.
-* **Arisotura (creadora de melonDS):** Por su increíble trabajo de ingeniería, precisión y conectividad Wi-Fi/Local en Nintendo DS y DSi.
-* **Desarrolladores de My Boy!:** Por inspirar la comodidad, rapidez y experiencia táctil en Game Boy Advance que acompañó tantos momentos de mi infancia.
-* **Comunidades de Preservación:** A quienes mantienen vivos los servidores y servicios en línea clásicos (**Wiimmfi**, **Kaeru WFC**, **Sudomemo**, **Pretendo Network**, **NetPass**, **mGBA** y **Libretro**).
+Descarga la última versión compilada automáticamente para tu dispositivo desde la sección de **[Releases](https://github.com)**:
+* **Android (ARM64):** `PrettaDS-vX.X.X-Android.apk`
+* **Windows (x64):** `PrettaDS-vX.X.X-Windows-x64.zip`
+* **Linux (x64):** `PrettaDS-vX.X.X-Linux-x64.zip`

@@ -344,6 +344,8 @@ class GamePlayActivity : AppCompatActivity() {
         var fpsFrames = 0; var fpsLastMs = System.currentTimeMillis()
         val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         val rumbleOn = PrettaStore.getBool(this, "rumble_en", true)
+        val batterySaver = PrettaStore.getBool(this, "battery_saver", false)
+        val targetFrameMs = if (batterySaver) 22L else 16L
 
         emuThread = Thread {
             while (running) {
@@ -373,7 +375,7 @@ class GamePlayActivity : AppCompatActivity() {
                         }
                     }
                 }
-                val sleepMs = 16L - ((System.nanoTime() - t0) / 1_000_000L)
+                val sleepMs = targetFrameMs - ((System.nanoTime() - t0) / 1_000_000L)
                 if (sleepMs > 0L) { try { Thread.sleep(sleepMs) } catch (_: Exception) {} }
             }
         }.apply { start() }
