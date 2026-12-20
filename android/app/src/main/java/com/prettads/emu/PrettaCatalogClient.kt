@@ -1,111 +1,124 @@
 package com.prettads.emu
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
 import android.net.Uri
+import android.view.Gravity
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 object PrettaCatalogClient {
-    data class RemoteRom(val title: String, val file: String, val console: String, val url: String)
+    const val DEFAULT_PORTAL_URL = "http://localhost:8090"
 
     fun configureCatalogUrl(activity: Activity, onSaved: () -> Unit = {}) {
-        val cur = PrettaStore.getStr(activity, "custom_catalog_url", "")
+        val cur = PrettaStore.getStr(activity, "custom_catalog_url", DEFAULT_PORTAL_URL)
         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 20, 44, 8) }
         box.addView(TextView(activity).apply {
-            text = "URL DEL ARCHIVO CATALOG.JSON (SERVIDOR HOMEBREW / PRIVADO):"
+            text = "URL DEL PORTAL WEB PRETTADS (EJ. HTTP://192.168.100.8:8090 O HTTPS://...):"
             textSize = 11f; setTextColor(Color.LTGRAY); PrettaUiKit.applyPixelStyle(this, false)
         })
         val et = EditText(activity).apply {
-            hint = "https://tu-servidor.com"
+            hint = DEFAULT_PORTAL_URL
             setText(cur); setTextColor(Color.WHITE); PrettaUiKit.applyPixelStyle(this, false)
         }
         box.addView(et)
         AlertDialog.Builder(activity)
-            .setTitle("CONFIGURAR SERVIDOR DE CATALOGO")
+            .setTitle("SERVIDOR PORTAL WEB")
             .setView(box)
             .setPositiveButton("GUARDAR Y ABRIR") { _, _ ->
-                val u = et.text.toString().trim()
-                PrettaStore.setStr(activity, "custom_catalog_url", u)
+                val u = et.text.toString().trim().removeSuffix("/catalog.json")
+                PrettaStore.setStr(activity, "custom_catalog_url", if (u.isEmpty()) DEFAULT_PORTAL_URL else u)
                 onSaved()
-                if (u.isNotEmpty()) openCatalogBrowser(activity)
+                openCatalogBrowser(activity)
             }
             .setNegativeButton("CANCELAR", null)
             .show()
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     fun openCatalogBrowser(activity: Activity) {
-        val catUrl = PrettaStore.getStr(activity, "custom_catalog_url", "")
-        if (catUrl.isEmpty()) {
-            configureCatalogUrl(activity)
-            return
+        val portalUrl = PrettaStore.getStr(activity, "custom_catalog_url", DEFAULT_PORTAL_URL).removeSuffix("/catalog.json")
+
+        val container = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(PrettaUiKit.BG_DEEP))
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (activity.resources.displayMetrics.heightPixels * 0.82f).toInt())
         }
-        Toast.makeText(activity, "CONECTANDO CON EL SERVIDOR...", Toast.LENGTH_SHORT).show()
-        Thread {
-            try {
-                val conn = (URL(catUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000; readTimeout = 8000
-                }
-                val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                val arr = JSONArray(jsonText)
-                val items = mutableListOf<RemoteRom>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    items.add(RemoteRom(
-                        o.optString("title", "ROM ${i + 1}"),
-                        o.optString("file", "game_${i + 1}.nds"),
-                        o.optString("console", "NDS").uppercase(),
-                        o.optString("url", "")
-                    ))
-                }
-                activity.runOnUiThread {
-                    if (items.isEmpty()) {
-                        Toast.makeText(activity, "EL CATALOGO ESTA VACIO", Toast.LENGTH_SHORT).show()
-                        return@runOnUiThread
-                    }
-                    val labels = items.map { "[${it.console}] ${it.title}" }.toTypedArray()
-                    AlertDialog.Builder(activity)
-                        .setTitle("CATALOGO REMOTO (${items.size})")
-                        .setItems(labels) { _, idx -> downloadRemoteRom(activity, items[idx]) }
-                        .setNeutralButton("CAMBIAR URL") { _, _ -> configureCatalogUrl(activity) }
-                        .setNegativeButton("CERRAR", null)
-                        .show()
-                }
-            } catch (e: Exception) {
-                activity.runOnUiThread {
-                    Toast.makeText(activity, "ERROR AL LEER CATALOG.JSON: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+
+        val topRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(18, 12, 18, 12)
+        }
+        topRow.addView(TextView(activity).apply {
+            text = "PORTAL WEB // $portalUrl"
+            textSize = 11f; PrettaUiKit.applyPixelStyle(this, true); setTextColor(Color.parseColor(PrettaUiKit.HONEY_LIGHT))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val cfgBtn = TextView(activity).apply {
+            text = "CAMBIAR URL"; textSize = 10.5f; PrettaUiKit.applyPixelStyle(this, true)
+            setTextColor(Color.parseColor("#12100C")); setPadding(18, 10, 18, 10)
+            background = PrettaUiKit.accentPillDrawable(12f)
+        }
+        topRow.addView(cfgBtn)
+        container.addView(topRow)
+
+        val webView = WebView(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            setBackgroundColor(Color.parseColor(PrettaUiKit.BG_DEEP))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+            setDownloadListener { url, _, contentDisposition, _, _ ->
+                val rawName = contentDisposition?.substringAfter("filename=", "")?.trim('"')
+                    ?.ifEmpty { Uri.parse(url).lastPathSegment } ?: "juego_descargado.zip"
+                downloadToLibrary(activity, url, Uri.decode(rawName))
             }
-        }.start()
+            loadUrl(portalUrl)
+        }
+        container.addView(webView)
+
+        val dlg = AlertDialog.Builder(activity)
+            .setView(container)
+            .setNegativeButton("CERRAR PORTAL", null)
+            .create()
+
+        cfgBtn.setOnClickListener {
+            dlg.dismiss()
+            configureCatalogUrl(activity)
+        }
+        dlg.show()
     }
 
-    private fun downloadRemoteRom(activity: Activity, item: RemoteRom) {
-        if (item.url.isEmpty()) return
-        Toast.makeText(activity, "DESCARGANDO ${item.title}...", Toast.LENGTH_SHORT).show()
+    private fun downloadToLibrary(activity: Activity, fileUrl: String, fileName: String) {
+        Toast.makeText(activity, "DESCARGANDO $fileName...", Toast.LENGTH_SHORT).show()
         Thread {
             try {
                 val romsDir = File(activity.getExternalFilesDir(null), "roms").apply { mkdirs() }
-                val dest = File(romsDir, item.file)
-                val conn = (URL(item.url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12000; readTimeout = 20000
+                val dest = File(romsDir, fileName)
+                val conn = (URL(fileUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000; readTimeout = 30000
                 }
                 conn.inputStream.use { inp -> FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) } }
                 val fUri = Uri.fromFile(dest).toString()
-                val added = PrettaStore.importAndExtractUri(activity, fUri, item.console)
+                val added = PrettaStore.importAndExtractUri(activity, fUri, "NDS")
                 activity.runOnUiThread {
-                    Toast.makeText(activity, if (added > 0) "LISTO EN BIBLIOTECA: ${item.title}" else "DESCARGA COMPLETADA", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, if (added > 0) "LISTO EN BIBLIOTECA: $fileName" else "DESCARGADO: $fileName", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
-                    Toast.makeText(activity, "FALLO LA DESCARGA: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, "ERROR DE DESCARGA: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
