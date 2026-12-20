@@ -191,72 +191,72 @@ class SettingsActivity : AppCompatActivity() {
 
         // 1. SISTEMA, BIOS Y ROM HACKS
         actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "LANG_TITLE"), PrettaLocale.t(this@SettingsActivity, "LANG_SUB"), PrettaLocale.currentLangLabel(this)) { PrettaLocale.cycleLanguage(this); buildSettingsUi() }
-        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_1"), "GESTION DE FIRMWARE NATIVO, ARCHIVOS COMPLEMENTARIOS Y PARCHES"))
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_1"), PrettaLocale.t(this@SettingsActivity, "SEC_1_SUB")))
         val biosSummary = PrettaBiosManager.getCoresSummary(this)
-        actionRow("NDS", "IMPORTAR BIOS Y ARCHIVOS COMPLEMENTARIOS", biosSummary, "IMPORTAR") {
+        actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BIOS_IMP"), biosSummary, PrettaLocale.t(this@SettingsActivity, "BIOS_BTN")) {
             biosFilePicker.launch(arrayOf("*/*"))
         }
-        actionRow("NDS", "ARRANCAR MENU NATIVO NINTENDO DS", "INICIA FIRMWARE.BIN ORIGINAL DE DS", "ABRIR DS") {
+        actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN ORIGINAL DE DS", "ABRIR DS") {
             startActivity(Intent(this, GamePlayActivity::class.java).apply {
                 putExtra("rom_title", "NINTENDO DS BIOS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", "BIOS_BOOT")
             })
         }
-        actionRow("DSi", "ARRANCAR MENU NATIVO NINTENDO DSi", "INICIA DSI_NAND.BIN Y DSIWARE", "ABRIR DSi") {
+        actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN Y DSIWARE", "ABRIR DSi") {
             startActivity(Intent(this, GamePlayActivity::class.java).apply {
                 putExtra("rom_title", "NINTENDO DSi NAND"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", "BIOS_BOOT_DSI")
             })
         }
-        actionRow("3DS", "ARRANCAR MENU HOME NINTENDO 3DS", "INICIA ENTORNO 3DS DESDE CITRA SYSDATA", "ABRIR 3DS") {
+        actionRow("3DS", PrettaLocale.t(this@SettingsActivity, "BOOT_3DS"), "INICIA ENTORNO 3DS DESDE CITRA SYSDATA", "ABRIR 3DS") {
             startActivity(Intent(this, GamePlayActivity::class.java).apply {
                 putExtra("rom_title", "NINTENDO 3DS HOME"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
             })
         }
-        actionRow("GBA", "PARCHEAR ROM HACK (.IPS / .UPS / .BPS)", "COMBINA ROM BASE LIMPIA CON PARCHE FAN-GAME", "PARCHEAR") {
+        actionRow("GBA", PrettaLocale.t(this@SettingsActivity, "PATCH_ROM"), "IPS / UPS / BPS", PrettaLocale.t(this@SettingsActivity, "PATCH_BTN")) {
             Toast.makeText(this, "PASO 1: ELIGE LA ROM BASE LIMPIA", Toast.LENGTH_LONG).show()
             patchRomBaseLauncher.launch(arrayOf("*/*"))
         }
-        actionRow("GEAR", "IMPORTAR NUCLEOS LIBRETRO (.SO)", "INSTALA MOTORES EXTERNOS ACTUALIZADOS", "CARGAR .SO") {
+        actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "CORE_IMP"), "INSTALA MOTORES EXTERNOS ACTUALIZADOS", "CARGAR .SO") {
             coreSoPicker.launch(arrayOf("*/*"))
         }
 
         // 2. GRAFICOS Y RENDIMIENTO
-        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_2"), "MOTOR OPENGL ES 3.0, SHADERS GLSL Y CONTROL TERMICO"))
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_2"), PrettaLocale.t(this@SettingsActivity, "SEC_2_SUB")))
         val shaders = arrayOf("NITIDO HD", "MATRIZ LCD", "SCANLINES CRT", "BILINEAL")
         val curSh = PrettaStore.getInt(this, "shader_idx", 0)
-        actionRow("3DS", "SHADER GPU POR DEFECTO", "FILTRO DE IMAGEN AL INICIAR JUEGOS", shaders[curSh]) {
+        actionRow("3DS", PrettaLocale.t(this@SettingsActivity, "SHADER_DEF"), "FILTRO DE IMAGEN AL INICIAR JUEGOS", shaders[curSh]) {
             PrettaStore.setInt(this, "shader_idx", (curSh + 1) % 4)
             buildSettingsUi()
         }
-        toggleRow("3DS", "custom_tex", "TEXTURAS PERSONALIZADAS HD", "CARGA PAQUETES DE TEXTURAS REMASTERIZADAS", true)
-        toggleRow("GEAR", "fps_hud", "CONTADOR DE FPS EN PARTIDA", "MUESTRA VELOCIDAD EN TIEMPO REAL", true)
+        toggleRow("3DS", "custom_tex", PrettaLocale.t(this@SettingsActivity, "TEX_HD"), "CARGA PAQUETES DE TEXTURAS REMASTERIZADAS", true)
+        toggleRow("GEAR", "fps_hud", PrettaLocale.t(this@SettingsActivity, "FPS_HUD"), "MUESTRA VELOCIDAD EN TIEMPO REAL", true)
         val raVal = PrettaStore.getInt(this, "run_ahead_frames", 0)
-        actionRow("GEAR", "RUN-AHEAD (CERO LATENCIA DE ENTRADA)", "ELIMINA RETARDO DE BOTONES TACTILES Y BLUETOOTH", if (raVal == 0) "OFF" else "${raVal} FRAME(S)") {
+        actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "RUN_AHEAD"), "ELIMINA RETARDO DE BOTONES TACTILES Y BLUETOOTH", if (raVal == 0) "OFF" else "${raVal} FRAME(S)") {
             PrettaStore.setInt(this, "run_ahead_frames", (raVal + 1) % 3)
             buildSettingsUi()
         }
-        toggleRow("GEAR", "battery_saver", "MODO AHORRO DE BATERIA", "REDUCE TEMPERATURA Y CONSUMO EN SESIONES LARGAS", false)
+        toggleRow("GEAR", "battery_saver", PrettaLocale.t(this@SettingsActivity, "BAT_SAVE"), "REDUCE TEMPERATURA Y CONSUMO EN SESIONES LARGAS", false)
 
         // 3. CONTROLES Y AUDIO
-        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_3"), "SONIDO OPENSL ES SINCRONIZADO Y MANDOS FISICOS"))
-        toggleRow("GBA", "ui_sfx_en", "EFECTOS RETRO CHIPTUNE EN MENUS", "SONIDOS 8-BIT AL NAVEGAR POR LA INTERFAZ", true)
-        toggleRow("GBA", "sound_en", "AUDIO NATIVO OPENSL ES", "SONIDO ESTEREO SINCRONIZADO A LA FRECUENCIA DEL NUCLEO", true)
-        toggleRow("GBA", "rumble_en", "VIBRACION HAPTICA (RUMBLE PAK)", "RESPUESTA FISICA EN JUEGOS DE DS Y GBA", true)
-        toggleRow("NDS", "touch_vis", "CONTROLES TACTILES EN PANTALLA", "MUESTRA BOTONES VIRTUALES SOBRE EL JUEGO", true)
-        toggleRow("NDS", "auto_hide_pad", "OCULTAR TACTIL CON MANDO BLUETOOTH", "ESCONDE BOTONES EN PANTALLA AL USAR CONTROL FISICO", true)
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_3"), PrettaLocale.t(this@SettingsActivity, "SEC_3_SUB")))
+        toggleRow("GBA", "ui_sfx_en", PrettaLocale.t(this@SettingsActivity, "UI_SFX"), "SONIDOS 8-BIT AL NAVEGAR POR LA INTERFAZ", true)
+        toggleRow("GBA", "sound_en", PrettaLocale.t(this@SettingsActivity, "SND_EN"), "SONIDO ESTEREO SINCRONIZADO A LA FRECUENCIA DEL NUCLEO", true)
+        toggleRow("GBA", "rumble_en", PrettaLocale.t(this@SettingsActivity, "RMB_EN"), "RESPUESTA FISICA EN JUEGOS DE DS Y GBA", true)
+        toggleRow("NDS", "touch_vis", PrettaLocale.t(this@SettingsActivity, "TCH_VIS"), "MUESTRA BOTONES VIRTUALES SOBRE EL JUEGO", true)
+        toggleRow("NDS", "auto_hide_pad", PrettaLocale.t(this@SettingsActivity, "HID_PAD"), "ESCONDE BOTONES EN PANTALLA AL USAR CONTROL FISICO", true)
 
         // 4. RESPALDO, NUBE Y SERVIDOR HOST
-        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_4"), "EXPORTACION .ZIP, RED LOCAL Y ACTUALIZACIONES"))
-        actionRow("HOST", "SERVIDOR HOST WI-FI (PUERTO 8080)", "USA TU TABLET COMO SERVIDOR PRINCIPAL DE PARTIDAS", "INICIAR HOST") {
+        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_4"), PrettaLocale.t(this@SettingsActivity, "SEC_4_SUB")))
+        actionRow("HOST", PrettaLocale.t(this@SettingsActivity, "WIFI_HOST"), "USA TU TABLET COMO SERVIDOR PRINCIPAL DE PARTIDAS", "INICIAR HOST") {
             PrettaProTools.startWifiTransferServer(this)
         }
-        actionRow("STAR", "EXPORTAR BACKUP TOTAL (.ZIP)", "EMPAQUETA PARTIDAS, ESTADOS, TRUCOS Y BIOS", "EXPORTAR") {
+        actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "EXP_ZIP"), "EMPAQUETA PARTIDAS, ESTADOS, TRUCOS Y BIOS", "EXPORTAR") {
             exportBackupLauncher.launch("PrettaDS_Backup.zip")
         }
-        actionRow("STAR", "RESTAURAR BACKUP TOTAL (.ZIP)", "RECUPERA TODO TU PROGRESO DESDE UN .ZIP", "RESTAURAR") {
+        actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "IMP_ZIP"), "RECUPERA TODO TU PROGRESO DESDE UN .ZIP", "RESTAURAR") {
             restoreBackupLauncher.launch(arrayOf("application/zip"))
         }
-        actionRow("STAR", "TARJETA DE ESTADISTICAS (GAMER CARD)", "HORAS JUGADAS, DESGLOSE POR CONSOLA Y RECORD", "VER STATS") { PrettaRetroSfx.showGamerCard(this) }
-        actionRow("GEAR", "ACTUALIZAR PRETTADS (GITHUB OTA)", "COMPRUEBA Y DESCARGA NUEVAS VERSIONES", "BUSCAR UPDATE") {
+        actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "G_CARD"), "HORAS JUGADAS, DESGLOSE POR CONSOLA Y RECORD", "VER STATS") { PrettaRetroSfx.showGamerCard(this) }
+        actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "OTA_UPD"), "COMPRUEBA Y DESCARGA NUEVAS VERSIONES", "BUSCAR UPDATE") {
             PrettaUpdater.checkForUpdates(this)
         }
 
