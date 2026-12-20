@@ -381,6 +381,8 @@ else if (settingsCat == 8) { ImGui::InputTextWithHint("##raU","RetroAchievements
 else { const char* lics[6]={"PrettaDS - Owner & Creator: Tazendo64","Pretta Mascot Edition","Citra Team (3DS)","Arisotura / melonDS (DS/DSi)","My Boy! Developers (GBA)","seedlessDS UI Inspiration"}; for (int li=0;li<6;++li){ ImGui::TextColored(ImVec4(0.92f,0.38f,0.30f,1),"%s",lics[li]); ImGui::Dummy(ImVec2(0,8)); } }
 ImGui::EndChild(); dl->AddText(ImVec2((float)w*0.5f-140, (float)h-28), IM_COL32(142,147,156,255), "Navigate    (A) Change    (B) Back");
 } ImGui::End(); }
+
+}
 ImGui::Render(); glViewport(0,0,w,h); glClearColor(lightTheme?0.95f:0.08f, lightTheme?0.94f:0.09f, lightTheme?0.91f:0.10f, 1.0f); glClear(GL_COLOR_BUFFER_BIT); ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); SDL_GL_SwapWindow(win);
 }
 cleanup:
