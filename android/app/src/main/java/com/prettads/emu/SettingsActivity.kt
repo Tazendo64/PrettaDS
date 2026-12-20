@@ -16,6 +16,14 @@ import com.google.android.material.materialswitch.MaterialSwitch
 class SettingsActivity : AppCompatActivity() {
     private var subPage = -1
 
+    private val coreSoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) {
+            var count = 0
+            for (u in uris) { if (PrettaBiosManager.importExternalCore(this, u) != null) count++ }
+            Toast.makeText(this, if (count > 0) "$count núcleo(s) .so importados a /cores" else "Selecciona archivos .so válidos", Toast.LENGTH_LONG).show()
+            renderSettings()
+        }
+    }
     private val biosPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -198,6 +206,7 @@ class SettingsActivity : AppCompatActivity() {
             switchCard("dev_mic", "Usar Micrófono del Dispositivo", "Permite soplar o hablar en juegos de DS y 3DS", true)
         } else if (subPage == 5) {
             val statusTxt = PrettaBiosManager.getStatusSummary(this)
+            choiceCard("Importar Núcleos Externos (.so)", "Carga melonds, citra o mgba_libretro_android.so desde tu almacenamiento", PrettaBiosManager.getCoresSummary(this)) { coreSoPicker.launch(arrayOf("*/*")) }
             choiceCard("Importar Carpeta de BIOS y Firmware", "Escanea y copia bios7.bin, bios9.bin, firmware.bin, dsi_nand.bin, gba_bios.bin y aes_keys.txt", statusTxt) { biosPicker.launch(null) }
             choiceCard("Ver Estado y Ruta Interna de BIOS", "Comprueba qué archivos ya están detectados en /system y /sysdata", "Inspeccionar") {
                 AlertDialog.Builder(this)

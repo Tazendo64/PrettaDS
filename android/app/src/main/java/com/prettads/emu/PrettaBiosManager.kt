@@ -20,6 +20,26 @@ object PrettaBiosManager {
         "aes_keys.txt" to "Nintendo 3DS AES Keys"
     )
 
+        fun getCoresDir(ctx: Context): File = File(ctx.getExternalFilesDir(null), "cores").apply { mkdirs() }
+
+    fun importExternalCore(ctx: Context, uri: Uri): String? {
+        return try {
+            val doc = DocumentFile.fromSingleUri(ctx, uri) ?: return null
+            val rawName = doc.name?.lowercase() ?: return null
+            if (!rawName.endsWith(".so")) return null
+            val finalName = if (rawName.startsWith("lib")) rawName else "lib$rawName"
+            val out = File(getCoresDir(ctx), finalName)
+            ctx.contentResolver.openInputStream(uri)?.use { inp -> FileOutputStream(out).use { fos -> inp.copyTo(fos) } }
+            if (out.exists() && out.length() > 10000L) finalName else null
+        } catch (_: Exception) { null }
+    }
+
+    fun getCoresSummary(ctx: Context): String {
+        val dir = getCoresDir(ctx)
+        val n = dir.listFiles()?.count { it.name.endsWith(".so") && it.length() > 10000L } ?: 0
+        return if (n > 0) "$n núcleo(s) externo(s) activo(s)" else "Usando núcleos internos / respaldo"
+    }
+
     fun getSystemDir(ctx: Context): File {
         return File(ctx.getExternalFilesDir(null), "system").apply { mkdirs() }
     }
