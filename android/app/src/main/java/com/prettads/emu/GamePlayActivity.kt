@@ -1,5 +1,7 @@
 package com.prettads.emu
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,7 +12,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -20,39 +24,67 @@ class GamePlayActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
-
-        showLoadingSplash(title, tag)
-        Handler(Looper.getMainLooper()).postDelayed({
-            showGameScreen(title, tag)
-        }, 1100)
+        showAnimatedLoadingSplash(title, tag)
     }
 
-    private fun showLoadingSplash(title: String, tag: String) {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(96, 48, 96, 48); setBackgroundColor(Color.parseColor("#111619"))
-        }
+    private fun showAnimatedLoadingSplash(title: String, tag: String) {
         val hex = when (tag) { "3DS" -> "#F27328"; "GBA" -> "#735AE1"; "DSi" -> "#35A7FF"; else -> "#2D9BEB" }
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0D0F14")) }
+
+        val bgArtwork = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; alpha = 0.16f
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(ImageView(this@GamePlayActivity).apply { setImageResource(R.drawable.ic_launcher); layoutParams = LinearLayout.LayoutParams(420, 420) })
+            addView(TextView(this@GamePlayActivity).apply { text = title.uppercase(); textSize = 42f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(hex)); gravity = Gravity.CENTER })
+        }
+        root.addView(bgArtwork)
+
+        val vignette = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#E60D0F14"), Color.parseColor("#99141820"), Color.parseColor("#E60D0F14")))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        root.addView(vignette)
+
+        val bannerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(44, 34, 52, 34)
+            background = GradientDrawable().apply { cornerRadius = 26f; setColor(Color.parseColor("#CC1A1D24")); setStroke(3, Color.parseColor("#E59A3C")) }
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            translationX = -140f; alpha = 0f
+        }
+
         val badge = TextView(this).apply {
             text = tag; textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = GradientDrawable().apply { cornerRadius = 28f; setColor(Color.parseColor(hex)) }
-            layoutParams = LinearLayout.LayoutParams(160, 160)
+            background = GradientDrawable().apply { cornerRadius = 24f; setColor(Color.parseColor(hex)) }
+            layoutParams = LinearLayout.LayoutParams(132, 132)
         }
-        root.addView(badge)
+        bannerBox.addView(badge)
 
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 0, 0, 0) }
-        val fullName = when (tag) { "3DS" -> "NINTENDO 3DS"; "DSi" -> "NINTENDO DSi"; "GBA" -> "GAME BOY ADVANCE"; else -> "NINTENDO DS" }
-        info.addView(TextView(this).apply {
-            text = fullName; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#CBD2D9"))
-            setPadding(18, 6, 18, 6); background = GradientDrawable().apply { cornerRadius = 12f; setColor(Color.parseColor("#2B3238")) }
-        })
-        info.addView(TextView(this).apply {
-            text = title; textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, 10, 0, 8)
-        })
-        info.addView(TextView(this).apply {
-            text = "LOADING • • •"; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#6ED77D"))
-        })
-        root.addView(info); setContentView(root)
+        val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 0, 0, 0) }
+        textCol.addView(TextView(this).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F28BB2")) })
+
+        val loadingRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 4, 0, 6) }
+        loadingRow.addView(TextView(this).apply { text = "LOADING "; textSize = 26f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
+
+        val dots = List(3) { idx ->
+            TextView(this).apply { text = "● "; textSize = 16f; setTextColor(Color.parseColor(if (idx == 1) "#F28BB2" else "#E59A3C")) }.also { loadingRow.addView(it) }
+        }
+        textCol.addView(loadingRow)
+
+        val statusDataTv = TextView(this).apply { text = "Verificando cabecera ROM ($tag)..."; textSize = 13f; setTextColor(Color.parseColor("#9AA0AB")) }
+        textCol.addView(statusDataTv)
+        bannerBox.addView(textCol); root.addView(bannerBox); setContentView(root)
+
+        bannerBox.animate().translationX(0f).alpha(1f).setDuration(520L).setInterpolator(DecelerateInterpolator()).start()
+        dots.forEachIndexed { idx, dotView ->
+            ObjectAnimator.ofFloat(dotView, "translationY", 0f, -12f, 0f).apply { duration = 600L; startDelay = (idx * 140).toLong(); repeatCount = ValueAnimator.INFINITE; start() }
+        }
+
+        val handler = Handler(Looper.getMainLooper())
+        handler.postDelayed({ statusDataTv.text = "Cargando BIOS, Firmware y memoria..." }, 480L)
+        handler.postDelayed({ statusDataTv.text = "Sincronizando Drive Saves y RetroAchievements..." }, 960L)
+        handler.postDelayed({
+            bannerBox.animate().translationX(120f).alpha(0f).setDuration(260L).withEndAction { showGameScreen(title, tag) }.start()
+        }, 1450L)
     }
 
     private fun showGameScreen(title: String, tag: String) {

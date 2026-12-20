@@ -37,12 +37,12 @@ jobs:
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           keytool -genkeypair -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=Tazendo64, OU=PrettaDS, O=PrettaDS, L=Belen, S=Heredia, C=CR"
           $BUILD_TOOLS/zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk app-aligned.apk
-          $BUILD_TOOLS/apksigner sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --key-pass pass:prettads123 --out ../PrettaDS-v3.2.0-Android.apk app-aligned.apk
-          $BUILD_TOOLS/apksigner verify --verbose ../PrettaDS-v3.2.0-Android.apk
+          $BUILD_TOOLS/apksigner sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --key-pass pass:prettads123 --out ../PrettaDS-v3.3.0-Android.apk app-aligned.apk
+          $BUILD_TOOLS/apksigner verify --verbose ../PrettaDS-v3.3.0-Android.apk
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-APK
-          path: PrettaDS-v3.2.0-Android.apk
+          path: PrettaDS-v3.3.0-Android.apk
 
   build-windows-exe:
     runs-on: ubuntu-latest
@@ -61,18 +61,18 @@ jobs:
             src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
             external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
             external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
-            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS-v3.2.0-Windows.exe
+            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS-v3.3.0-Windows.exe
           mkdir -p dist/PrettaDS
-          cp PrettaDS-v3.2.0-Windows.exe dist/PrettaDS/PrettaDS.exe
+          cp PrettaDS-v3.3.0-Windows.exe dist/PrettaDS/PrettaDS.exe
           cp $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r ../PrettaDS-v3.2.0-Windows-Portable.zip PrettaDS
+          cd dist && zip -r ../PrettaDS-v3.3.0-Windows-Portable.zip PrettaDS
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-Installer
           path: |
-            PrettaDS-v3.2.0-Windows.exe
-            PrettaDS-v3.2.0-Windows-Portable.zip
+            PrettaDS-v3.3.0-Windows.exe
+            PrettaDS-v3.3.0-Windows-Portable.zip
 
   build-linux-zip:
     runs-on: ubuntu-latest
@@ -89,11 +89,11 @@ jobs:
           mkdir -p dist/PrettaDS
           cp PrettaDS dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r ../PrettaDS-v3.2.0-Linux-Portable.zip PrettaDS
+          cd dist && zip -r ../PrettaDS-v3.3.0-Linux-Portable.zip PrettaDS
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-Installer
-          path: PrettaDS-v3.2.0-Linux-Portable.zip
+          path: PrettaDS-v3.3.0-Linux-Portable.zip
 
   publish-release:
     needs: [build-android-apk, build-windows-exe, build-linux-zip]
