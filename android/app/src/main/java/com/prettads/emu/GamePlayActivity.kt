@@ -158,6 +158,7 @@ class GamePlayActivity : AppCompatActivity() {
                     if (fastForward) "Desactivar Avance Rápido (1x)" else "Activar Avance Rápido (2x)",
                     if (touchVisible) "Ocultar Controles Táctiles" else "Mostrar Controles Táctiles",
                     "Aplicar Código de Truco (Cheat)",
+                    "Multijugador LAN / Salas Online / Wi-Fi",
                     "Guardar y Salir al Menú"
                 )
                 AlertDialog.Builder(this@GamePlayActivity).setTitle(currentRomTitle).setItems(opts) { _, which ->
@@ -180,7 +181,8 @@ class GamePlayActivity : AppCompatActivity() {
                                 Toast.makeText(this@GamePlayActivity, "Truco aplicado", Toast.LENGTH_SHORT).show()
                             }.setNegativeButton("Cancelar", null).show()
                         }
-                        5 -> exitGameCleanly()
+                        5 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                        6 -> exitGameCleanly()
                     }
                 }.show()
             }

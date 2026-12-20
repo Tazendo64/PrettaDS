@@ -42,6 +42,9 @@ static void (*p_retro_set_audio_sample_batch)(size_t (*)(const int16_t*, size_t)
 static void (*p_retro_set_input_poll)(void (*)(void)) = nullptr;
 static void (*p_retro_set_input_state)(int16_t (*)(unsigned, unsigned, unsigned, unsigned)) = nullptr;
 static bool (*p_retro_load_game)(const struct retro_game_info*) = nullptr;
+static bool (*p_retro_load_game_special)(unsigned, const struct retro_game_info*, size_t) = nullptr;
+static std::string g_gbaSlotPath;
+static std::string g_dnsPrimary = "95.217.77.181";
 static void (*p_retro_unload_game)(void) = nullptr;
 static void (*p_retro_run)(void) = nullptr;
 static void (*p_retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
@@ -208,8 +211,9 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
         p_retro_set_audio_sample_batch = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
         p_retro_set_input_poll = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
-        p_retro_set_input_state = (int16_t(*)(unsigned,unsigned,unsigned,unsigned))dlsym(g_coreHandle, "retro_set_input_state");
+        p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
         p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
+        p_retro_load_game_special = (bool(*)(unsigned, const struct retro_game_info*, size_t))dlsym(g_coreHandle, "retro_load_game_special");
         p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
         p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
         p_retro_get_system_av_info = (void(*)(struct retro_system_av_info*))dlsym(g_coreHandle, "retro_get_system_av_info");
@@ -224,8 +228,17 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             p_retro_set_audio_sample(cb_audio_sample); p_retro_set_audio_sample_batch(cb_audio_batch);
             p_retro_set_input_poll(cb_input_poll); p_retro_set_input_state(cb_input_state);
             p_retro_init();
-            retro_game_info info{}; info.path = romPath;
-            ok = p_retro_load_game(&info); g_gameLoaded = ok;
+            if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
+                retro_game_info infos[2]{};
+                infos[0].path = romPath;
+                infos[1].path = g_gbaSlotPath.c_str();
+                ok = p_retro_load_game_special(0, infos, 2);
+            }
+            if (!ok) {
+                retro_game_info info{}; info.path = romPath;
+                ok = p_retro_load_game(&info);
+            }
+            g_gameLoaded = ok;
             if (ok && p_retro_get_system_av_info) {
                 retro_system_av_info av{}; p_retro_get_system_av_info(&av);
                 if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
@@ -261,5 +274,16 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     g_gameLoaded = false; if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
+}
+
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jGba) {
+    const char* p = env->GetStringUTFChars(jGba, nullptr);
+    g_gbaSlotPath = p ? p : "";
+    env->ReleaseStringUTFChars(jGba, p);
+}
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jDns) {
+    const char* p = env->GetStringUTFChars(jDns, nullptr);
+    if (p && strlen(p) > 0) g_dnsPrimary = p;
+    env->ReleaseStringUTFChars(jDns, p);
 }
 }
