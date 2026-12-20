@@ -105,6 +105,3 @@ object PrettaSaveManager {
             })
             row.addView(info)
             row.setOnClickListener {
-cd ~/PrettaDS
-
-cat << 'EOF' > android/app/src/main/java/com/prettads/emu/GamePlayActivity.kt
