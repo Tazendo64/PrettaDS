@@ -147,7 +147,7 @@ class MainActivity : AppCompatActivity() {
             val active = (!favoritesOnly && selectedConsole == c)
             topTabs.addView(TextView(this).apply {
                 text = c; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(if (active) Color.WHITE else textCol); gravity = Gravity.CENTER; setPadding(0, 18, 0, 18)
-                background = GradientDrawable().apply { cornerRadius = 20f; setColor(if (active) Color.parseColor("#E59A3C") else cardCol); if (active) setStroke(3, Color.parseColor("#F28BB2")) }
+                background = GradientDrawable().apply { cornerRadius = 20f; setColor(if (active) Color.parseColor("#E59A3C") else cardCol); if (active) setStroke(3, Color.parseColor("#E59A3C")) }
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 }
                 setOnClickListener { favoritesOnly = false; selectedConsole = c; deleteMode = false; selectedForDelete.clear(); buildSketchUi() }
             })
@@ -155,7 +155,7 @@ class MainActivity : AppCompatActivity() {
 
         val settingsBtn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(24, 15, 24, 15)
-            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#F28BB2")) }
+            background = GradientDrawable().apply { cornerRadius = 20f; setColor(Color.parseColor("#E59A3C")) }
             addView(TextView(this@MainActivity).apply { text = "AJUSTES  "; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
             addView(ImageView(this@MainActivity).apply { setImageDrawable(PrettaIcons.gear(this@MainActivity, 56)); layoutParams = LinearLayout.LayoutParams(44, 44) })
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }

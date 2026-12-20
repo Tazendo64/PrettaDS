@@ -85,10 +85,10 @@ class GamePlayActivity : AppCompatActivity() {
         })
 
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 0, 0, 0) }
-        textCol.addView(TextView(this).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F28BB2")) })
+        textCol.addView(TextView(this).apply { text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C")) })
         val loadingRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 4, 0, 6) }
         loadingRow.addView(TextView(this).apply { text = "LOADING "; textSize = 26f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE) })
-        val dots = List(3) { idx -> TextView(this).apply { text = "● "; textSize = 16f; setTextColor(Color.parseColor(if (idx == 1) "#F28BB2" else "#E59A3C")) }.also { loadingRow.addView(it) } }
+        val dots = List(3) { idx -> TextView(this).apply { text = "● "; textSize = 16f; setTextColor(Color.parseColor(if (idx == 1) "#E59A3C" else "#E59A3C")) }.also { loadingRow.addView(it) } }
         textCol.addView(loadingRow)
         val statusDataTv = TextView(this).apply { text = "Cargando perfil individual, GPU y Rumble..."; textSize = 13f; setTextColor(Color.parseColor("#9AA0AB")) }
         textCol.addView(statusDataTv); bannerBox.addView(textCol); root.addView(bannerBox); setContentView(root)
@@ -203,7 +203,7 @@ class GamePlayActivity : AppCompatActivity() {
         }
 
                 val swapPill = TextView(this).apply {
-            text = "⇄ SWAP"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F28BB2")); setPadding(22, 12, 22, 12)
+            text = "⇄ SWAP"; textSize = 11f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E59A3C")); setPadding(22, 12, 22, 12)
             background = PrettaUiKit.glassHudDrawable(20f, "#66E59A3C")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { leftMargin = 160; topMargin = 14 }
             setOnClickListener {
