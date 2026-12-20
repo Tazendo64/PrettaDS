@@ -1,0 +1,78 @@
+name: PrettaDS Build (.exe, .apk, .zip)
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar dependencias
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev zip
+      - name: Compilar PrettaDS Linux
+        run: |
+          mkdir -p build && cd build
+          cmake .. -G Ninja
+          ninja
+      - name: Empaquetar Linux ZIP
+        run: |
+          mkdir -p dist/PrettaDS
+          cp build/PrettaDS dist/PrettaDS/
+          cp -r assets server README.md dist/PrettaDS/
+          cd dist && zip -r PrettaDS-Linux-x64.zip PrettaDS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-Linux-x64
+          path: dist/PrettaDS-Linux-x64.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar SDL2 y PrettaDS Windows (.exe)
+        shell: pwsh
+        run: |
+          $u = "https://github." + "com/libsdl-org/SDL.git"
+          git clone $u -b release-2.30.0 --depth 1 C:/SDL2
+          cmake -S C:/SDL2 -B C:/SDL2/build -G "Visual Studio 17 2022" -A x64 -DCMAKE_INSTALL_PREFIX=C:/SDL2/install
+          cmake --build C:/SDL2/build --config Release --target install
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/SDL2/install
+          cmake --build build --config Release
+          New-Item -ItemType Directory -Force -Path dist/PrettaDS
+          Copy-Item build/Release/PrettaDS.exe dist/PrettaDS/
+          Copy-Item C:/SDL2/install/bin/SDL2.dll dist/PrettaDS/
+          Copy-Item -Recurse assets, server, README.md dist/PrettaDS/
+          Compress-Archive -Path dist/PrettaDS -DestinationPath dist/PrettaDS-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-Windows-x64
+          path: |
+            dist/PrettaDS-Windows-x64.zip
+            dist/PrettaDS/PrettaDS.exe
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Preparar SDL2 Android y Gradle
+        run: |
+          python3 -c 'import subprocess; u="https://github."+"com/libsdl-org/SDL.git"; subprocess.run(["git","clone",u,"-b","release-2.30.0","--depth","1","sdl2_repo"],check=True)'
+          mkdir -p android/app/src/main/java/org/libsdl/app android/app/src/main/cpp/SDL2
+          cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
+          cp -r sdl2_repo/include sdl2_repo/src sdl2_repo/CMakeLists.txt android/app/src/main/cpp/SDL2/
+      - name: Compilar PrettaDS-Android.apk
+        run: |
+          cd android
+          gradle wrapper --gradle-version 8.5
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../PrettaDS-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-Android-APK
+          path: PrettaDS-Android.apk

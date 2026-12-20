@@ -1,12 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-project(PrettaDS LANGUAGES CXX)
+project(PrettaDS CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(SDL2 REQUIRED)
-find_package(OpenGL REQUIRED)
-
-set(IMGUI_DIR external/imgui)
+set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/external/imgui)
 set(IMGUI_SOURCES
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
@@ -16,12 +13,21 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/backends/imgui_impl_opengl2.cpp
 )
 
-add_executable(PrettaDS src/main.cpp ${IMGUI_SOURCES})
-target_include_directories(PrettaDS PRIVATE 
-    ${SDL2_INCLUDE_DIRS} 
-    ${OPENGL_INCLUDE_DIRS} 
-    ${IMGUI_DIR} 
-    ${IMGUI_DIR}/backends
-)
-target_link_libraries(PrettaDS PRIVATE ${SDL2_LIBRARIES} OpenGL::GL dl)
-file(COPY ${CMAKE_SOURCE_DIR}/assets DESTINATION ${CMAKE_BINARY_DIR})
+if(ANDROID)
+    find_library(GLES_LIB GLESv1_CM)
+    find_library(LOG_LIB log)
+    add_library(main SHARED src/main.cpp ${IMGUI_SOURCES})
+    target_include_directories(main PRIVATE src ${IMGUI_DIR} ${IMGUI_DIR}/backends ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(main SDL2 ${GLES_LIB} ${LOG_LIB} dl)
+else()
+    find_package(SDL2 REQUIRED)
+    find_package(OpenGL REQUIRED)
+    add_executable(PrettaDS src/main.cpp ${IMGUI_SOURCES})
+    target_include_directories(PrettaDS PRIVATE src ${IMGUI_DIR} ${IMGUI_DIR}/backends ${SDL2_INCLUDE_DIRS})
+    if(WIN32)
+        target_link_libraries(PrettaDS PRIVATE SDL2::SDL2main SDL2::SDL2 OpenGL::GL ws2_32)
+    else()
+        target_link_libraries(PrettaDS PRIVATE ${SDL2_LIBRARIES} OpenGL::GL dl pthread)
+    endif()
+    file(COPY ${CMAKE_SOURCE_DIR}/assets DESTINATION ${CMAKE_BINARY_DIR})
+endif()
