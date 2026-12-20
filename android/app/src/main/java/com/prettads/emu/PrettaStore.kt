@@ -146,4 +146,11 @@ object PrettaStore {
         return true
     }
 
+
+    fun addFolderUri(ctx: Context, uriStr: String) {
+        val prev = getStr(ctx, "saved_folders_v1", "").lines().filter { it.isNotEmpty() && it != uriStr }.toMutableList()
+        prev.add(uriStr)
+        setStr(ctx, "saved_folders_v1", prev.joinToString("\n"))
+    }
+
 }

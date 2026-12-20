@@ -29,6 +29,7 @@ class GamePlayActivity : AppCompatActivity() {
     @Volatile private var paused = false
     private var emuThread: Thread? = null
     private var fastForward = false
+    @Volatile private var turboAB = false
     private var editLayoutMode = false
     private var currentRomTitle = "PrettaDS"
     private var gameKey = "default"
@@ -132,7 +133,7 @@ class GamePlayActivity : AppCompatActivity() {
         var layoutStr = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
         var shaderMode = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
         var lidClosed = false
-        var turboAB = false
+        
         var swapScreens = false
         var bezelTheme = when (intent.getStringExtra("host_console_skin")) { "DSi" -> 1; "3DS" -> 2; else -> 0 }
         PrettaCoreBridge.nativeSetBezelTheme(bezelTheme)
@@ -218,7 +219,7 @@ class GamePlayActivity : AppCompatActivity() {
         }
 
         val menuPill = TextView(this).apply {
-            text = PrettaLocale.t(this, "PAUSE_MENU"); textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
+            text = PrettaLocale.t(this@GamePlayActivity, "PAUSE_MENU"); textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); setPadding(30, 12, 30, 12)
             background = PrettaUiKit.glassHudDrawable(22f, "#77F28BB2")
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 14 }
             setOnClickListener {
@@ -226,8 +227,8 @@ class GamePlayActivity : AppCompatActivity() {
                 val shaders = arrayOf("Nítido HD", "Matriz LCD", "Scanlines CRT", "Bilineal")
                 val opts = arrayOf(
                     " Reanudar Partida",
-                    PrettaLocale.t(this, "SAVE_STATE"),
-                    PrettaLocale.t(this, "LOAD_STATE"),
+                    PrettaLocale.t(this@GamePlayActivity, "SAVE_STATE"),
+                    PrettaLocale.t(this@GamePlayActivity, "LOAD_STATE"),
                     " Rebobinar Últimos Segundos (Rewind)",
                     " Captura de Pantalla HD (Galería)",
                     "Shader GPU (Perfil Juego): ${shaders[shaderMode]}",
@@ -243,7 +244,7 @@ class GamePlayActivity : AppCompatActivity() {
                     "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
                     "Transferencia Wi-Fi Local (Tablet ↔ PC)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
-                    PrettaLocale.t(this, "EXIT_MENU")
+                    PrettaLocale.t(this@GamePlayActivity, "EXIT_MENU")
                 )
                 AlertDialog.Builder(this@GamePlayActivity)
                     .setTitle("JUEGO PAUSADO • $currentRomTitle")
