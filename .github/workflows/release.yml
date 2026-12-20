@@ -1,9 +1,9 @@
 name: PrettaDS Instaladores (.apk, .exe, .zip)
+
 on:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  workflow_dispatch:
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -12,113 +12,100 @@ jobs:
   build-android-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Descargar SDL2 y preparar puente Java/C++ Android
-        run: |
-          python3 -c 'import subprocess; u="https://github."+"com/libsdl-org/SDL.git"; subprocess.run(["git","clone",u,"-b","release-2.30.0","--depth","1","sdl2_repo"],check=True)'
-          mkdir -p android/app/src/main/java/org/libsdl/app
-          cp -r sdl2_repo/android-project/app/src/main/java/org/libsdl/app/* android/app/src/main/java/org/libsdl/app/
-          rm -rf android/app/src/main/cpp/SDL2
-          rm -rf sdl2_repo/android-project
-          mv sdl2_repo android/app/src/main/cpp/SDL2
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.5
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Descargar Nucleos Libretro ARM64 (melonDS, Citra, mGBA)
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
           for core in melonds_libretro_android.so citra_libretro_android.so mgba_libretro_android.so; do
-            curl -fL -A "Mozilla/5.0 (Linux; Android 14)" "https://libretro.com{core}.zip" -o "${core}.zip" && unzip -oq "${core}.zip" && rm -f "${core}.zip" || true
-            if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
-            if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
+            curl -fL -A "Mozilla/5.0 (Linux; Android 14)" "https://libretro.com{core}.zip" -o "${core}.zip" || true
+            if [ -s "${core}.zip" ]; then
+              unzip -oq "${core}.zip" || true
+              rm -f "${core}.zip"
+            fi
+            if [ -f "${core}" ]; then
+              mv -f "${core}" "lib${core}"
+            fi
           done
           ls -lh
 
-      - name: Compilar, Alinear y Firmar (v2/v3) PrettaDS.apk
+      - name: Compilar, Alinear y Firmar PrettaDS.apk
         run: |
-          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           cd android
-          gradle assembleRelease --no-daemon --stacktrace
-          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-          keytool -genkeypair -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=Tazendo64, OU=PrettaDS, O=PrettaDS, L=Belen, S=Heredia, C=CR"
-          $BUILD_TOOLS/zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk app-aligned.apk
-          $BUILD_TOOLS/apksigner sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --key-pass pass:prettads123 --out ../PrettaDS-v4.3.2-Android.apk app-aligned.apk
-          $BUILD_TOOLS/apksigner verify --verbose ../PrettaDS-v4.3.2-Android.apk
+          gradle assembleRelease
+          APK_IN=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          keytool -genkey -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=Tazendo64, OU=PrettaDS, O=PrettaDS, L=Belen, S=Heredia, C=CR"
+          "$BT/zipalign" -v -p 4 "$APK_IN" aligned.apk
+          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --out PrettaDS-v4.4.0-Android.apk aligned.apk
+
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-APK
-          path: PrettaDS-v4.3.2-Android.apk
+          path: android/PrettaDS-v4.4.0-Android.apk
 
   build-windows-exe:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - name: Instalar MinGW-w64 y SDL2 Windows
+      - uses: actions/checkout@v4
+      - name: Descargar Nucleos Libretro Windows x86_64
+        shell: pwsh
         run: |
-          sudo apt-get update && sudo apt-get install -y mingw-w64 zip
-          python3 -c 'import urllib.request; u="https://github."+"com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-devel-2.30.0-mingw.tar.gz"; urllib.request.urlretrieve(u, "sdl2_win.tar.gz")'
-          tar -xzf sdl2_win.tar.gz
-      - name: Compilar PrettaDS.exe y Windows ZIP
+          New-Item -ItemType Directory -Force -Path cores | Out-Null
+          foreach ($c in @("melonds_libretro.dll", "citra_libretro.dll", "mgba_libretro.dll")) {
+            Invoke-WebRequest -Uri "https://libretro.com" -OutFile "cores/$c.zip" -ErrorAction SilentlyContinue
+            if (Test-Path "cores/$c.zip") { Expand-Archive -Path "cores/$c.zip" -DestinationPath "cores" -Force; Remove-Item "cores/$c.zip" -Force }
+          }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-zip
+      - name: Compilar PrettaDS-Windows-x64.zip
+        shell: msys2 {0}
         run: |
-          SDL_WIN=SDL2-2.30.0/x86_64-w64-mingw32
-          x86_64-w64-mingw32-g++ -std=c++20 -O2 -fpermissive -static-libgcc -static-libstdc++ \
-            -Isrc -Iexternal/imgui -Iexternal/imgui/backends -I$SDL_WIN/include/SDL2 \
-            src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
-            external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
-            external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
-            -L$SDL_WIN/lib -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows -o PrettaDS-v4.3.2-Windows.exe
-          mkdir -p dist/PrettaDS
-          cp PrettaDS-v4.3.2-Windows.exe dist/PrettaDS/PrettaDS.exe
-          cp $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
-          cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r ../PrettaDS-v4.3.2-Windows-Portable.zip PrettaDS
+          g++ -O2 src/main.cpp -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -mwindows
+          zip -r PrettaDS-v4.4.0-Windows-x64.zip PrettaDS.exe cores
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-Installer
-          path: |
-            PrettaDS-v4.3.2-Windows.exe
-            PrettaDS-v4.3.2-Windows-Portable.zip
+          path: PrettaDS-v4.4.0-Windows-x64.zip
 
   build-linux-zip:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - name: Compilar PrettaDS Linux ZIP
+      - uses: actions/checkout@v4
+      - name: Descargar Nucleos Libretro Linux x86_64
         run: |
-          sudo apt-get update && sudo apt-get install -y g++ libsdl2-dev libgl1-mesa-dev pkg-config zip
-          g++ -std=c++20 -O2 -fpermissive -Isrc -Iexternal/imgui -Iexternal/imgui/backends \
-            src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp \
-            external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp \
-            external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp \
-            $(pkg-config --cflags --libs sdl2) -lGL -ldl -lpthread -o PrettaDS
-          mkdir -p dist/PrettaDS
-          cp PrettaDS dist/PrettaDS/
-          cp -r assets server README.md dist/PrettaDS/
-          cd dist && zip -r ../PrettaDS-v4.3.2-Linux-Portable.zip PrettaDS
+          mkdir -p cores
+          for c in melonds_libretro.so citra_libretro.so mgba_libretro.so; do
+            curl -fL -A "Mozilla/5.0" "https://libretro.com{c}.zip" -o "cores/${c}.zip" && unzip -oq "cores/${c}.zip" -d cores && rm -f "cores/${c}.zip" || true
+          done
+      - name: Compilar PrettaDS-Linux-x64.zip
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
+          g++ -O2 src/main.cpp -o PrettaDS -lSDL2 -lGL -ldl
+          zip -r PrettaDS-v4.4.0-Linux-x64.zip PrettaDS cores
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-Installer
-          path: PrettaDS-v4.3.2-Linux-Portable.zip
+          path: PrettaDS-v4.4.0-Linux-x64.zip
 
   publish-release:
     needs: [build-android-apk, build-windows-exe, build-linux-zip]
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          path: release_files
+          path: dist
       - name: Publicar Instaladores en GitHub Releases
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "${{ github.ref_name }}" $(find release_files -type f) \
-            --title "PrettaDS ${{ github.ref_name }} — Instaladores Oficiales (.apk, .exe, .zip)" \
-            --notes "Descarga directa para Android (.apk), Windows (.exe / .zip portable) y Linux (.zip)."
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**/*
+          generate_release_notes: true
