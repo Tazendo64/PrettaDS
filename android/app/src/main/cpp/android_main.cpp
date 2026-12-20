@@ -74,6 +74,12 @@ extern "C" int SDL_main(int argc, char* argv[]) {
 
         if (tab == 0) {
             ImGui::TextWrapped("Coloca tus ROMs (.gba, .nds, .dsi, .3ds) y nucleos (.so) en /sdcard/Download/PrettaDS/");
+            if (ImGui::Button("+ Añadir ROM GBA (.gba)", ImVec2(280, 58))) status = "Importar GBA desde Fichero o Drive listo";
+            ImGui::SameLine();
+            if (ImGui::Button("+ Añadir ROM DS (.nds)", ImVec2(280, 58))) status = "Importar DS desde Fichero o Drive listo";
+            if (ImGui::Button("+ Añadir ROM DSi (.dsi)", ImVec2(280, 58))) status = "Importar DSi desde Fichero o Drive listo";
+            ImGui::SameLine();
+            if (ImGui::Button("+ Añadir ROM 3DS (.3ds)", ImVec2(280, 58))) status = "Importar 3DS desde Fichero o Drive listo";
             if (ImGui::Button("Escanear Carpeta /sdcard/Download", ImVec2(-1, 64))) {
                 status = "Escaneo completado en /sdcard/Download";
             }

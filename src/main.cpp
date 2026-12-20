@@ -47,6 +47,7 @@ struct AppState {
     int sysLangIdx = 0, favColorIdx = 2, bDay = 15, bMonth = 6;
     std::string sysCfgStatus = "JIT ARM64 Activo | Perfil de 4 consolas listo";
     int importConsoleIdx = 0, importSourceIdx = 0;
+    bool showQuickAddRom = false;
     char customFilePath[256] = "/sdcard/Download/";
     char driveLink[256] = "";
     char driveSaveName[64] = "juego_drive.gba";
@@ -584,6 +585,79 @@ int main(int argc, char* argv[]) {
                 if (state.libFilterTab == ft) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.95f, 0.48f, 0.16f, 1.0f));
                 if (ImGui::Button(filterTabs[ft], {62, 28})) state.libFilterTab = ft;
                 if (state.libFilterTab == ft) ImGui::PopStyleColor();
+            }
+            ImGui::SameLine();
+            const char* addLabels[] = { "+ Añadir ROM", "+ Añadir 3DS", "+ Añadir DS", "+ Añadir DSi", "+ Añadir GBA" };
+            const int mapToImportIdx[] = { 0, 3, 1, 2, 0 };
+            const char* defFileNames[] = { "juego_drive.gba", "juego_drive.3ds", "juego_drive.nds", "juego_drive.dsi", "juego_drive.gba" };
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.92f, 0.60f, 0.24f, 0.95f));
+            if (ImGui::Button(addLabels[state.libFilterTab], {135, 28})) {
+                state.importConsoleIdx = mapToImportIdx[state.libFilterTab];
+                std::strcpy(state.driveSaveName, defFileNames[state.libFilterTab]);
+                state.foundDeviceRoms.clear();
+                state.showQuickAddRom = !state.showQuickAddRom;
+            }
+            ImGui::PopStyleColor();
+
+            if (state.showQuickAddRom) {
+                ImGui::BeginChild("##QuickAddRomBox", ImVec2(-1, 185), true);
+                const char* cNamesQ[] = { "Game Boy Advance (.gba)", "Nintendo DS (.nds)", "Nintendo DSi (.dsi)", "Nintendo 3DS (.3ds / .cci)" };
+                ImGui::Combo("Consola##Q", &state.importConsoleIdx, cNamesQ, 4);
+                const char* srcModesQ[] = { "Fichero / Carpeta Local", "Mi Google Drive (Enlace)" };
+                ImGui::Combo("Metodo##Q", &state.importSourceIdx, srcModesQ, 2);
+
+                if (state.importSourceIdx == 0) {
+                    ImGui::InputText("Ruta##Q", state.customFilePath, 256);
+                    if (ImGui::Button("Buscar ROMs en Carpeta##Q", {210, 28})) {
+                        state.foundDeviceRoms.clear();
+                        const char* dirs[] = { state.customFilePath, "/sdcard/Download", "/sdcard/ROMs", "/sdcard/Games" };
+                        for (const char* d : dirs) {
+                            if (!fs::exists(d)) continue;
+                            if (fs::is_regular_file(d)) state.foundDeviceRoms.push_back(d);
+                            else if (fs::is_directory(d)) {
+                                for (const auto& e : fs::directory_iterator(d)) {
+                                    if (!e.is_regular_file()) continue;
+                                    std::string ext = e.path().extension().string();
+                                    for (char& ch : ext) ch = (char)std::tolower((unsigned char)ch);
+                                    bool ok = (state.importConsoleIdx == 0 && ext == ".gba") ||
+                                              (state.importConsoleIdx == 1 && ext == ".nds") ||
+                                              (state.importConsoleIdx == 2 && (ext == ".dsi" || ext == ".nds")) ||
+                                              (state.importConsoleIdx == 3 && (ext == ".3ds" || ext == ".cci"));
+                                    if (ok) state.foundDeviceRoms.push_back(e.path().string());
+                                }
+                            }
+                        }
+                        state.importStatus = "Encontradas: " + std::to_string(state.foundDeviceRoms.size());
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Cerrar##Q", {80, 28})) state.showQuickAddRom = false;
+                    for (const auto& fp : state.foundDeviceRoms) {
+                        std::string fn = fs::path(fp).filename().string();
+                        if (ImGui::Button(("Copiar: " + fn).c_str(), {-1, 26})) {
+                            std::error_code ec;
+                            fs::copy_file(fp, state.romFolder + "/" + fn, fs::copy_options::overwrite_existing, ec);
+                            if (!ec) { RefreshRoms(state); state.importStatus = "Agregado: " + fn; }
+                        }
+                    }
+                } else {
+                    ImGui::InputText("Link Drive##Q", state.driveLink, 256);
+                    ImGui::InputText("Archivo##Q", state.driveSaveName, 64);
+                    if (ImGui::Button("Descargar ROM de Drive##Q", {210, 28})) {
+                        std::string rawUrl(state.driveLink), encUrl;
+                        for (unsigned char c : rawUrl) {
+                            if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') encUrl += c;
+                            else { char hex[4]; std::snprintf(hex, 4, "%%%02X", c); encUrl += hex; }
+                        }
+                        std::string q = "/api/import/drive?url=" + encUrl + "&name=" + std::string(state.driveSaveName);
+                        std::string res = state.srv.HttpGet(state.onlineServer, 8080, q);
+                        if (res.find("\"ok\": true") != std::string::npos) { RefreshRoms(state); state.importStatus = "Descargado OK"; }
+                        else state.importStatus = "Verifica enlace publico Drive";
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Cerrar##Q", {80, 28})) state.showQuickAddRom = false;
+                }
+                ImGui::TextDisabled("%s", state.importStatus.c_str());
+                ImGui::EndChild();
             }
             int cols = (w > 850 && !state.core.gameRunning) ? 3 : ((w > 550 && !state.core.gameRunning) ? 2 : 1);
             int cardIdx = 0;
