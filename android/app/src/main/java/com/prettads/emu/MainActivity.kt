@@ -305,6 +305,7 @@ class MainActivity : AppCompatActivity() {
                             "EJECUTAR GBA DENTRO DE NINTENDO DS (SLOT-2)",
                             "EJECUTAR GBA EN MODO NINTENDO DSi",
                             "EJECUTAR GBA EN MODO NINTENDO 3DS",
+                            "INSPECCIONAR CABECERA ROM",
                             "RENOMBRAR TITULO",
                             "CREAR ACCESO DIRECTO EN INICIO",
                             "TRANSFERIR PARTIDA (DS / DSi / 3DS)",
@@ -313,6 +314,7 @@ class MainActivity : AppCompatActivity() {
                         ) else arrayOf(
                             if (item.isFavorite) "QUITAR DE FAVORITOS" else "ANADIR A FAVORITOS",
                             "VINCULAR CARTUCHO GBA SLOT-2",
+                            "INSPECCIONAR CABECERA ROM",
                             "RENOMBRAR TITULO",
                             "CREAR ACCESO DIRECTO EN INICIO",
                             "TRANSFERIR PARTIDA (DS / DSi / 3DS)",
@@ -350,14 +352,15 @@ class MainActivity : AppCompatActivity() {
                                             putExtra("host_console_skin", "3DS")
                                         })
                                     }
-                                    4 -> {
+                                    4 -> PrettaDsRomInspector.showRomDetails(this@MainActivity, customName, item.uriString, item.consoleTag)
+                                    5 -> {
                                         val et = EditText(this@MainActivity).apply { setText(customName); PrettaUiKit.applyPixelStyle(this, false) }
                                         AlertDialog.Builder(this@MainActivity).setTitle("NUEVO NOMBRE").setView(et).setPositiveButton("GUARDAR") { _, _ ->
                                             val nt = et.text.toString().trim()
                                             if (nt.isNotEmpty()) { PrettaStore.setStr(this@MainActivity, "custom_title_${item.fileName}", nt); buildSketchUi() }
                                         }.setNegativeButton("CANCELAR", null).show()
                                     }
-                                    5 -> {
+                                    6 -> {
                                         val scIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
                                             action = Intent.ACTION_VIEW
                                             putExtra("shortcut_title", customName); putExtra("shortcut_tag", item.consoleTag); putExtra("shortcut_uri", item.uriString)
@@ -366,9 +369,9 @@ class MainActivity : AppCompatActivity() {
                                         val scInfo = ShortcutInfoCompat.Builder(this@MainActivity, "rom_${item.fileName.hashCode()}").setShortLabel(customName).setIcon(icon).setIntent(scIntent).build()
                                         ShortcutManagerCompat.requestPinShortcut(this@MainActivity, scInfo, null)
                                     }
-                                    6 -> PrettaSaveTransfer.showTransferDialog(this@MainActivity, customName, item.fileName, item.consoleTag)
-                                    7 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "SINCRONIZANDO CON DRIVE...", Toast.LENGTH_SHORT).show() }
-                                    8 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
+                                    7 -> PrettaSaveTransfer.showTransferDialog(this@MainActivity, customName, item.fileName, item.consoleTag)
+                                    8 -> { Thread { PrettaCoreBridge.syncSavesToDrive(this@MainActivity) }.start(); Toast.makeText(this@MainActivity, "SINCRONIZANDO CON DRIVE...", Toast.LENGTH_SHORT).show() }
+                                    9 -> { PrettaStore.games.removeAll { it.uriString == item.uriString }; PrettaStore.saveLibrarySnapshot(this@MainActivity); buildSketchUi() }
                                 }
                                 return@setItems
                             }
