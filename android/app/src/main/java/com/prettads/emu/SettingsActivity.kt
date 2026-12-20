@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import androidx.appcompat.app.AlertDialog
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
