@@ -8,7 +8,7 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Instalar dependencias Linux
         run: sudo apt-get update && sudo apt-get install -y g++ cmake ninja-build libsdl2-dev libgl1-mesa-dev pkg-config zip
       - name: Compilar PrettaDS Linux
@@ -24,7 +24,7 @@ jobs:
           cp PrettaDS dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
           cd dist && zip -r PrettaDS-Linux-x64.zip PrettaDS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-x64
           path: dist/PrettaDS-Linux-x64.zip
@@ -32,7 +32,7 @@ jobs:
   build-windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Instalar compilador cruzado Windows (MinGW-w64) y SDL2 Windows
         run: |
           sudo apt-get update && sudo apt-get install -y mingw-w64 curl zip
@@ -51,7 +51,7 @@ jobs:
           cp PrettaDS.exe $SDL_WIN/bin/SDL2.dll dist/PrettaDS/
           cp -r assets server README.md dist/PrettaDS/
           cd dist && zip -r PrettaDS-Windows-x64.zip PrettaDS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-x64
           path: |
@@ -61,13 +61,13 @@ jobs:
   build-android-bundle:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Empaquetar Proyecto Android APK Listo
         run: |
           mkdir -p dist_android
           cp -r android src external CMakeLists.txt assets server README.md dist_android/
           zip -r PrettaDS-Android-Kit.zip dist_android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-Kit
           path: PrettaDS-Android-Kit.zip
