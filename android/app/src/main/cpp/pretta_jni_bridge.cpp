@@ -105,6 +105,9 @@ static int g_solarLevel = 5;
 static volatile uint16_t g_rumbleStrength = 0;
 static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 32768.0;
+static std::string g_mgbaCorePath;
+static int g_whiteBootFrames = 0;
+static bool g_slot2Swapped = false;
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
 static std::string g_screenLayout = "Left/Right", g_consoleMode = "DS";
 static bool g_bootBiosOnly = false, g_gameLoaded = false, g_builtinFallback = false;
@@ -545,6 +548,12 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
 
     std::lock_guard<std::mutex> coreLk(g_coreMtx);
+    g_whiteBootFrames = 0; g_slot2Swapped = false;
+    if (corePath) {
+        std::string cp(corePath);
+        size_t sl = cp.find_last_of('/');
+        if (sl != std::string::npos) g_mgbaCorePath = cp.substr(0, sl + 1) + "libmgba_libretro_android.so";
+    }
     destroyHwContext();
     if (g_coreHandle) {
         if (p_retro_unload_game) p_retro_unload_game();
@@ -658,7 +667,55 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
         } else {
             p_retro_run();
         }
-        if (++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
+        if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_frameRgba.empty()) {
+        bool allWhite = true;
+        size_t step = g_frameRgba.size() / 64 + 1;
+        for (size_t i = 0; i < g_frameRgba.size(); i += step) {
+            uint32_t px = g_frameRgba[i];
+            if ((px & 0xF8F8F8) != 0xF8F8F8) { allWhite = false; break; }
+        }
+        if (allWhite) g_whiteBootFrames++; else g_whiteBootFrames = 0;
+        if (g_whiteBootFrames > 40) {
+            g_slot2Swapped = true;
+            g_bootBiosOnly = false;
+            g_consoleMode = "GBA";
+            if (p_retro_unload_game) p_retro_unload_game();
+            if (p_retro_deinit) p_retro_deinit();
+            dlclose(g_coreHandle);
+            g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_LAZY);
+            if (g_coreHandle) {
+                p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
+                p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
+                p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
+                p_retro_load_game = (bool(*)(const retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
+                p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
+                auto s_env = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
+                auto s_vid = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
+                auto s_aud = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
+                auto s_inp = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
+                auto s_ist = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
+                if (s_env) s_env(cb_environment);
+                if (s_vid) s_vid(cb_video_refresh);
+                if (s_aud) s_aud(cb_audio_batch);
+                if (s_inp) s_inp(cb_input_poll);
+                if (s_ist) s_ist(cb_input_state);
+                if (p_retro_init) p_retro_init();
+                retro_game_info gi{}; gi.path = g_gbaSlotPath.c_str();
+                std::vector<uint8_t> gbaBuf;
+                FILE* gf = fopen(g_gbaSlotPath.c_str(), "rb");
+                if (gf) {
+                    fseek(gf, 0, SEEK_END); long gsz = ftell(gf); fseek(gf, 0, SEEK_SET);
+                    if (gsz > 0 && gsz < 64 * 1024 * 1024) {
+                        gbaBuf.resize((size_t)gsz);
+                        if (fread(gbaBuf.data(), 1, (size_t)gsz, gf) == (size_t)gsz) { gi.data = gbaBuf.data(); gi.size = gbaBuf.size(); }
+                    }
+                    fclose(gf);
+                }
+                if (p_retro_load_game) p_retro_load_game(&gi);
+            }
+        }
+    }
+    if (++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
             g_rewindTick = 0; size_t sz = p_retro_serialize_size();
             if (sz > 0 && sz < 8 * 1024 * 1024) {
                 std::vector<uint8_t> snap(sz);
