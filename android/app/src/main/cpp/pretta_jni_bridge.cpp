@@ -243,7 +243,9 @@ static bool cb_environment(unsigned cmd, void* data) {
                 return true;
             }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
-            if (k == "citra_resolution_factor") { var->value = "2x"; return true; }
+            if (k == "citra_resolution_factor") { var->value = "1x"; return true; }
+            if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
+            if (k == "citra_layout_option") { var->value = "Default Top-Bottom Screen"; return true; }
             return false;
         }
         case 16: return true; // SET_VARIABLES: 'data' es entrada del core, jamas escribir en ella
