@@ -331,7 +331,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlInit(JNIEn
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlResize(JNIEnv*, jobject, jint w, jint h) { glViewW = w; glViewH = h; glViewport(0, 0, w, h); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEnv*, jobject) {
     if (g_bezelTheme == 1) glClearColor(0.14f, 0.16f, 0.22f, 1.0f); else if (g_bezelTheme == 2) glClearColor(0.22f, 0.12f, 0.18f, 1.0f); else glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glClear(GL_COLOR_BUFFER_BIT);
     std::lock_guard<std::mutex> lk(g_vidMtx);
     if (g_frameW == 0 || g_frameH == 0 || g_frameRgba.empty() || glProg == 0) return;
     glBindTexture(GL_TEXTURE_2D, glTex);

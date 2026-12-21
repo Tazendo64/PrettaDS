@@ -52,7 +52,9 @@ object PrettaCoreBridge {
             "3DS" -> "citra_libretro_android.so"
             else -> "melonds_libretro_android.so"
         }
+        val nativeDir = File(ctx.applicationInfo.nativeLibraryDir)
         val extCores = File(ctx.getExternalFilesDir(null), "cores")
+        for (c in listOf(File(nativeDir, "lib$baseName"), File(nativeDir, baseName))) { if (c.exists() && c.length() > 10000L) return c.absolutePath }
         for (cand in listOf(File(extCores, baseName), File(extCores, "lib$baseName"), File(ctx.applicationInfo.nativeLibraryDir, "lib$baseName"))) {
             if (cand.exists() && cand.length() > 10000L) return cand.absolutePath
         }

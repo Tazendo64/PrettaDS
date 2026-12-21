@@ -445,8 +445,8 @@ class MainActivity : AppCompatActivity() {
             isFocusable = false
         }
         val d = resources.displayMetrics.density
-        val logoLp = FrameLayout.LayoutParams((42 * d).toInt(), (42 * d).toInt(), Gravity.BOTTOM or Gravity.START).apply {
-            setMargins((10 * d).toInt(), 0, 0, (10 * d).toInt())
+        val logoLp = FrameLayout.LayoutParams((42 * d).toInt(), (42 * d).toInt(), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, (14 * d).toInt(), (14 * d).toInt())
         }
         root.addView(cornerLogo, logoLp)
         setContentView(root)
