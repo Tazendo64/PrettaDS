@@ -54,7 +54,7 @@ object PrettaBoxartFetcher {
                     URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
                 )
                 for (nameEnc in candidates) {
-                    val urlStr = "https://thumbnails.https://libretro.com"
+                    val urlStr = "https://thumbnails.libretro.com/$sys/Named_Boxarts/$nameEnc.png"
                     val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 5000; readTimeout = 5000
                         setRequestProperty("User-Agent", "PrettaDS/5.1")
