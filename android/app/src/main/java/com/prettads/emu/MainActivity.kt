@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 4, 0, 2)
         })
         sideNav.addView(TextView(this).apply {
-            text = "V2.1.0 CARBON HONEY"
+            text = "V3.0.0 CARBON HONEY"
             textSize = 9f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
@@ -291,7 +291,7 @@ class MainActivity : AppCompatActivity() {
                     holder.meta.text = if (mins > 0) "${item.consoleTag}$idStr // ${if (mins >= 60) String.format("%.1fH", mins / 60f) else "${mins}M"}" else "${item.consoleTag}$idStr"
 
                     val hex = when (item.consoleTag) { "3DS" -> "#E59A3C"; "GBA" -> "#B87A2E"; "DSi" -> "#D98E32"; else -> "#C9822B" }
-                    val boxBmp = PrettaBoxartFetcher.getCachedBoxart(this@MainActivity, item.title, item.consoleTag) ?: PrettaRomBanner.getIcon(this@MainActivity, item.uriString)
+                    val boxBmp = PrettaBoxartFetcher.getCachedBoxart(this@MainActivity, item.title, item.consoleTag) ?: PrettaRomBanner.getIcon(this@MainActivity, item.uriString, item.consoleTag)
                     if (boxBmp != null) {
                         holder.badge.text = ""; holder.badge.background = BitmapDrawable(resources, boxBmp)
                     } else {

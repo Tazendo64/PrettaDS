@@ -80,6 +80,8 @@ object PrettaCoreBridge {
                 if (it.contains('.')) it else "$it.$ext"
             }
             val outDir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "roms").apply { mkdirs() }
+            val sysRoot = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "system").apply { mkdirs() }
+            listOf("Citra/nand", "Citra/sdmc", "Citra/sysdata", "Citra/config", "melonDS", "mGBA").forEach { File(sysRoot, it).mkdirs() }
             val outFile = File(outDir, safeName)
             if (outFile.exists() && outFile.length() > 0L) return outFile
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
