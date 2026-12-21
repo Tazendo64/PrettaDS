@@ -112,7 +112,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 4, 0, 2)
         })
         sideNav.addView(TextView(this).apply {
-            text = "V2.0.0 CARBON HONEY"
+            text = "V2.0.1 CARBON HONEY"
             textSize = 9f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
@@ -153,6 +153,9 @@ class MainActivity : AppCompatActivity() {
             historyOnly = true; favoritesOnly = false; historyOnly = false; deleteMode = false; selectedToDelete.clear(); buildSketchUi()
         })
 
+        sideNav.addView(navPill("STAR", "PANEL PRETTADS", true) {
+            PrettaCommandPanel.show(this, selectedConsole)
+        })
         sideNav.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) })
 
         sideNav.addView(navPill("HOST", PrettaLocale.t(this@MainActivity, "HOST_SERVER"), false) {
