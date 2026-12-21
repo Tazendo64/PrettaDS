@@ -74,7 +74,7 @@ object PrettaCatalogClient {
         container.addView(topRow)
 
         val webView = WebView(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (activity.resources.displayMetrics.heightPixels * 0.72f).toInt())
             setBackgroundColor(Color.parseColor(PrettaUiKit.BG_DEEP))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
