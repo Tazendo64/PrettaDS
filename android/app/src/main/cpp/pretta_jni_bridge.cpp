@@ -323,7 +323,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer" || k == "citra_use_shader_jit" || k == "citra_use_asynchronous_gpu_emulation") { var->value = "enabled"; return true; }
-            if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
+            if (k == "citra_use_cpu_jit" || k == "citra_use_hw_shader") { var->value = "enabled"; return true; }
+            if (k == "citra_accurate_mul") { var->value = "off"; return true; }
             if (k == "citra_layout_option") {
                 var->value = "Default Top-Bottom";
                 return true;
@@ -415,33 +416,15 @@ static int16_t g_prevL = 0, g_prevR = 0;
 static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
     std::lock_guard<std::mutex> lk(slMtx);
-    double sr = (g_coreSampleRate > 8000.0 && g_coreSampleRate < 96000.0) ? g_coreSampleRate : 32768.0;
-    double step = sr / 44100.0;
-    if (slRing.size() > 16384) {
-        // Descarte suave con crossfade para evitar cualquier tic/chasquido
-        size_t drop = (slRing.size() - 8192) & ~1ULL;
+    size_t samples = frames * 2;
+    if (slRing.size() > 8192) {
+        size_t drop = (slRing.size() - 4096) & ~1ULL;
         slRing.erase(slRing.begin(), slRing.begin() + drop);
-        for (size_t k = 0; k < 32 && k < slRing.size(); ++k) slRing[k] = (int16_t)((slRing[k] * (int)k) / 32);
     }
-    double pos = g_resampFrac;
-    while (pos < (double)frames) {
-        size_t idx = (size_t)pos;
-        double frac = pos - (double)idx;
-        int16_t l0 = (idx == 0) ? g_prevL : data[(idx - 1) * 2];
-        int16_t r0 = (idx == 0) ? g_prevR : data[(idx - 1) * 2 + 1];
-        int16_t l1 = data[idx * 2];
-        int16_t r1 = data[idx * 2 + 1];
-        int16_t outL = softClamp((int32_t)(l0 + (l1 - l0) * frac));
-        int16_t outR = softClamp((int32_t)(r0 + (r1 - r0) * frac));
-        slRing.push_back(outL);
-        slRing.push_back(outR);
-        pos += step;
-    }
-    g_resampFrac = pos - (double)frames;
-    g_prevL = data[(frames - 1) * 2];
-    g_prevR = data[(frames - 1) * 2 + 1];
+    for (size_t i = 0; i < samples; ++i) slRing.push_back(softClamp(data[i]));
     return frames;
 }
+
 static void cb_input_poll(void) {}
 static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port != 0) return 0;
