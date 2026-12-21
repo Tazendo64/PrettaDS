@@ -1,4 +1,4 @@
-# PrettaDS (`v3.0.0`)
+# PrettaDS (`v3.0.1`)
 
 Emulador multiplataforma de código abierto para **Nintendo DS, Nintendo DSi, Nintendo 3DS y Game Boy Advance (GBA)** disponible para **Android, Windows y Linux**, diseñado con estética pixel-art **Carbón & Miel**.
 
@@ -30,7 +30,7 @@ Emulador multiplataforma de código abierto para **Nintendo DS, Nintendo DSi, Ni
 ## Instalación Rápida
 
 1. Descarga el instalador para tu sistema desde **[Tazendo64/PrettaDS Releases](https://github.com/Tazendo64/PrettaDS/releases)**:
-   - **Android:** `PrettaDS-v3.0.0-Android.apk`
-   - **Windows:** `PrettaDS-v3.0.0-Windows.zip`
-   - **Linux:** `PrettaDS-v3.0.0-Linux.tar.gz`
+   - **Android:** `PrettaDS-v3.0.1-Android.apk`
+   - **Windows:** `PrettaDS-v3.0.1-Windows-x64.zip`
+   - **Linux:** `PrettaDS-v3.0.1-Linux-x64.zip`
 2. Abre la app y añade tus juegos locales con **`+ AGREGAR ROMS`** o explora el portal desde **`CATALOGO WEB`**.
