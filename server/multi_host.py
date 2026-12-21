@@ -6,6 +6,7 @@ import urllib.request
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 UDP_PORT = 55435
+CITRA_ROOM_PORT = 24872
 AP_DISCOVERY_PORT = 55436
 HTTP_PORT = 8080
 DNS_PORT = 5353
@@ -307,6 +308,33 @@ class EshopHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+
+rooms_3ds = {}
+def run_3ds_room_server():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("0.0.0.0", CITRA_ROOM_PORT))
+    print(f"[3DS ROOMS] UDP 0.0.0.0:{CITRA_ROOM_PORT}")
+    while True:
+        try:
+            d, addr = s.recvfrom(4096)
+            now = time.time()
+            if d.startswith(b"PRETTA3DS_HELLO|"):
+                p = d.decode("utf-8", errors="ignore").split("|")
+                rid = p[1].strip() if len(p) > 1 and p[1].strip() else "PUBLIC_3DS"
+                rm = rooms_3ds.setdefault(rid, {"name": rid, "peers": {}})
+                rm["peers"][addr] = now
+                s.sendto(f"PRETTA3DS_ACK|{rid}|{len(rm['peers'])}".encode(), addr)
+                continue
+            rm = next((v for v in rooms_3ds.values() if addr in v["peers"]), None)
+            if not rm:
+                rm = rooms_3ds.setdefault("PUBLIC_3DS", {"name": "PUBLIC_3DS", "peers": {}})
+            rm["peers"][addr] = now
+            for peer, ts in list(rm["peers"].items()):
+                if now - ts > 45: del rm["peers"][peer]
+                elif peer != addr: s.sendto(d, peer)
+        except Exception: pass
+
 def run_http_eshop():
     server = HTTPServer(("0.0.0.0", HTTP_PORT), EshopHandler)
     print(f"[ESHOP & SPOTPASS COMMUNITY] HTTP 0.0.0.0:{HTTP_PORT}")
@@ -332,6 +360,7 @@ def run_dns_server():
 if __name__ == "__main__":
     print("=== MULTIEMU COMMUNITY & SELF-HOSTED SERVER ===")
     threading.Thread(target=run_udp_relay, daemon=True).start()
+    threading.Thread(target=run_3ds_room_server, daemon=True).start()
     threading.Thread(target=run_http_eshop, daemon=True).start()
     threading.Thread(target=run_dns_server, daemon=True).start()
     threading.Thread(target=run_universal_ap_beacon, daemon=True).start()

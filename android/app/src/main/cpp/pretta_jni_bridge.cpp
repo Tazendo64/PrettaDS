@@ -1,3 +1,4 @@
+#include <netdb.h>
 #include <android/log.h>
 #include <cstdarg>
 #include <jni.h>
@@ -766,4 +767,43 @@ JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetAudioFill
     std::lock_guard<std::mutex> lk(slMtx);
     return (jint)slRing.size();
 }
+}
+
+static int g_3dsSock = -1;
+extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeJoin3dsRoom(JNIEnv* env, jobject, jstring jH, jint jP, jstring jN, jstring jR) {
+    const char *h = env->GetStringUTFChars(jH, 0), *n = env->GetStringUTFChars(jN, 0), *r = env->GetStringUTFChars(jR, 0);
+    std::string host = h ? h : "127.0.0.1", nick = n ? n : "Player3DS", room = r ? r : "PUBLIC_3DS";
+    if (h) env->ReleaseStringUTFChars(jH, h); if (n) env->ReleaseStringUTFChars(jN, n); if (r) env->ReleaseStringUTFChars(jR, r);
+    if (g_coreHandle) { auto fn = (bool(*)(const char*,uint16_t,const char*,const char*))dlsym(g_coreHandle, "pretta_3ds_net_join"); if (fn) fn(host.c_str(), (uint16_t)jP, nick.c_str(), room.c_str()); }
+    if (g_3dsSock >= 0) close(g_3dsSock);
+    g_3dsSock = socket(AF_INET, SOCK_DGRAM, 0);
+    std::string msg = "Sala lista: " + host + ":" + std::to_string((int)jP) + " [" + room + "]";
+    if (g_3dsSock >= 0) {
+        struct timeval tv{1, 300000}; setsockopt(g_3dsSock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        sockaddr_in dst{}; dst.sin_family = AF_INET; dst.sin_port = htons((uint16_t)jP);
+        if (inet_pton(AF_INET, host.c_str(), &dst.sin_addr) <= 0) { hostent* he = gethostbyname(host.c_str()); if (he && he->h_addr_list[0]) memcpy(&dst.sin_addr, he->h_addr_list[0], he->h_length); }
+        std::string hi = "PRETTA3DS_HELLO|" + room + "|" + nick;
+        sendto(g_3dsSock, hi.c_str(), hi.size(), 0, (sockaddr*)&dst, sizeof(dst));
+        char b[128]{}; sockaddr_in src{}; socklen_t sl = sizeof(src);
+        ssize_t l = recvfrom(g_3dsSock, b, 127, 0, (sockaddr*)&src, &sl);
+        if (l > 0) msg = "Conectado: " + std::string(b, l);
+    }
+    return env->NewStringUTF(msg.c_str());
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLeave3dsRoom(JNIEnv*, jobject) {
+    if (g_coreHandle) { auto fn = (void(*)())dlsym(g_coreHandle, "pretta_3ds_net_leave"); if (fn) fn(); }
+    if (g_3dsSock >= 0) { close(g_3dsSock); g_3dsSock = -1; }
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDiscoverLan3ds(JNIEnv* env, jobject) {
+    int s = socket(AF_INET, SOCK_DGRAM, 0); std::string out = "";
+    if (s >= 0) {
+        int bc = 1; setsockopt(s, SOL_SOCKET, SO_BROADCAST, &bc, sizeof(bc));
+        struct timeval tv{1, 0}; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        sockaddr_in ba{}; ba.sin_family = AF_INET; ba.sin_port = htons(55436); ba.sin_addr.s_addr = INADDR_BROADCAST;
+        sendto(s, "DISCOVER_PRETTADS_AP", 20, 0, (sockaddr*)&ba, sizeof(ba));
+        char b[128]{}; sockaddr_in src{}; socklen_t sl = sizeof(src);
+        if (recvfrom(s, b, 127, 0, (sockaddr*)&src, &sl) > 0) { char ip[INET_ADDRSTRLEN]{}; inet_ntop(AF_INET, &src.sin_addr, ip, sizeof(ip)); out = ip; }
+        close(s);
+    }
+    return env->NewStringUTF(out.c_str());
 }

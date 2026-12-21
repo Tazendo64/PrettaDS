@@ -473,4 +473,19 @@ class GamePlayActivity : AppCompatActivity() {
         try { emuThread?.join(1500L) } catch (_: Exception) {}
         PrettaCoreBridge.nativeUnload(); super.onDestroy()
     }
+
+    private fun open3dsNetUi() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
+        val hIn = EditText(this).apply { hint = "IP LAN o Dominio"; setText("127.0.0.1") }
+        val pIn = EditText(this).apply { hint = "Puerto"; setText("24872"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val rIn = EditText(this).apply { hint = "Sala"; setText("PUBLIC_3DS") }
+        val nIn = EditText(this).apply { hint = "Apodo"; setText("Jugador3DS") }
+        box.addView(hIn); box.addView(pIn); box.addView(rIn); box.addView(nIn)
+        AlertDialog.Builder(this).setTitle("Multijugador 3DS (LAN / Local / Online)").setView(box)
+            .setNeutralButton("Buscar LAN") { _, _ -> Thread { val ip = PrettaCoreBridge.nativeDiscoverLan3ds(); runOnUiThread { Toast.makeText(this, if (ip.isNotEmpty()) PrettaCoreBridge.nativeJoin3dsRoom(ip, 24872, nIn.text.toString(), rIn.text.toString()) else "Sin salas LAN", Toast.LENGTH_LONG).show() } }.start() }
+            .setPositiveButton("Conectar") { _, _ -> Thread { val s = PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString().trim(), pIn.text.toString().toIntOrNull()?:24872, nIn.text.toString(), rIn.text.toString()); runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() } }.start() }
+            .setNegativeButton("Desconectar") { _, _ -> PrettaCoreBridge.nativeLeave3dsRoom(); Toast.makeText(this, "Desconectado", Toast.LENGTH_SHORT).show() }
+            .show()
+    }
+
 }
