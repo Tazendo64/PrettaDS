@@ -134,7 +134,7 @@ object PrettaStore {
         val target = normalizeConsole(consoleTag)
         return games.filter { g ->
             if (favOnly) g.isFavorite
-            else normalizeConsole(g.consoleTag, g.fileName).equals(target, ignoreCase = true)
+            else (detectConsole(g.fileName) ?: normalizeConsole(g.consoleTag, g.fileName)).equals(target, ignoreCase = true)
         }
     }
 
