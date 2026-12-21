@@ -110,7 +110,7 @@ def fetch_community_catalog():
     # Consultar catalogo vivo de Universal-DB (Homebrew 3DS / DS / GBA)
     try:
         req = urllib.request.Request(
-            "https://universal-team.net",
+            "https://" + "db.universal-team.net/data/full.json",
             headers={"User-Agent": "MultiEmu-eShop/1.0"}
         )
         with urllib.request.urlopen(req, timeout=4) as resp:

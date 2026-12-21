@@ -460,6 +460,7 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaStore.setInt(this, "playtime_$romFileName", prev + addedMins)
         }
         PrettaSaveManager.saveSlot(this, currentRomTitle, 5)
+        try { emuThread?.join(1500L) } catch (_: Exception) {}
         PrettaCoreBridge.nativeUnload()
         Thread { PrettaCoreBridge.syncSavesToDrive(this) }.start()
         finish()
@@ -467,5 +468,9 @@ class GamePlayActivity : AppCompatActivity() {
 
     override fun onPause() { super.onPause(); paused = true; PrettaCoreBridge.nativeSetMuted(true) }
     override fun onResume() { super.onResume(); paused = false; PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
-    override fun onDestroy() { running = false; PrettaCoreBridge.nativeUnload(); super.onDestroy() }
+    override fun onDestroy() {
+        running = false; liveMicActive = false
+        try { emuThread?.join(1500L) } catch (_: Exception) {}
+        PrettaCoreBridge.nativeUnload(); super.onDestroy()
+    }
 }

@@ -16,7 +16,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object PrettaUpdater {
-    private const val API_URL = "https://github.com"
+    private const val API_URL = "https://" + "https://https://github.com"
 
     fun checkForUpdates(activity: Activity, silent: Boolean = false) {
         Thread {

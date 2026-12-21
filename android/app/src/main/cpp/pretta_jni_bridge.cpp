@@ -80,7 +80,8 @@ static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
         }
     } else {
         size_t avail = slRing.size();
-        if (avail >= 1024) {
+        if (avail < 2) { slRing.clear(); memset(dst, 0, sizeof(slBufs[0])); }
+        else if (avail >= 1024) {
             for (int i = 0; i < 1024; ++i) { dst[i] = slRing.front(); slRing.pop_front(); }
             slLastL = dst[1022]; slLastR = dst[1023];
         } else {
@@ -235,7 +236,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_resolution_factor") { var->value = "2x"; return true; }
             return false;
         }
-        case 16: if (data) *(bool*)data = false; return true;
+        case 16: return true; // SET_VARIABLES: 'data' es entrada del core, jamas escribir en ella
+        case 17: if (data) *(bool*)data = false; return true; // GET_VARIABLE_UPDATE
         case 32: {
             if (data) {
                 auto* av = (retro_system_av_info*)data;
@@ -322,6 +324,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlInit(JNIEn
     GLuint vs = compileShader(GL_VERTEX_SHADER, VS_SRC); GLuint fs = compileShader(GL_FRAGMENT_SHADER, FS_SRC);
     glProg = glCreateProgram(); glAttachShader(glProg, vs); glAttachShader(glProg, fs); glLinkProgram(glProg);
     glDeleteShader(vs); glDeleteShader(fs);
+    glTexW = 0; glTexH = 0; { std::lock_guard<std::mutex> lk(g_vidMtx); g_frameDirty = true; }
     glGenTextures(1, &glTex); glBindTexture(GL_TEXTURE_2D, glTex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
@@ -402,7 +405,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         dlclose(g_coreHandle); g_coreHandle = nullptr;
     }
 
-    if (corePath && strlen(corePath) > 0) g_coreHandle = dlopen(corePath, RTLD_LAZY);
+    if (corePath && strlen(corePath) > 0) {
+        g_coreHandle = dlopen(corePath, RTLD_LAZY);
+        if (!g_coreHandle) { const char* e = dlerror(); g_lastError = std::string("dlopen fallo: ") + (e ? e : "?"); __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str()); }
+    } else g_lastError = "No se encontro el nucleo (core .so)";
     bool ok = false;
     if (g_coreHandle) {
         p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init"); p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
