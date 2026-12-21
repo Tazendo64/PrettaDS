@@ -197,6 +197,42 @@ void ApplyResponsiveScale(int w, int h, AppState& st) {
     st.uiScaleFactor = scale;
 }
 
+
+static GLuint gCornerLogoTex = 0;
+static void InitCornerLogoTex() {
+    if (gCornerLogoTex) return;
+    SDL_Surface* surf = SDL_LoadBMP("assets/prettads.bmp");
+    if (!surf) return;
+    SDL_Surface* rgba = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(surf);
+    if (!rgba) return;
+    glGenTextures(1, &gCornerLogoTex);
+    glBindTexture(GL_TEXTURE_2D, gCornerLogoTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba->pixels);
+    SDL_FreeSurface(rgba);
+}
+static void DrawCornerLogo(int winH) {
+    InitCornerLogoTex();
+    if (!gCornerLogoTex) return;
+    float sz = 44.0f, pad = 10.0f;
+    float x = pad, y = (float)winH - sz - pad;
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBindTexture(GL_TEXTURE_2D, gCornerLogoTex);
+    glColor4f(1.0f, 1.0f, 1.0f, 0.85f);
+    glBegin(GL_QUADS);
+    glTexCoord2f(0.0f, 0.0f); glVertex2f(x, y);
+    glTexCoord2f(1.0f, 0.0f); glVertex2f(x + sz, y);
+    glTexCoord2f(1.0f, 1.0f); glVertex2f(x + sz, y + sz);
+    glTexCoord2f(0.0f, 1.0f); glVertex2f(x, y + sz);
+    glEnd();
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glDisable(GL_TEXTURE_2D);
+}
+
 int main(int argc, char* argv[]) {
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -840,6 +876,7 @@ int main(int argc, char* argv[]) {
             }
         }
 
+        DrawCornerLogo(h);
         ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
         SDL_Delay(16);

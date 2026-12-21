@@ -438,6 +438,16 @@ class MainActivity : AppCompatActivity() {
         }
         mainCol.addView(grid)
         root.addView(mainCol)
+        val cornerLogo = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.prettads_logo)
+            alpha = 0.85f
+            isClickable = false
+            isFocusable = false
+        }
+        val logoLp = FrameLayout.LayoutParams(dp(42), dp(42), Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(dp(10), 0, 0, dp(10))
+        }
+        root.addView(cornerLogo, logoLp)
         setContentView(root)
     }
 
