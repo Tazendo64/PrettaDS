@@ -6,8 +6,9 @@ add_library(prettads_core SHARED pretta_jni_bridge.cpp)
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(opensles-lib OpenSLES)
-find_library(glesv3-lib GLESv3 EGL EGL)
+find_library(glesv3-lib GLESv3)
+find_library(egl-lib EGL)
 
-target_link_libraries(prettads_core ${log-lib} ${android-lib} ${opensles-lib} ${glesv3-lib} dl)
+target_link_libraries(prettads_core ${log-lib} ${android-lib} ${opensles-lib} ${glesv3-lib} ${egl-lib} dl)
 
 target_compile_options(prettads_core PRIVATE -O3 -ffast-math -fomit-frame-pointer)
