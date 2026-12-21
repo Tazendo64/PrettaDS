@@ -437,7 +437,30 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                     retro_game_info infos[2]{}; infos[0].path = romPath; infos[1].path = g_gbaSlotPath.c_str();
                     ok = p_retro_load_game_special(0, infos, 2);
                 }
-                if (!ok) { retro_game_info info{}; info.path = romPath; ok = p_retro_load_game(&info); }
+                if (!ok) {
+            std::vector<uint8_t> romBuf;
+            if (romPath && romPath[0]) {
+                FILE* rf = fopen(romPath, "rb");
+                if (rf) {
+                    fseek(rf, 0, SEEK_END);
+                    long sz = ftell(rf);
+                    fseek(rf, 0, SEEK_SET);
+                    if (sz > 0 && sz < 512L * 1024L * 1024L) {
+                        romBuf.resize((size_t)sz);
+                        fread(romBuf.data(), 1, (size_t)sz, rf);
+                    }
+                    fclose(rf);
+                }
+            }
+            retro_game_info info{};
+            info.path = romPath;
+            if (!romBuf.empty()) {
+                info.data = romBuf.data();
+                info.size = romBuf.size();
+            }
+            ok = p_retro_load_game(&info);
+            if (!ok) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
+        }
             }
             if (ok && p_retro_get_system_av_info) {
                 retro_system_av_info av{}; p_retro_get_system_av_info(&av);
