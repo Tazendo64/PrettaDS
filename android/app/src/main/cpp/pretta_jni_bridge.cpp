@@ -154,21 +154,18 @@ static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
             dst[i] = slLastL; dst[i + 1] = slLastR;
         }
     } else {
-        size_t avail = slRing.size();
-        if (avail < 2) { slRing.clear(); memset(dst, 0, sizeof(slBufs[0])); }
-        else if (avail >= 1024) {
-            for (int i = 0; i < 1024; ++i) { dst[i] = slRing.front(); slRing.pop_front(); }
-            slLastL = dst[1022]; slLastR = dst[1023];
-        } else {
-            // Interpolacion suave cuando quedan pocas muestras para evitar chasquidos
-            size_t pairs = avail / 2;
-            for (size_t i = 0; i < 512; ++i) {
-                size_t srcPair = (i * pairs) / 512;
-                dst[i * 2] = slRing[srcPair * 2];
-                dst[i * 2 + 1] = slRing[srcPair * 2 + 1];
-            }
-            slRing.clear();
-            slLastL = dst[1022]; slLastR = dst[1023];
+        size_t avail = slRing.size() & ~1ULL;
+        size_t take = avail > 1024 ? 1024 : avail;
+        for (size_t i = 0; i < take; ++i) {
+            dst[i] = slRing.front();
+            slRing.pop_front();
+        }
+        if (take >= 2) { slLastL = dst[take - 2]; slLastR = dst[take - 1]; }
+        for (size_t i = take; i < 1024; i += 2) {
+            slLastL = (int16_t)((slLastL * 31) / 32);
+            slLastR = (int16_t)((slLastR * 31) / 32);
+            dst[i] = slLastL;
+            dst[i + 1] = slLastR;
         }
     }
     (*bq)->Enqueue(bq, dst, sizeof(slBufs[0]));
@@ -324,7 +321,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer" || k == "citra_use_shader_jit" || k == "citra_use_asynchronous_gpu_emulation") { var->value = "enabled"; return true; }
             if (k == "citra_use_cpu_jit" || k == "citra_use_hw_shader") { var->value = "enabled"; return true; }
-            if (k == "citra_accurate_mul") { var->value = "off"; return true; }
+            if (k == "citra_accurate_mul" || k == "citra_use_vsync_new" || k == "citra_enable_audio_stretching") { var->value = "disabled"; return true; }
             if (k == "citra_layout_option") {
                 var->value = "Default Top-Bottom";
                 return true;
@@ -417,7 +414,7 @@ static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
     std::lock_guard<std::mutex> lk(slMtx);
     size_t samples = frames * 2;
-    if (slRing.size() > 8192) {
+    if (slRing.size() > 16384) {
         size_t drop = (slRing.size() - 4096) & ~1ULL;
         slRing.erase(slRing.begin(), slRing.begin() + drop);
     }
