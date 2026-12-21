@@ -42,9 +42,9 @@ object PrettaStore {
         return when {
             u == "3DS" || f.endsWith(".3ds") || f.endsWith(".cia") || f.endsWith(".cci") || f.endsWith(".cxi") -> "3DS"
             u == "DSI" || f.endsWith(".dsi") -> "DSi"
-            u == "DS" || u == "NDS" || f.endsWith(".nds") -> "DS"
+            u == "DS" || u == "NDS" || f.endsWith(".nds") -> "NDS"
             u == "GBA" || f.endsWith(".gba") || f.endsWith(".agb") -> "GBA"
-            else -> "DS"
+            else -> "NDS"
         }
     }
 

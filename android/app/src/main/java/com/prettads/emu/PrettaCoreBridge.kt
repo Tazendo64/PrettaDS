@@ -62,6 +62,7 @@ object PrettaCoreBridge {
     fun prepareLocalRom(ctx: Context, uriStr: String, consoleTag: String): File? {
         PrettaBiosManager.syncFromCommonFolders(ctx)
         if (uriStr.startsWith("BIOS_BOOT")) return File("BIOS_BOOT_MODE")
+        if (uriStr.startsWith("file://")) { val f = File(android.net.Uri.parse(uriStr).path ?: ""); if (f.exists() && f.length() > 0L) return f }
         
         
         return try {

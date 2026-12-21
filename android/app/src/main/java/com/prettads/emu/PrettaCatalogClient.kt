@@ -112,7 +112,7 @@ object PrettaCatalogClient {
                 }
                 conn.inputStream.use { inp -> FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) } }
                 val fUri = Uri.fromFile(dest).toString()
-                val added = PrettaStore.importAndExtractUri(activity, fUri, "NDS")
+                val cTag = PrettaStore.normalizeConsole("", fileName); val added = PrettaStore.importAndExtractUri(activity, fUri, cTag)
                 activity.runOnUiThread {
                     Toast.makeText(activity, if (added > 0) "LISTO EN BIBLIOTECA: $fileName" else "DESCARGADO: $fileName", Toast.LENGTH_LONG).show()
                 }

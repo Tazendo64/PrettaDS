@@ -52,7 +52,7 @@ class GamePlayActivity : AppCompatActivity() {
         gameKey = title.replace(Regex("[^a-zA-Z0-9]"), "_")
 
         if (uriStr.isEmpty()) {
-            Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Error al cargar ROM (${PrettaCoreBridge.nativeGetLastError()})", Toast.LENGTH_LONG).show()
             finish(); return
         }
         showAnimatedLoadingSplash(title, tag, uriStr, slot2Uri)
@@ -119,7 +119,7 @@ class GamePlayActivity : AppCompatActivity() {
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {
-                    Toast.makeText(this, "Error al cargar ROM, por favor seleccione un archivo válido", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Error al cargar ROM (${PrettaCoreBridge.nativeGetLastError()})", Toast.LENGTH_LONG).show()
                     finish()
                 } else {
                     bannerBox.animate().translationX(120f).alpha(0f).setDuration(200L).withEndAction { showGameScreen(title, tag) }.start()
