@@ -134,17 +134,26 @@ static int glViewW = 0, glViewH = 0;
 static const char* VS_SRC = R"(#version 300 es
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec2 aUv;
+layout(location=2) in vec2 aLocal;
 out vec2 vUv;
-void main(){ vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); })";
+out vec2 vLocal;
+void main(){ vUv = aUv; vLocal = aLocal; gl_Position = vec4(aPos, 0.0, 1.0); })";
 
 static const char* FS_SRC = R"(#version 300 es
 precision mediump float;
 in vec2 vUv;
+in vec2 vLocal;
 out vec4 fragColor;
 uniform sampler2D uTex;
 uniform int uMode;
 uniform vec2 uSize;
+uniform vec2 uPanelAspect;
 void main(){
+    vec2 p = (vLocal - 0.5) * uPanelAspect;
+    vec2 halfBox = 0.5 * uPanelAspect - vec2(0.032);
+    vec2 q = abs(p) - halfBox;
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.032;
+    if (dist > 0.0) discard;
     vec4 col = texture(uTex, vUv);
     if (uMode == 1) {
         vec2 g = fract(vUv * uSize);
@@ -152,7 +161,8 @@ void main(){
     } else if (uMode == 2) {
         col.rgb *= 0.85 + 0.15 * sin(vUv.y * uSize.y * 6.28318);
     }
-    fragColor = vec4(col.rgb, 1.0);
+    float edgeAA = 1.0 - smoothstep(-0.004, 0.0, dist);
+    fragColor = vec4(col.rgb * edgeAA, 1.0);
 })";
 
 static GLuint compileShader(GLenum type, const char* src) {
@@ -346,17 +356,61 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
         }
         g_frameDirty = false;
     }
-    float aspectTex = (float)g_frameW / (float)g_frameH;
-    float aspectView = (glViewH > 0) ? ((float)glViewW / (float)glViewH) : aspectTex;
-    float sx = 1.0f, sy = 1.0f;
-    if (aspectView > aspectTex) sx = aspectTex / aspectView; else sy = aspectView / aspectTex;
-    const float verts[] = { -sx, sy, 0.f, 0.f, -sx, -sy, 0.f, 1.f, sx, sy, 1.f, 0.f, sx, -sy, 1.f, 1.f };
     glUseProgram(glProg);
     glUniform1i(glGetUniformLocation(glProg, "uMode"), g_shaderMode);
     glUniform2f(glGetUniformLocation(glProg, "uSize"), (float)g_frameW, (float)g_frameH);
-    glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), verts); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), verts + 2);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    GLint locAsp = glGetUniformLocation(glProg, "uPanelAspect");
+
+    auto drawPanel = [&](float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1) {
+        float pw = (x1 - x0) * (float)(glViewW > 0 ? glViewW : 1);
+        float ph = (y1 - y0) * (float)(glViewH > 0 ? glViewH : 1);
+        float pa = (ph > 1.0f) ? (pw / ph) : 1.0f;
+        glUniform2f(locAsp, pa > 1.0f ? pa : 1.0f, pa > 1.0f ? 1.0f : (1.0f / (pa > 0.01f ? pa : 1.0f)));
+        const float qv[] = {
+            x0, y1, u0, v0, 0.f, 0.f,
+            x0, y0, u0, v1, 0.f, 1.f,
+            x1, y1, u1, v0, 1.f, 0.f,
+            x1, y0, u1, v1, 1.f, 1.f
+        };
+        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(2);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float), qv);
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float), qv + 2);
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float), qv + 4);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    };
+
+    float aspectView = (glViewH > 0) ? ((float)glViewW / (float)glViewH) : 1.77f;
+    bool isDual = (g_consoleMode != "GBA" && g_frameH >= g_frameW);
+    if (!isDual) {
+        float aspectTex = (float)g_frameW / (float)g_frameH;
+        float sx = 1.0f, sy = 1.0f;
+        if (aspectView > aspectTex) sx = aspectTex / aspectView; else sy = aspectView / aspectTex;
+        drawPanel(-sx, -sy, sx, sy, 0.f, 0.f, 1.f, 1.f);
+    } else if (g_screenLayout == "Left/Right") {
+        // Dos pantallas lado a lado con espacio central de bisagra
+        float gap = 0.032f;
+        float panelAsp = (float)g_frameW / ((float)g_frameH * 0.5f);
+        float totalAsp = (panelAsp * 2.0f);
+        float sx = 0.96f, sy = 0.96f;
+        if (aspectView > totalAsp) sx = (totalAsp / aspectView) * 0.96f;
+        else sy = (aspectView / totalAsp) * 0.96f;
+        float vTop0 = g_swapScreens ? 0.5f : 0.0f, vTop1 = g_swapScreens ? 1.0f : 0.5f;
+        float vBot0 = g_swapScreens ? 0.0f : 0.5f, vBot1 = g_swapScreens ? 0.5f : 1.0f;
+        drawPanel(-sx, -sy, -gap * 0.5f, sy, 0.f, vTop0, 1.f, vTop1);
+        drawPanel(gap * 0.5f, -sy, sx, sy, 0.f, vBot0, 1.f, vBot1);
+    } else {
+        // Dos pantallas verticales (arriba/abajo) con espacio central de bisagra
+        float gap = 0.042f;
+        float panelAsp = (float)g_frameW / ((float)g_frameH * 0.5f);
+        float totalAsp = panelAsp * 0.5f;
+        float sx = 0.96f, sy = 0.96f;
+        if (aspectView > totalAsp) sx = (totalAsp / aspectView) * 0.96f;
+        else sy = (aspectView / totalAsp) * 0.96f;
+        float vTop0 = g_swapScreens ? 0.5f : 0.0f, vTop1 = g_swapScreens ? 1.0f : 0.5f;
+        float vBot0 = g_swapScreens ? 0.0f : 0.5f, vBot1 = g_swapScreens ? 0.5f : 1.0f;
+        drawPanel(-sx, gap * 0.5f, sx, sy, 0.f, vTop0, 1.f, vTop1);
+        drawPanel(-sx, -sy, sx, -gap * 0.5f, 0.f, vBot0, 1.f, vBot1);
+    }
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetShaderMode(JNIEnv*, jobject, jint m) { g_shaderMode = m; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; }
