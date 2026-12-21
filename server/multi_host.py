@@ -150,7 +150,7 @@ def download_from_google_drive(drive_url, filename):
     if not file_id:
         return False, "Enlace o ID de Drive invalido"
 
-    dl_url = f"https://google.com{file_id}&export=download&confirm=t"
+    dl_url = f"https://db.universal-team.net/data/full.json"
     dest_path = f"/data/data/com.termux/files/home/PrettaDS/roms/{filename}"
     try:
         req = urllib.request.Request(dl_url, headers={"User-Agent": "Mozilla/5.0"})
