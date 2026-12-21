@@ -2,6 +2,8 @@
 #include <cstdarg>
 #include <jni.h>
 #include <GLES3/gl3.h>
+#include <EGL/egl.h>
+#include <sys/stat.h>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
 #include <dlfcn.h>
@@ -22,6 +24,68 @@ struct retro_system_av_info {
 
 static void* g_coreHandle = nullptr;
 static std::mutex g_vidMtx;
+static std::mutex g_coreMtx;
+struct retro_hw_render_callback {
+    unsigned context_type;
+    void (*context_reset)(void);
+    uintptr_t (*get_current_framebuffer)(void);
+    void* (*get_proc_address)(const char* sym);
+    bool depth; bool stencil; bool bottom_left_origin;
+    unsigned version_major; unsigned version_minor;
+    bool cache_context;
+    void (*context_destroy)(void);
+    bool debug_context;
+};
+static retro_hw_render_callback g_hwCb{};
+static bool g_hwEnabled = false;
+static EGLDisplay g_eglDisp = EGL_NO_DISPLAY;
+static EGLContext g_eglCtx = EGL_NO_CONTEXT;
+static EGLSurface g_eglSurf = EGL_NO_SURFACE;
+static GLuint g_hwFbo = 0, g_hwTex = 0, g_hwRbo = 0;
+static int g_hwW = 800, g_hwH = 480;
+
+static uintptr_t hw_get_fbo(void) { return (uintptr_t)g_hwFbo; }
+static void* hw_get_proc(const char* sym) { return (void*)eglGetProcAddress(sym); }
+
+static void initHwContext(int w, int h) {
+    if (g_eglCtx != EGL_NO_CONTEXT) return;
+    g_hwW = w > 0 ? w : 800; g_hwH = h > 0 ? h : 480;
+    g_eglDisp = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    eglInitialize(g_eglDisp, nullptr, nullptr);
+    const EGLint cfgAttr[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
+    EGLConfig cfg; EGLint nCfg = 0;
+    eglChooseConfig(g_eglDisp, cfgAttr, &cfg, 1, &nCfg);
+    const EGLint ctxAttr[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
+    g_eglCtx = eglCreateContext(g_eglDisp, cfg, EGL_NO_CONTEXT, ctxAttr);
+    const EGLint pbufAttr[] = { EGL_WIDTH, g_hwW, EGL_HEIGHT, g_hwH, EGL_NONE };
+    g_eglSurf = eglCreatePbufferSurface(g_eglDisp, cfg, pbufAttr);
+    eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+    glGenFramebuffers(1, &g_hwFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
+    glGenTextures(1, &g_hwTex);
+    glBindTexture(GL_TEXTURE_2D, g_hwTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_hwW, g_hwH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_hwTex, 0);
+    glGenRenderbuffers(1, &g_hwRbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, g_hwRbo);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, g_hwW, g_hwH);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, g_hwRbo);
+}
+
+static void destroyHwContext() {
+    if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT) {
+        eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        if (g_hwFbo) { glDeleteFramebuffers(1, &g_hwFbo); g_hwFbo = 0; }
+        if (g_hwTex) { glDeleteTextures(1, &g_hwTex); g_hwTex = 0; }
+        if (g_hwRbo) { glDeleteRenderbuffers(1, &g_hwRbo); g_hwRbo = 0; }
+        eglMakeCurrent(g_eglDisp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        eglDestroySurface(g_eglDisp, g_eglSurf);
+        eglDestroyContext(g_eglDisp, g_eglCtx);
+    }
+    g_eglSurf = EGL_NO_SURFACE; g_eglCtx = EGL_NO_CONTEXT; g_hwEnabled = false;
+}
 static std::vector<uint32_t> g_frameRgba;
 static unsigned g_frameW = 0, g_frameH = 0;
 static bool g_frameDirty = false;
@@ -205,6 +269,15 @@ static void android_retro_log(int level, const char* fmt, ...) {
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
+        case 14: {
+            if (!data) return false;
+            auto* hw = (retro_hw_render_callback*)data;
+            hw->get_current_framebuffer = hw_get_fbo;
+            hw->get_proc_address = hw_get_proc;
+            g_hwCb = *hw;
+            g_hwEnabled = true;
+            return true;
+        }
         case 9:  if (data) *(const char**)data = g_sysDir.c_str(); return true;
         case 31: if (data) *(const char**)data = g_saveDir.c_str(); return true;
         case 3:  if (data) *(bool*)data = true; return true;
@@ -233,6 +306,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
             if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
+            if (k == "mgba_use_bios") { var->value = "OFF"; return true; }
+            if (k == "mgba_skip_bios") { var->value = "ON"; return true; }
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer" || k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
@@ -261,6 +336,22 @@ static bool cb_environment(unsigned cmd, void* data) {
 
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data || width == 0 || height == 0) return;
+    if (data == (const void*)(intptr_t)-1 && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
+        eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
+        std::lock_guard<std::mutex> lk(g_vidMtx);
+        g_frameW = width; g_frameH = height;
+        g_frameRgba.resize((size_t)width * (size_t)height);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
+        // Invertir verticalmente resultado de glReadPixels
+        for (unsigned y = 0; y < height / 2; ++y) {
+            uint32_t* r1 = g_frameRgba.data() + y * width;
+            uint32_t* r2 = g_frameRgba.data() + (height - 1 - y) * width;
+            for (unsigned x = 0; x < width; ++x) std::swap(r1[x], r2[x]);
+        }
+        g_frameDirty = true;
+        return;
+    }
     std::lock_guard<std::mutex> lk(g_vidMtx);
     g_frameW = width; g_frameH = height;
     g_frameRgba.resize(width * height);
@@ -453,6 +544,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     g_rewindRing.clear(); g_rewindTick = 0;
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
 
+    std::lock_guard<std::mutex> coreLk(g_coreMtx);
+    destroyHwContext();
     if (g_coreHandle) {
         if (p_retro_unload_game) p_retro_unload_game();
         if (p_retro_deinit) p_retro_deinit();
@@ -484,7 +577,12 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             p_retro_set_environment(cb_environment); p_retro_set_video_refresh(cb_video_refresh);
             p_retro_set_audio_sample(cb_audio_sample); p_retro_set_audio_sample_batch(cb_audio_batch);
             p_retro_set_input_poll(cb_input_poll); p_retro_set_input_state(cb_input_state);
-            p_retro_init();
+            mkdir((g_sysDir + "/sdmc").c_str(), 0777);
+    mkdir((g_sysDir + "/nand").c_str(), 0777);
+    mkdir((g_sysDir + "/sysdata").c_str(), 0777);
+    mkdir((g_saveDir + "/sdmc").c_str(), 0777);
+    mkdir((g_saveDir + "/nand").c_str(), 0777);
+    p_retro_init();
             if (g_bootBiosOnly) {
                 if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
                     retro_game_info infos[2]{};
@@ -528,7 +626,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         }
     }
-    if (!ok) { g_builtinFallback = true; ok = true; }
+    if (ok && g_hwEnabled) {
+        initHwContext(800, 480);
+        if (g_hwCb.context_reset) g_hwCb.context_reset();
+    }
     g_gameLoaded = ok;
     initOpenSL((int)g_sampleRate);
     env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
@@ -537,7 +638,9 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> coreLk(g_coreMtx);
     if (!g_gameLoaded) return;
+    if (g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
     if (!g_builtinFallback && p_retro_run) {
         if (g_runAheadFrames > 0 && p_retro_serialize_size && p_retro_serialize && p_retro_unserialize) {
             size_t rsz = p_retro_serialize_size();
