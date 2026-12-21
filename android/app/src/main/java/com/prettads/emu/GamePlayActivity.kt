@@ -57,11 +57,7 @@ class GamePlayActivity : AppCompatActivity() {
         gameKey = title.replace(Regex("[^a-zA-Z0-9]"), "_")
 
         if (uriStr.isEmpty()) {
-            AlertDialog.Builder(this)
-                            .setTitle("Error al iniciar ($realTag)")
-                            .setMessage("Archivo: ${romFile?.name ?: title}\nNúcleo: ${File(coreSo).name}\n${PrettaCoreBridge.nativeGetLastError()}")
-                            .setPositiveButton("OK") { _, _ -> finish() }
-                            .show()
+            Toast.makeText(this, "URI de ROM vacía", Toast.LENGTH_SHORT).show()
             finish(); return
         }
         showAnimatedLoadingSplash(title, tag, uriStr, slot2Uri)
