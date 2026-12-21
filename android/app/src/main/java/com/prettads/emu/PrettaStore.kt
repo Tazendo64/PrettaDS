@@ -176,7 +176,7 @@ object PrettaStore {
     fun addSingleFileUriWithFallback(ctx: Context, uriStr: String, fallbackConsole: String): Boolean {
         val uri = android.net.Uri.parse(uriStr)
         val name = resolveDisplayName(ctx, uri)
-        val rawTag = detectConsole(name) ?: fallbackConsole
+        val rawTag = detectConsole(name) ?: detectConsole(uri.toString()) ?: fallbackConsole
         val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
         val cleanTitle = name.substringBeforeLast(".")
         games.removeAll { it.uriString == uriStr }

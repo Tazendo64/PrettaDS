@@ -46,6 +46,10 @@ class MainActivity : AppCompatActivity() {
                 added += PrettaStore.importAndExtractUri(this, u.toString(), selectedConsole)
             }
             Toast.makeText(this, if (added > 0) "$added JUEGO(S) AGREGADOS" else "SIN ARCHIVOS VALIDOS", Toast.LENGTH_SHORT).show()
+            if (added > 0 && PrettaStore.games.isNotEmpty()) {
+                selectedConsole = PrettaStore.normalizeConsole(PrettaStore.games[0].consoleTag, PrettaStore.games[0].fileName)
+                favoritesOnly = false; historyOnly = false
+            }
             buildSketchUi()
         }
     }
@@ -112,7 +116,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 4, 0, 2)
         })
         sideNav.addView(TextView(this).apply {
-            text = "V2.0.1 CARBON HONEY"
+            text = "V2.1.0 CARBON HONEY"
             textSize = 9f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
