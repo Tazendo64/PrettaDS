@@ -124,7 +124,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         val backBtn = TextView(this).apply {
             text = PrettaLocale.t(this@SettingsActivity, "BACK"); textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
-            setTextColor(Color.parseColor("#12100C")); setPadding(22, 12, 22, 12)
+            setTextColor(Color.parseColor("#12100C")); setPadding(28, 16, 28, 16)
             background = PrettaUiKit.accentPillDrawable(16f); PrettaUiKit.attachPressBounce(this)
             setOnClickListener { finish() }
         }
@@ -139,7 +139,7 @@ class SettingsActivity : AppCompatActivity() {
         })
         titleCol.addView(TextView(this).apply {
             text = PrettaLocale.t(this@SettingsActivity, "SETTINGS_SUB")
-            textSize = 10f; PrettaUiKit.applyPixelStyle(this, false); setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
+            textSize = 13f; PrettaUiKit.applyPixelStyle(this, false); setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
         })
         header.addView(titleCol)
         root.addView(header)
@@ -166,11 +166,11 @@ class SettingsActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = 14 }
             }
             txtCol.addView(TextView(this).apply { text = title; textSize = 12.5f; PrettaUiKit.applyPixelStyle(this, true); setTextColor(Color.WHITE) })
-            txtCol.addView(TextView(this).apply { text = sub; textSize = 10f; PrettaUiKit.applyPixelStyle(this, false); setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED)); setPadding(0, 3, 0, 0) })
+            txtCol.addView(TextView(this).apply { text = sub; textSize = 13f; PrettaUiKit.applyPixelStyle(this, false); setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED)); setPadding(0, 3, 0, 0) })
             card.addView(txtCol)
 
             val pill = TextView(this).apply {
-                text = btnText; textSize = 11f; PrettaUiKit.applyPixelStyle(this, true)
+                text = btnText; textSize = 13f; PrettaUiKit.applyPixelStyle(this, true)
                 setTextColor(Color.parseColor("#12100C")); setPadding(20, 11, 20, 11)
                 background = PrettaUiKit.accentPillDrawable(14f)
             }
