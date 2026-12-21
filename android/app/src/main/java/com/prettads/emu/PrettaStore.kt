@@ -35,6 +35,19 @@ object PrettaStore {
     fun getStr(ctx: Context, key: String, def: String) = getPrefs(ctx).getString(key, def) ?: def
     fun setStr(ctx: Context, key: String, v: String) = getPrefs(ctx).edit().putString(key, v).apply()
 
+    
+    fun normalizeConsole(raw: String, fileName: String = ""): String {
+        val u = raw.trim().uppercase()
+        val f = fileName.lowercase()
+        return when {
+            u == "3DS" || f.endsWith(".3ds") || f.endsWith(".cia") || f.endsWith(".cci") || f.endsWith(".cxi") -> "3DS"
+            u == "DSI" || f.endsWith(".dsi") -> "DSi"
+            u == "DS" || u == "NDS" || f.endsWith(".nds") -> "DS"
+            u == "GBA" || f.endsWith(".gba") || f.endsWith(".agb") -> "GBA"
+            else -> "DS"
+        }
+    }
+
     fun detectConsole(name: String): String? {
         val low = name.lowercase()
         return when {
