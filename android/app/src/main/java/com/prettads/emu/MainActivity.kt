@@ -112,7 +112,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 4, 0, 2)
         })
         sideNav.addView(TextView(this).apply {
-            text = "V1.8.0 CARBON HONEY"
+            text = "V2.0.0 CARBON HONEY"
             textSize = 9f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))

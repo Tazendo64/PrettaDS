@@ -115,7 +115,18 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetRunAhead(PrettaStore.getInt(this, "run_ahead_frames", 0))
             PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
             val rPath = if (romFile?.path == "BIOS_BOOT_MODE") "BIOS_BOOT_MODE" else (romFile?.absolutePath ?: "")
-            val loaded = if (rPath.isNotEmpty()) PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir) else false
+            val loaded = if (rPath.isNotEmpty()) {
+            var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+            if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
+                val alt = File(applicationInfo.nativeLibraryDir, "libdesmume_libretro_android.so").absolutePath
+                if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
+            }
+            if (!ok && tag.uppercase() == "GBA") {
+                val alt = File(applicationInfo.nativeLibraryDir, "libgpsp_libretro_android.so").absolutePath
+                if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
+            }
+            ok
+        } else false
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!loaded) {
