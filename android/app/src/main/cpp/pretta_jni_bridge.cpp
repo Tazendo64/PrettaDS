@@ -302,7 +302,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" ||
                 k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" ||
                 k == "melonds_jit_fast_memory" ||
-                k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
+                k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_use_linear_filter") {
                 var->value = "enabled"; return true;
             }
             if (k == "melonds_console_mode") { var->value = g_consoleMode.c_str(); return true; }
@@ -321,6 +321,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer" || k == "citra_use_shader_jit" || k == "citra_use_asynchronous_gpu_emulation") { var->value = "enabled"; return true; }
             if (k == "citra_use_cpu_jit" || k == "citra_use_hw_shader") { var->value = "enabled"; return true; }
+            if (k == "citra_is_new_3ds") { var->value = "disabled"; return true; }
+            if (k == "citra_resolution_factor") { var->value = "1x (Native)"; return true; }
+            if (k == "citra_texture_filter") { var->value = "none"; return true; }
             if (k == "citra_accurate_mul" || k == "citra_use_vsync_new" || k == "citra_enable_audio_stretching") { var->value = "disabled"; return true; }
             if (k == "citra_layout_option") {
                 var->value = "Default Top-Bottom";
@@ -352,11 +355,15 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
         g_frameW = width; g_frameH = height;
         g_frameRgba.resize((size_t)width * (size_t)height);
         glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
-        // Invertir verticalmente resultado de glReadPixels
+        static std::vector<uint32_t> tmpRow;
+        tmpRow.resize(width);
+        size_t rowBytes = (size_t)width * sizeof(uint32_t);
         for (unsigned y = 0; y < height / 2; ++y) {
-            uint32_t* r1 = g_frameRgba.data() + y * width;
-            uint32_t* r2 = g_frameRgba.data() + (height - 1 - y) * width;
-            for (unsigned x = 0; x < width; ++x) std::swap(r1[x], r2[x]);
+            uint32_t* r1 = g_frameRgba.data() + (size_t)y * width;
+            uint32_t* r2 = g_frameRgba.data() + (size_t)(height - 1 - y) * width;
+            memcpy(tmpRow.data(), r1, rowBytes);
+            memcpy(r1, r2, rowBytes);
+            memcpy(r2, tmpRow.data(), rowBytes);
         }
         g_frameDirty = true;
         return;
