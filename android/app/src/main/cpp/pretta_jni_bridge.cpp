@@ -46,11 +46,12 @@ struct retro_hw_render_callback {
 };
 static retro_hw_render_callback g_hwCb{};
 static bool g_hwEnabled = false;
+static bool g_skipVideo = false;
 static EGLDisplay g_eglDisp = EGL_NO_DISPLAY;
 static EGLContext g_eglCtx = EGL_NO_CONTEXT;
 static EGLSurface g_eglSurf = EGL_NO_SURFACE;
 static GLuint g_hwFbo = 0, g_hwTex = 0, g_hwRbo = 0;
-static int g_hwW = 800, g_hwH = 480;
+static int g_hwW = 400, g_hwH = 480;
 
 static uintptr_t hw_get_fbo(void) { return (uintptr_t)g_hwFbo; }
 static void* hw_get_proc(const char* sym) { return (void*)eglGetProcAddress(sym); }
@@ -350,7 +351,7 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
     if (!data || width == 0 || height == 0) return;
     if (data == (const void*)(intptr_t)-1 && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
         static uint32_t g_hwReadCounter = 0;
-        if ((++g_hwReadCounter & 1u) != 0u) return;
+        if (g_skipVideo) return;
         eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
         std::lock_guard<std::mutex> lk(g_vidMtx);
@@ -657,7 +658,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 info.data = romBuf.data();
                 info.size = romBuf.size();
             }
-            if (g_hwEnabled) { initHwContext(800, 480); if (g_hwCb.context_reset) g_hwCb.context_reset(); }
+            if (g_hwEnabled) { initHwContext(400, 480); if (g_hwCb.context_reset) g_hwCb.context_reset(); }
             ok = p_retro_load_game(&info);
             if (!ok) {
                 g_lastError = "retro_load_game=false | core=" + std::string(corePath ? corePath : "") +
@@ -677,7 +678,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         }
     }
     if (g_hwEnabled) {
-        initHwContext(800, 480);
+        initHwContext(400, 480);
         if (g_hwCb.context_reset) g_hwCb.context_reset();
     }
     g_gameLoaded = ok;
@@ -706,7 +707,15 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
                 p_retro_run();
             }
         } else {
-            p_retro_run();
+            if (g_consoleMode == "3DS") {
+                g_skipVideo = true;
+                p_retro_run();
+                g_skipVideo = false;
+                p_retro_run();
+            } else {
+                g_skipVideo = false;
+                p_retro_run();
+            }
         }
         if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_frameRgba.empty()) {
         bool allWhite = true;
