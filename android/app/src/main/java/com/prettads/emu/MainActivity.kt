@@ -71,6 +71,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
+        val bl = java.io.File(filesDir, "last_boot.log")
+        if (bl.exists()) {
+            val txtLog = bl.readText()
+            bl.delete()
+            if (txtLog.contains("CRASH") || txtLog.contains("PREP")) {
+                AlertDialog.Builder(this).setTitle("Diagnóstico de Arranque").setMessage(txtLog.take(1500)).setPositiveButton("OK", null).show()
+            }
+        }
         super.onResume()
         buildSketchUi()
     }

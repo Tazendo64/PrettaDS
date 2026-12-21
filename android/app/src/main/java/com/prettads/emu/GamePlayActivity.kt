@@ -41,6 +41,11 @@ class GamePlayActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val bootLog = File(filesDir, "last_boot.log")
+        bootLog.writeText("START title=${intent.getStringExtra("rom_title")} tag=${intent.getStringExtra("rom_tag")} uri=${intent.getStringExtra("rom_uri")}\n")
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            bootLog.appendText("CRASH: ${e.stackTraceToString()}\n")
+        }
         window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"

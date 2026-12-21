@@ -8,6 +8,17 @@
 #include <jni.h>
 #include <GLES3/gl3.h>
 #include <EGL/egl.h>
+
+#include <signal.h>
+static std::string g_bootLogPath;
+static void pretta_sig_handler(int sig) {
+    if (!g_bootLogPath.empty()) {
+        FILE* f = fopen(g_bootLogPath.c_str(), "a");
+        if (f) { fprintf(f, "NATIVE_SIGNAL_CRASH: sig=%d console=%s err=%s\n", sig, g_consoleMode.c_str(), g_lastError.c_str()); fclose(f); }
+    }
+    _exit(128 + sig);
+}
+
 #include <sys/stat.h>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
@@ -543,7 +554,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     const char* sysDir = env->GetStringUTFChars(jSysDir, nullptr);
     const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
 
-    g_sysDir = sysDir; g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
+    g_sysDir = sysDir;
+    g_bootLogPath = g_sysDir + "/../last_boot.log";
+    struct sigaction sa{}; sa.sa_handler = pretta_sig_handler; sigemptyset(&sa.sa_mask); sa.sa_flags = SA_RESETHAND;
+    sigaction(SIGSEGV, &sa, nullptr); sigaction(SIGABRT, &sa, nullptr); g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
     g_bootBiosOnly = (romPath && strcmp(romPath, "BIOS_BOOT_MODE") == 0);
     g_sampleRate = 32768.0;
     g_rewindRing.clear(); g_rewindTick = 0;
