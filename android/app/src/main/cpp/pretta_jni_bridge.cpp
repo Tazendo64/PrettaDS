@@ -292,8 +292,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto* var = (retro_variable*)data;
             if (!var->key) return false;
             std::string k(var->key);
+            if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
             if (k == "melonds_boot_directly") { var->value = g_bootBiosOnly ? "disabled" : "enabled"; return true; }
-            if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" || k == "melonds_threaded_renderer" ||
+            if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" ||
                 k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" ||
                 k == "melonds_jit_fast_memory" ||
                 k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_is_new_3ds" || k == "citra_use_linear_filter") {
@@ -301,9 +302,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             }
             if (k == "melonds_console_mode") { var->value = g_consoleMode.c_str(); return true; }
             if (k == "melonds_screen_layout") {
-                if (g_swapScreens && g_screenLayout == "Left/Right") var->value = "Right/Left";
-                else if (g_swapScreens && g_screenLayout == "Top/Bottom") var->value = "Bottom/Top";
-                else var->value = g_screenLayout.c_str();
+                var->value = "Top/Bottom";
                 return true;
             }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
@@ -315,9 +314,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer" || k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
             if (k == "citra_layout_option") {
-                if (g_screenLayout == "Hybrid") var->value = "Large Screen, Small Screen";
-                else if (g_screenLayout == "Top/Bottom") var->value = "Default Top-Bottom";
-                else var->value = "Side by Side";
+                var->value = "Default Top-Bottom";
                 return true;
             }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
