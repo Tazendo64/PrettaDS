@@ -349,6 +349,8 @@ static bool cb_environment(unsigned cmd, void* data) {
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data || width == 0 || height == 0) return;
     if (data == (const void*)(intptr_t)-1 && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
+        static uint32_t g_hwReadCounter = 0;
+        if ((++g_hwReadCounter & 1u) != 0u) return;
         eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
         std::lock_guard<std::mutex> lk(g_vidMtx);
@@ -754,7 +756,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             }
         }
     }
-    if (++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
+    if (g_consoleMode != "3DS" && ++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
             g_rewindTick = 0; size_t sz = p_retro_serialize_size();
             if (sz > 0 && sz < 8 * 1024 * 1024) {
                 std::vector<uint8_t> snap(sz);
