@@ -52,7 +52,11 @@ class GamePlayActivity : AppCompatActivity() {
         gameKey = title.replace(Regex("[^a-zA-Z0-9]"), "_")
 
         if (uriStr.isEmpty()) {
-            Toast.makeText(this, "Error al cargar ROM (${PrettaCoreBridge.nativeGetLastError()})", Toast.LENGTH_LONG).show()
+            AlertDialog.Builder(this)
+                            .setTitle("Error al iniciar ($realTag)")
+                            .setMessage("Archivo: ${romFile?.name ?: title}\nNúcleo: ${File(coreSo).name}\n${PrettaCoreBridge.nativeGetLastError()}")
+                            .setPositiveButton("OK") { _, _ -> finish() }
+                            .show()
             finish(); return
         }
         showAnimatedLoadingSplash(title, tag, uriStr, slot2Uri)

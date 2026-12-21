@@ -627,7 +627,14 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 info.data = romBuf.data();
                 info.size = romBuf.size();
             }
+            if (g_hwEnabled) { initHwContext(800, 480); if (g_hwCb.context_reset) g_hwCb.context_reset(); }
             ok = p_retro_load_game(&info);
+            if (!ok) {
+                g_lastError = "retro_load_game=false | core=" + std::string(corePath ? corePath : "") +
+                              " | rom=" + std::string(romPath ? romPath : "") +
+                              " | buf=" + std::to_string(romBuf.size()) +
+                              " | hw=" + std::to_string(g_hwEnabled ? 1 : 0);
+            }
             if (!ok) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
         }
             }
@@ -637,7 +644,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         }
     }
-    if (ok && g_hwEnabled) {
+    if (g_hwEnabled) {
         initHwContext(800, 480);
         if (g_hwCb.context_reset) g_hwCb.context_reset();
     }
