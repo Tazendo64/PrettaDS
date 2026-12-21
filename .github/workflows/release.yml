@@ -52,12 +52,12 @@ jobs:
             KS_ALIAS=prettads; KS_PASS=prettads123
           fi
           "$BT/zipalign" -v -p 4 "$APK_IN" aligned.apk
-          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias "$KS_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --out PrettaDS-v3.0.2-Android.apk aligned.apk
+          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias "$KS_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --out PrettaDS-v3.0.3-Android.apk aligned.apk
 
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Android-APK
-          path: android/PrettaDS-v3.0.2-Android.apk
+          path: android/PrettaDS-v3.0.3-Android.apk
 
   build-windows-exe:
     runs-on: windows-latest
@@ -80,11 +80,11 @@ jobs:
         shell: msys2 {0}
         run: |
           windres assets/prettads.rc -O coff -o prettads_res.o && g++ -std=c++20 -fpermissive -O2 -Isrc -Iexternal/imgui -Iexternal/imgui/backends -I/mingw64/include/SDL2 src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp prettads_res.o -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows
-          zip -r PrettaDS-v3.0.2-Windows-x64.zip PrettaDS.exe cores assets
+          zip -r PrettaDS-v3.0.3-Windows-x64.zip PrettaDS.exe cores assets
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Windows-Installer
-          path: PrettaDS-v3.0.2-Windows-x64.zip
+          path: PrettaDS-v3.0.3-Windows-x64.zip
 
   build-linux-zip:
     runs-on: ubuntu-latest
@@ -100,11 +100,11 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
           g++ -std=c++20 -fpermissive -O2 -Isrc -Iexternal/imgui -Iexternal/imgui/backends -I/usr/include/SDL2 src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp -o PrettaDS -lSDL2 -lGL -ldl -lpthread
-          cp assets/PrettaDS.desktop . && zip -r PrettaDS-v3.0.2-Linux-x64.zip PrettaDS cores assets PrettaDS.desktop
+          cp assets/PrettaDS.desktop . && zip -r PrettaDS-v3.0.3-Linux-x64.zip PrettaDS cores assets PrettaDS.desktop
       - uses: actions/upload-artifact@v5
         with:
           name: PrettaDS-Linux-Installer
-          path: PrettaDS-v3.0.2-Linux-x64.zip
+          path: PrettaDS-v3.0.3-Linux-x64.zip
 
   publish-release:
     needs: [build-android-apk, build-windows-exe, build-linux-zip]
