@@ -10,6 +10,7 @@
 #include <EGL/egl.h>
 
 #include <signal.h>
+extern std::string g_consoleMode, g_lastError;
 static std::string g_bootLogPath;
 static void pretta_sig_handler(int sig) {
     if (!g_bootLogPath.empty()) {
