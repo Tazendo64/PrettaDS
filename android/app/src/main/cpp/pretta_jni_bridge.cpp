@@ -409,9 +409,12 @@ static void cb_audio_sample(int16_t l, int16_t r) {
     if (slRing.size() < 8192) { slRing.push_back(softClamp(l)); slRing.push_back(softClamp(r)); }
 }
 
+static double g_coreSampleRate = 32768.0;
+static double g_resampFrac = 0.0;
+static int16_t g_prevL = 0, g_prevR = 0;
 static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
-    std::lock_guard<std::mutex> lk(g_slMtx);
+    std::lock_guard<std::mutex> lk(slMtx);
     double sr = (g_coreSampleRate > 8000.0 && g_coreSampleRate < 96000.0) ? g_coreSampleRate : 32768.0;
     double step = sr / 44100.0;
     if (slRing.size() > 16384) {
