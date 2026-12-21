@@ -427,7 +427,7 @@ class MainActivity : AppCompatActivity() {
                             PrettaStore.saveLibrarySnapshot(this@MainActivity)
                             startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
                                 putExtra("rom_title", customName)
-                                putExtra("rom_tag", item.consoleTag)
+                                putExtra("rom_tag", PrettaStore.detectConsole(item.fileName) ?: item.consoleTag)
                                 putExtra("rom_uri", item.uriString)
                                 putExtra("slot2_uri", PrettaStore.getStr(this@MainActivity, "slot2_${item.fileName}", ""))
                             })
