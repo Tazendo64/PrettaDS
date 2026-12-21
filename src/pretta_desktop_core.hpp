@@ -147,7 +147,7 @@ namespace PrettaDesktopCore {
         p_set_env = (void(*)(bool(*)(unsigned,void*)))PRETTA_SYM(g_lib, "retro_set_environment");
         p_set_vid = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))PRETTA_SYM(g_lib, "retro_set_video_refresh");
         p_set_aud = (void(*)(void(*)(int16_t,int16_t)))PRETTA_SYM(g_lib, "retro_set_audio_sample");
-        p_set_aud_b = (size_t(*)(size_t(*)(const int16_t*,size_t)))PRETTA_SYM(g_lib, "retro_set_audio_sample_batch");
+        p_set_aud_b = (void(*)(size_t(*)(const int16_t*,size_t)))PRETTA_SYM(g_lib, "retro_set_audio_sample_batch");
         p_set_poll = (void(*)(void(*)()))PRETTA_SYM(g_lib, "retro_set_input_poll");
         p_set_inp = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))PRETTA_SYM(g_lib, "retro_set_input_state");
         p_load = (bool(*)(const desk_retro_game_info*))PRETTA_SYM(g_lib, "retro_load_game");
