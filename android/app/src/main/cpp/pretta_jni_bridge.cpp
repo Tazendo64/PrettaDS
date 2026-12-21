@@ -10,15 +10,6 @@
 #include <EGL/egl.h>
 
 #include <signal.h>
-extern std::string g_consoleMode, g_lastError;
-static std::string g_bootLogPath;
-static void pretta_sig_handler(int sig) {
-    if (!g_bootLogPath.empty()) {
-        FILE* f = fopen(g_bootLogPath.c_str(), "a");
-        if (f) { fprintf(f, "NATIVE_SIGNAL_CRASH: sig=%d console=%s err=%s\n", sig, g_consoleMode.c_str(), g_lastError.c_str()); fclose(f); }
-    }
-    _exit(128 + sig);
-}
 
 #include <sys/stat.h>
 #include <SLES/OpenSLES.h>
@@ -125,6 +116,14 @@ static double g_sampleRate = 32768.0;
 static std::string g_mgbaCorePath;
 static int g_whiteBootFrames = 0;
 static bool g_slot2Swapped = false;
+static std::string g_bootLogPath;
+static void pretta_sig_handler(int sig) {
+    if (!g_bootLogPath.empty()) {
+        FILE* f = fopen(g_bootLogPath.c_str(), "a");
+        if (f) { fprintf(f, "NATIVE_SIGNAL_CRASH: sig=%d console=%s err=%s\n", sig, g_consoleMode.c_str(), g_lastError.c_str()); fclose(f); }
+    }
+    _exit(128 + sig);
+}
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
 static std::string g_screenLayout = "Left/Right", g_consoleMode = "DS";
 static bool g_bootBiosOnly = false, g_gameLoaded = false, g_builtinFallback = false;
