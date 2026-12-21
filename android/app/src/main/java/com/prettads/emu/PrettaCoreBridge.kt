@@ -92,6 +92,21 @@ object PrettaCoreBridge {
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
                 outFile.outputStream().use { out -> inp.copyTo(out) }
             }
+            if (outFile.exists() && outFile.length() > 0L && safeName.endsWith(".zip", ignoreCase = true)) {
+                java.util.zip.ZipInputStream(outFile.inputStream()).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val en = entry.name.substringAfterLast('/')
+                        val el = en.lowercase()
+                        if (!entry.isDirectory && (el.endsWith(".gba") || el.endsWith(".3ds") || el.endsWith(".cci") || el.endsWith(".cxi") || el.endsWith(".3dsx") || el.endsWith(".nds") || el.endsWith(".dsi"))) {
+                            val extFile = File(outDir, en.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                            if (!extFile.exists() || extFile.length() == 0L) extFile.outputStream().use { out -> zis.copyTo(out) }
+                            if (extFile.exists() && extFile.length() > 0L) return extFile
+                        }
+                        entry = zis.nextEntry
+                    }
+                }
+            }
             if (outFile.exists() && outFile.length() > 0L) outFile else null
         } catch (_: Exception) {
             null

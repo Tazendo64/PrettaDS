@@ -103,7 +103,8 @@ class GamePlayActivity : AppCompatActivity() {
         Thread {
             val romFile = PrettaCoreBridge.prepareLocalRom(this, uriStr, tag)
             val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
-            val coreSo = PrettaCoreBridge.resolveCoreSo(this, tag)
+            val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
+            val coreSo = PrettaCoreBridge.resolveCoreSo(this, realTag)
             val sysDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }.absolutePath
             val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
 
