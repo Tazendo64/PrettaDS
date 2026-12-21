@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PRETTADS // PORTAL NUBE</title><style>
+*{box-sizing:border-box;font-family:'Courier New',Consolas,monospace;letter-spacing:.04em}
+body{margin:0;background:#0B0D11;color:#FFF;padding:18px}.wrap{max-width:1160px;margin:0 auto}
+.top{background:linear-gradient(180deg,#181B23,#12141B);border:2px solid #382E22;border-radius:16px;padding:18px 22px;margin-bottom:16px}
+.brand{font-size:22px;font-weight:bold;color:#F5B95D}.sub{font-size:11px;color:#9499A6;margin-top:4px}
+.pill{background:linear-gradient(90deg,#E59A3C,#F5B95D);color:#12100C;font-weight:bold;border:none;border-radius:12px;padding:10px 16px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-block}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tab{background:#181B23;color:#FFF;border:2px solid #382E22;border-radius:12px;padding:10px 16px;cursor:pointer;font-size:12px;font-weight:bold}
+.tab.active{background:linear-gradient(90deg,#E59A3C,#F5B95D);color:#12100C;border-color:#F5B95D}
+input[type=text]{background:#14171F;border:2px solid #382E22;border-radius:12px;color:#FFF;padding:11px 14px;font-size:12px;width:100%;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:linear-gradient(180deg,#181B23,#12141B);border:2px solid #382E22;border-radius:16px;padding:16px;display:flex;flex-direction:column;justify-content:space-between}
+.tag{display:inline-block;background:#231E17;border:1px solid #E59A3C;color:#F5B95D;font-size:10px;font-weight:bold;padding:3px 8px;border-radius:8px;margin-bottom:8px}
+.title{font-size:13px;font-weight:bold;word-break:break-word;margin-bottom:6px}.meta{font-size:11px;color:#9499A6;margin-bottom:12px}
+</style></head><body><div class="wrap">
+<div class="top"><div class="brand">PRETTADS // PORTAL NUBE ROMFILES</div><div class="sub" id="stats">CARGANDO...</div></div>
+<div class="tabs"><button class="tab active" onclick="setTab('ALL',this)">TODAS</button><button class="tab" onclick="setTab('NDS',this)">NINTENDO DS</button><button class="tab" onclick="setTab('DSi',this)">NINTENDO DSi</button><button class="tab" onclick="setTab('3DS',this)">NINTENDO 3DS</button><button class="tab" onclick="setTab('GBA',this)">GBA</button></div>
+<input type="text" id="q" placeholder="BUSCAR ROM POR NOMBRE..." oninput="render()"><div class="grid" id="grid"></div></div>
+<script>let ALL=[],CUR='ALL';fetch('catalog.json').then(r=>r.json()).then(d=>{ALL=d;render();});
+function setTab(t,el){CUR=t;document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));el.classList.add('active');render();}
+function render(){const q=document.getElementById('q').value.toLowerCase();const f=ALL.filter(x=>(CUR==='ALL'||x.console===CUR)&&(!q||x.title.toLowerCase().includes(q)));
+document.getElementById('stats').textContent=f.length+' ROM(S) MOSTRADAS DE '+ALL.length+' TOTALES // BACKBLAZE B2';
+document.getElementById('grid').innerHTML=f.slice(0,500).map(x=>`<div class="card"><div><span class="tag">${x.console}</span><div class="title">${x.title}</div><div class="meta">${x.size_mb} MB // ${x.file}</div></div><a class="pill" href="${x.url}" download>DESCARGAR ROM</a></div>`).join('');}</script></body></html>
