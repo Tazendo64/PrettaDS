@@ -20,7 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object PrettaCatalogClient {
-    const val DEFAULT_PORTAL_URL = "http://localhost:8090"
+    const val DEFAULT_PORTAL_URL = "https://prettads.is-a.dev"
 
     fun configureCatalogUrl(activity: Activity, onSaved: () -> Unit = {}) {
         val cur = PrettaStore.getStr(activity, "custom_catalog_url", DEFAULT_PORTAL_URL)
