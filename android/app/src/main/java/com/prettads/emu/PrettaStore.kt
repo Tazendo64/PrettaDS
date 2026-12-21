@@ -51,10 +51,10 @@ object PrettaStore {
     fun detectConsole(name: String): String? {
         val low = name.lowercase()
         return when {
-            low.endsWith(".gba") -> "GBA"
+            low.endsWith(".gba") || low.endsWith(".agb") -> "GBA"
             low.endsWith(".nds") -> "NDS"
             low.endsWith(".dsi") || low.endsWith(".app") -> "DSi"
-            low.endsWith(".3ds") || low.endsWith(".cci") -> "3DS"
+            low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".cxi") || low.endsWith(".3dsx") || low.endsWith(".cia") -> "3DS"
             else -> null
         }
     }
@@ -131,7 +131,11 @@ object PrettaStore {
 
 
     fun filteredGames(consoleTag: String, favOnly: Boolean): List<GameRom> {
-        return games.filter { g -> if (favOnly) g.isFavorite else (g.consoleTag.equals(consoleTag, ignoreCase = true) || (consoleTag == "NDS" && g.consoleTag.equals("DS", true))) }
+        val target = normalizeConsole(consoleTag)
+        return games.filter { g ->
+            if (favOnly) g.isFavorite
+            else normalizeConsole(g.consoleTag, g.fileName).equals(target, ignoreCase = true)
+        }
     }
 
 
@@ -177,10 +181,32 @@ object PrettaStore {
         val uri = android.net.Uri.parse(uriStr)
         val name = resolveDisplayName(ctx, uri)
         val rawTag = detectConsole(name) ?: detectConsole(uri.toString()) ?: fallbackConsole
-        val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
-        val cleanTitle = name.substringBeforeLast(".")
-        games.removeAll { it.uriString == uriStr }
-        games.add(0, GameRom(cleanTitle, name, tag, uriStr, "", false))
+        val tag = normalizeConsole(rawTag, name)
+        val cleanTitle = if (name.contains(".")) name.substringBeforeLast(".") else name
+        var finalUri = uriStr
+        var finalName = name
+        try {
+            val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
+            val safeName = if (name.contains(".")) name else "$name.${tag.lowercase()}"
+            val dest = java.io.File(romsDir, safeName)
+            if (uri.scheme == "file" && uri.path != null) {
+                val srcFile = java.io.File(uri.path!!)
+                if (srcFile.exists()) {
+                    finalUri = android.net.Uri.fromFile(srcFile).toString()
+                    finalName = srcFile.name
+                }
+            } else {
+                ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                    java.io.FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) }
+                }
+                if (dest.exists() && dest.length() > 0L) {
+                    finalUri = android.net.Uri.fromFile(dest).toString()
+                    finalName = dest.name
+                }
+            }
+        } catch (_: Exception) {}
+        games.removeAll { it.uriString == finalUri || it.uriString == uriStr }
+        games.add(0, GameRom(cleanTitle, finalName, tag, finalUri, "", false))
         saveLibrarySnapshot(ctx)
         return true
     }
