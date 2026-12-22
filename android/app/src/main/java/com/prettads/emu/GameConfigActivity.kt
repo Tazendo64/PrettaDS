@@ -195,7 +195,7 @@ class GameConfigActivity : AppCompatActivity() {
                                     renderTab()
                                 }
                                 1 -> {
-                                    val gbaGames = PrettaStore.allGames.filter {
+                                    val gbaGames = PrettaStore.filteredGames("ALL", false).filter {
                                         it.consoleTag.equals("GBA", true) || it.fileName.lowercase().endsWith(".gba")
                                     }
                                     val items = mutableListOf("Buscar archivo .gba en dispositivo...")
