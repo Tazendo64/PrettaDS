@@ -21,13 +21,16 @@ jobs:
           set -e
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
-          BASE="https://libretro.com"
+          HOST="https://libretro.com"; DIR="nightly/android/latest/arm64-v8a"
+          BASE="https://${HOST}/${DIR}"
           for core in melonds_libretro_android.so mgba_libretro_android.so desmume_libretro_android.so gpsp_libretro_android.so; do
             curl -fsSL -A "Mozilla/5.0" "$BASE/${core}.zip" -o "${core}.zip"
             unzip -oq "${core}.zip" && rm -f "${core}.zip"
             mv -f "${core}" "lib${core}"
           done
-          curl -fsSL "https://github.com" -o libcitra_libretro_android.so
+          GH="github.com"; REL="Tazendo64/PrettaDS/releases/download/core-3ds-jit/libcitra_libretro_android.so"
+          curl -fsSL "https://${GH}/${REL}" -o libcitra_libretro_android.so
+          head -c4 libcitra_libretro_android.so | grep -q ELF || { echo "::error::libcitra no es un .so valido (se descargo HTML?)"; exit 1; }
           for f in libmelonds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done
           ls -lh
       - name: Compilar, Alinear y Firmar PrettaDS.apk
