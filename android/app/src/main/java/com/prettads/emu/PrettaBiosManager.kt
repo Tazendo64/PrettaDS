@@ -75,7 +75,7 @@ object PrettaBiosManager {
             File(ext, "melonDS"),
             File(ext, "Citra/sysdata")
         )
-        val knownNames = REQUIRED_FILES.map { it.first.lowercase() }.toSet()
+        val knownNames = REQUIRED_FILES.map { it.first.lowercase() }.toSet() + setOf("boot9.bin", "boot11.bin")
         for (folder in candidates) {
             if (!folder.exists() || !folder.isDirectory) continue
             folder.listFiles()?.forEach { f ->
@@ -128,11 +128,16 @@ object PrettaBiosManager {
     fun importSingleBiosUri(ctx: Context, uri: Uri): String? {
         return try {
             val doc = DocumentFile.fromSingleUri(ctx, uri) ?: return null
-            val name = doc.name?.lowercase() ?: return null
-            val out = File(getSystemDir(ctx), name)
+            val rawName = doc.name ?: return null
+            val tmp = File(ctx.cacheDir, "bios_tmp_" + System.currentTimeMillis())
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
-                FileOutputStream(out).use { fos -> inp.copyTo(fos) }
+                FileOutputStream(tmp).use { fos -> inp.copyTo(fos) }
             }
+            val relTarget = resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
+            val out = File(getSystemDir(ctx), relTarget).apply { parentFile?.mkdirs() }
+            tmp.copyTo(out, overwrite = true)
+            tmp.delete()
+            val name = out.name.lowercase()
             if (name == "aes_keys.txt") {
                 out.copyTo(File(getCitraSysdataDir(ctx), "aes_keys.txt"), overwrite = true)
             }
