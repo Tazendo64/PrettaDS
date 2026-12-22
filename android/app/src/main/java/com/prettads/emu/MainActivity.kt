@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 4, 0, 2)
         })
         sideNav.addView(TextView(this).apply {
-            text = "V3.3.8 CARBON HONEY"
+            text = "V3.3.9 CARBON HONEY"
             textSize = 9f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
@@ -345,7 +345,7 @@ class MainActivity : AppCompatActivity() {
                                         startActivity(Intent(this@MainActivity, GamePlayActivity::class.java).apply {
                                             putExtra("rom_title", customName + " (DS SLOT-2)")
                                             putExtra("rom_tag", "NDS")
-                                            putExtra("rom_uri", "BIOS_BOOT")
+                                            putExtra("rom_uri", "BIOS_BOOT_MODE")
                                             putExtra("slot2_uri", item.uriString)
                                         })
                                     }
