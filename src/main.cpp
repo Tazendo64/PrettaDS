@@ -356,14 +356,14 @@ int main(int argc, char* argv[]) {
         }
 
         // Mantener viva la red incluso en menus (anti-caida/reconexion)
+        static bool wasOnline = false;
         if (state.lan.mode != NetMode::Offline) {
             state.lan.TickAntiDrop();
             state.lan.PollNetwork();
             static int netHb = 0;
             if (++netHb >= 10) { netHb = 0; state.lan.SendInputs(LibretroCore::virtualButtons[0] ? 1 : 0, state.roomCode); }
             // Heartbeat de sesion verificada (servidor) + autosave al detectar caida
-            static int srvHb = 0; static bool wasNetUp = false;
-            wasNetUp = true;
+            static int srvHb = 0;
             if (!state.lan.sessionToken.empty() && ++srvHb >= 300) { // ~5s
                 srvHb = 0;
                 std::string q = std::string("/api/verified/heartbeat?token=") + state.lan.sessionToken + "&room=" + state.roomCode + "&romHash=" + std::to_string(state.lan.localRomHash);
@@ -373,11 +373,14 @@ int main(int argc, char* argv[]) {
                     state.lan.securityStatus = "Anti-caida: conexion/sesion inestable, SRAM guardada. Reintenta heartbeat.";
                 }
             }
+            wasOnline = true;
         } else {
             // si estaba en red y paso a offline por failover/desconexion, guardar SRAM una vez
-            static bool wasOnline = false;
-            if (wasOnline && state.core.gameRunning) state.core.SaveSRAM();
-            wasOnline = (state.lan.mode != NetMode::Offline);
+            if (wasOnline && state.core.gameRunning) {
+                state.core.SaveSRAM();
+                state.statusMsg = "Anti-caida: sesion de red cerrada, SRAM guardada.";
+            }
+            wasOnline = false;
         }
 
         if (state.core.gameRunning) {
