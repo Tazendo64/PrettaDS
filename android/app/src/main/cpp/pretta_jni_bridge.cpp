@@ -318,9 +318,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             std::string k(var->key);
             if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
             if (k == "melonds_boot_mode") { var->value = g_bootBiosOnly ? "native" : "direct"; return true; }
-            if (k == "melonds_firmware_nds_path") { var->value = fileExists(g_sysDir + "/firmware.bin") ? "firmware.bin" : "none"; return true; }
-            if (k == "melonds_firmware_dsi_path") { var->value = fileExists(g_sysDir + "/dsi_firmware.bin") ? "dsi_firmware.bin" : "none"; return true; }
-            if (k == "melonds_nand_dsi_path") { var->value = fileExists(g_sysDir + "/dsi_nand.bin") ? "dsi_nand.bin" : "none"; return true; }
+            if (k == "melonds_firmware_nds_path") { var->value = access((g_sysDir + "/firmware.bin").c_str(), F_OK) == 0 ? "firmware.bin" : "none"; return true; }
+            if (k == "melonds_firmware_dsi_path") { var->value = access((g_sysDir + "/dsi_firmware.bin").c_str(), F_OK) == 0 ? "dsi_firmware.bin" : "none"; return true; }
+            if (k == "melonds_nand_dsi_path") { var->value = access((g_sysDir + "/dsi_nand.bin").c_str(), F_OK) == 0 ? "dsi_nand.bin" : "none"; return true; }
             if (k == "melonds_boot_directly") {
                 FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
                 FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
@@ -792,8 +792,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         } else {
             bool isDsi = (romStr == "BIOS_BOOT_DSI");
             bool ready = isDsi
-                ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
-                : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
+                ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && access((g_sysDir + "/dsi_firmware.bin").c_str(), F_OK) == 0 && access((g_sysDir + "/dsi_nand.bin").c_str(), F_OK) == 0)
+                : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && access((g_sysDir + "/firmware.bin").c_str(), F_OK) == 0);
             if (ready) {
                 std::vector<uint8_t> stub(0x4000, 0);
                 memcpy(stub.data(), "PRETTADS", 8);
