@@ -121,7 +121,7 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
             PrettaCoreBridge.nativeSetRunAhead(PrettaStore.getInt(this, "run_ahead_frames", 0))
             PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
-            val rPath = if (romUri.startsWith("BIOS_BOOT_")) romUri else (romFile?.absolutePath ?: "")
+            val rPath = if ((intent.getStringExtra("rom_uri") ?: "").startsWith("BIOS_BOOT_")) (intent.getStringExtra("rom_uri") ?: "") else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
             var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
