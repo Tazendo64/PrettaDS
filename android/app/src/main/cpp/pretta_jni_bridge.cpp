@@ -466,6 +466,7 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
     if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
 
+}
 
 extern "C" {
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlInit(JNIEnv*, jobject) {
