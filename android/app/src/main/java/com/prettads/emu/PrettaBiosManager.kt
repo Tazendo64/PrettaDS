@@ -65,6 +65,18 @@ object PrettaBiosManager {
     fun syncFromCommonFolders(ctx: Context) {
         ensureCitraSystemFiles(ctx)
         val sysDir = getSystemDir(ctx)
+            val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms")
+            romsDir.listFiles()?.forEach { rf ->
+                if (rf.isFile) {
+                    val rel = resolveTargetRelativePath(rf.name, rf.length())
+                    if (rel != null) {
+                        val dest = java.io.File(sysDir, rel).apply { parentFile?.mkdirs() }
+                        if (!dest.exists() || dest.length() != rf.length()) {
+                            rf.copyTo(dest, overwrite = true)
+                        }
+                    }
+                }
+            }
         val citraDir = getCitraSysdataDir(ctx)
         val ext = Environment.getExternalStorageDirectory()
         val candidates = listOf(
@@ -184,7 +196,7 @@ object PrettaBiosManager {
     fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
         val low = origName.lowercase()
         return when {
-            (low.contains("nand") || sizeBytes > 100_000_000L) -> "dsi_nand.bin"
+            (low == "nand.bin" || low.contains("nand") || sizeBytes > 100_000_000L) -> "dsi_nand.bin"
             low.contains("arm9") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot9.bin"
             low.contains("arm11") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot11.bin"
             low.contains("boot9") -> "sysdata/boot9.bin"
