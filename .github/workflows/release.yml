@@ -22,24 +22,14 @@ jobs:
         with:
           gradle-version: '8.5'
       - name: Descargar Nucleos Libretro ARM64
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
-          HOST="buildbot.""libretro.com"; DIR="nightly/android/latest/arm64-v8a"
-          BASE="https://${HOST}/${DIR}"
-          for core in melonds_libretro_android.so mgba_libretro_android.so desmume_libretro_android.so gpsp_libretro_android.so; do
-            (curl --retry 3 --retry-delay 2 -fsSL -A "Mozilla/5.0" "$BASE/${core}.zip" -o "${core}.zip" && unzip -oq "${core}.zip" && rm -f "${core}.zip" && mv -f "${core}" "lib${core}") || true
+          GH="github.com"
+          REL="Tazendo64/PrettaDS/releases/download/cores-arm64"
+          for so in libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libdesmume_libretro_android.so libgpsp_libretro_android.so; do
+            curl --retry 3 --retry-delay 2 -fsSL "https://${GH}/${REL}/${so}" -o "${so}" || true
           done
-          GH="github.com"; REL="Tazendo64/PrettaDS/releases/download/core-3ds-jit/libcitra_libretro_android.so"
-          curl --retry 4 --retry-delay 3 -fsSL "https://${GH}/${REL}" -o libcitra_libretro_android.so
-          if [ ! -s libmelonds_libretro_android.so ] || [ ! -s libmgba_libretro_android.so ]; then
-            echo "Buildbot no disponible; descargando nucleos desde release propio cores-arm64..."
-            for so in libmelonds_libretro_android.so libmgba_libretro_android.so libdesmume_libretro_android.so libgpsp_libretro_android.so; do
-              curl -fsSL "https://${GH}/Tazendo64/PrettaDS/releases/download/cores-arm64/${so}" -o "${so}" || true
-            done
-          fi
           for f in libmelonds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done
           ls -lh
       - name: Instalar NDK y CMake fijados en build.gradle
