@@ -147,11 +147,6 @@ object PrettaStore {
             val realTag = detectConsoleFromName(g.title + " " + g.uriStr, g.consoleTag)
             if (favOnly) g.isFavorite else realTag.equals(target, ignoreCase = true)
         }
-    }.filter { g ->
-            if (favOnly) g.isFavorite
-            else normalizeConsole(detectConsole(g.fileName) ?: g.consoleTag, g.fileName).equals(target, ignoreCase = true)
-        }
-    }
 
 
     fun addSingleFileUri(ctx: Context, uriStr: String): Boolean {
