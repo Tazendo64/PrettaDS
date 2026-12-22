@@ -51,7 +51,6 @@ jobs:
           KS_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
           KS_PASS_SECRET: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -e
           gradle assembleRelease --no-daemon
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           APK_IN=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
