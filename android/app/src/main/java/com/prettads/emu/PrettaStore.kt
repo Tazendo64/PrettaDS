@@ -160,138 +160,138 @@ object PrettaStore {
             games.add(GameRom(name.substringBeforeLast("."), name, tag, uriStr, "", false))
         }
         return true
-    }
-
-
+    
     fun addFolderUri(ctx: Context, uriStr: String) {
-        val prev = getStr(ctx, "saved_folders_v1", "").lines().filter { it.isNotEmpty() && it != uriStr }.toMutableList()
-        prev.add(uriStr)
-        setStr(ctx, "saved_folders_v1", prev.joinToString("\n"))
-    }
-
-
-    fun resolveDisplayName(ctx: Context, uri: android.net.Uri): String {
-        try {
-            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) {
-                        val n = c.getString(idx)
-                        if (!n.isNullOrBlank()) return n
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-        val docName = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, uri)?.name
-        if (!docName.isNullOrBlank()) return docName
-        return uri.lastPathSegment?.substringAfterLast('/') ?: "Juego_ROM"
-    }
-
-    fun addSingleFileUriWithFallback(ctx: Context, uriStr: String, fallbackConsole: String): Boolean {
-        val uri = android.net.Uri.parse(uriStr)
-        val name = resolveDisplayName(ctx, uri)
-        val rawTag = detectConsole(name) ?: detectConsole(uri.toString()) ?: fallbackConsole
-        val tag = normalizeConsole(rawTag, name)
-        val cleanTitle = if (name.contains(".")) name.substringBeforeLast(".") else name
-        var finalUri = uriStr
-        var finalName = name
-        try {
-            val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
-            val safeName = if (name.contains(".")) name else "$name.${tag.lowercase()}"
-            val dest = java.io.File(romsDir, safeName)
-            if (uri.scheme == "file" && uri.path != null) {
-                val srcFile = java.io.File(uri.path!!)
-                if (srcFile.exists()) {
-                    finalUri = android.net.Uri.fromFile(srcFile).toString()
-                    finalName = srcFile.name
-                }
-            } else {
-                ctx.contentResolver.openInputStream(uri)?.use { inp ->
-                    java.io.FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) }
-                }
-                if (dest.exists() && dest.length() > 0L) {
-                    finalUri = android.net.Uri.fromFile(dest).toString()
-                    finalName = dest.name
-                }
-            }
-        } catch (_: Exception) {}
-        games.removeAll { it.uriString == finalUri || it.uriString == uriStr }
-        games.add(0, GameRom(cleanTitle, finalName, tag, finalUri, "", false))
-        saveLibrarySnapshot(ctx)
-        return true
-    }
-
-
-    fun unpackBuiltinRoms(ctx: Context) {
-        try {
-            val list = ctx.assets.list("builtin_roms") ?: return
-            val outDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
-            for (name in list) {
-                val dest = java.io.File(outDir, name)
-                if (!dest.exists() || dest.length() == 0L) {
-                    ctx.assets.open("builtin_roms/$name").use { inp ->
-                        java.io.FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) }
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-    }
-
-
-    fun importAndExtractUri(ctx: Context, uriStr: String, fallbackConsole: String): Int {
-        val uri = android.net.Uri.parse(uriStr)
-        val name = resolveDisplayName(ctx, uri)
-        val low = name.lowercase()
-        val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
-
-        if (low.endsWith(".zip")) {
-            var count = 0
+            val prev = getStr(ctx, "saved_folders_v1", "").lines().filter { it.isNotEmpty() && it != uriStr }.toMutableList()
+            prev.add(uriStr)
+            setStr(ctx, "saved_folders_v1", prev.joinToString("\n"))
+        }
+    
+    
+        fun resolveDisplayName(ctx: Context, uri: android.net.Uri): String {
             try {
-                ctx.contentResolver.openInputStream(uri)?.use { raw ->
-                    java.util.zip.ZipInputStream(java.io.BufferedInputStream(raw, 262144)).use { zis ->
-                        var ze = zis.nextEntry
-                        while (ze != null) {
-                            val zn = java.io.File(ze.name).name
-                            val zlow = zn.lowercase()
-                            if (!ze.isDirectory && (zlow.endsWith(".nds") || zlow.endsWith(".dsi") || zlow.endsWith(".gba") || zlow.endsWith(".3ds") || zlow.endsWith(".cci") || zlow.endsWith(".cxi") || zlow.endsWith(".3dsx") || zlow.endsWith(".cia"))) {
-                                val outFile = java.io.File(romsDir, zn)
-                                java.io.FileOutputStream(outFile).use { fos -> zis.copyTo(fos, 262144) }
-                                if (outFile.exists() && outFile.length() > 0L) {
-                                    val rawTag = detectConsole(zn) ?: fallbackConsole
-                                    val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
-                                    val fUri = android.net.Uri.fromFile(outFile).toString()
-                                    games.removeAll { it.uriString == fUri }
-                                    games.add(0, GameRom(outFile.nameWithoutExtension, zn, tag, fUri, "", false))
-                                    count++
-                                }
-                            }
-                            zis.closeEntry()
-                            ze = zis.nextEntry
+                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val n = c.getString(idx)
+                            if (!n.isNullOrBlank()) return n
                         }
                     }
                 }
             } catch (_: Exception) {}
-            if (count > 0) { saveLibrarySnapshot(ctx); return count }
+            val docName = androidx.documentfile.provider.DocumentFile.fromSingleUri(ctx, uri)?.name
+            if (!docName.isNullOrBlank()) return docName
+            return uri.lastPathSegment?.substringAfterLast('/') ?: "Juego_ROM"
         }
-
-        if (low.endsWith(".7z")) {
+    
+        fun addSingleFileUriWithFallback(ctx: Context, uriStr: String, fallbackConsole: String): Boolean {
+            val uri = android.net.Uri.parse(uriStr)
+            val name = resolveDisplayName(ctx, uri)
+            val rawTag = detectConsole(name) ?: detectConsole(uri.toString()) ?: fallbackConsole
+            val tag = normalizeConsole(rawTag, name)
+            val cleanTitle = if (name.contains(".")) name.substringBeforeLast(".") else name
+            var finalUri = uriStr
+            var finalName = name
             try {
-                val tmp7z = java.io.File(ctx.cacheDir, name)
-                ctx.contentResolver.openInputStream(uri)?.use { inp -> java.io.FileOutputStream(tmp7z).use { out -> inp.copyTo(out, 262144) } }
-                val ex = PrettaRomInspector.tryExtract7z(tmp7z, romsDir)
-                if (ex != null && ex.exists()) {
-                    val rawTag = detectConsole(ex.name) ?: fallbackConsole
-                    val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
-                    val fUri = android.net.Uri.fromFile(ex).toString()
-                    games.removeAll { it.uriString == fUri }
-                    games.add(0, GameRom(ex.nameWithoutExtension, ex.name, tag, fUri, "", false))
-                    saveLibrarySnapshot(ctx)
-                    return 1
+                val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
+                val safeName = if (name.contains(".")) name else "$name.${tag.lowercase()}"
+                val dest = java.io.File(romsDir, safeName)
+                if (uri.scheme == "file" && uri.path != null) {
+                    val srcFile = java.io.File(uri.path!!)
+                    if (srcFile.exists()) {
+                        finalUri = android.net.Uri.fromFile(srcFile).toString()
+                        finalName = srcFile.name
+                    }
+                } else {
+                    ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                        java.io.FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) }
+                    }
+                    if (dest.exists() && dest.length() > 0L) {
+                        finalUri = android.net.Uri.fromFile(dest).toString()
+                        finalName = dest.name
+                    }
+                }
+            } catch (_: Exception) {}
+            games.removeAll { it.uriString == finalUri || it.uriString == uriStr }
+            games.add(0, GameRom(cleanTitle, finalName, tag, finalUri, "", false))
+            saveLibrarySnapshot(ctx)
+            return true
+        }
+    
+    
+        fun unpackBuiltinRoms(ctx: Context) {
+            try {
+                val list = ctx.assets.list("builtin_roms") ?: return
+                val outDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
+                for (name in list) {
+                    val dest = java.io.File(outDir, name)
+                    if (!dest.exists() || dest.length() == 0L) {
+                        ctx.assets.open("builtin_roms/$name").use { inp ->
+                            java.io.FileOutputStream(dest).use { out -> inp.copyTo(out, 262144) }
+                        }
+                    }
                 }
             } catch (_: Exception) {}
         }
-
-        return if (addSingleFileUriWithFallback(ctx, uriStr, fallbackConsole)) 1 else 0
+    
+    
+        fun importAndExtractUri(ctx: Context, uriStr: String, fallbackConsole: String): Int {
+            val uri = android.net.Uri.parse(uriStr)
+            val name = resolveDisplayName(ctx, uri)
+            val low = name.lowercase()
+            val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms").apply { mkdirs() }
+    
+            if (low.endsWith(".zip")) {
+                var count = 0
+                try {
+                    ctx.contentResolver.openInputStream(uri)?.use { raw ->
+                        java.util.zip.ZipInputStream(java.io.BufferedInputStream(raw, 262144)).use { zis ->
+                            var ze = zis.nextEntry
+                            while (ze != null) {
+                                val zn = java.io.File(ze.name).name
+                                val zlow = zn.lowercase()
+                                if (!ze.isDirectory && (zlow.endsWith(".nds") || zlow.endsWith(".dsi") || zlow.endsWith(".gba") || zlow.endsWith(".3ds") || zlow.endsWith(".cci") || zlow.endsWith(".cxi") || zlow.endsWith(".3dsx") || zlow.endsWith(".cia"))) {
+                                    val outFile = java.io.File(romsDir, zn)
+                                    java.io.FileOutputStream(outFile).use { fos -> zis.copyTo(fos, 262144) }
+                                    if (outFile.exists() && outFile.length() > 0L) {
+                                        val rawTag = detectConsole(zn) ?: fallbackConsole
+                                        val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
+                                        val fUri = android.net.Uri.fromFile(outFile).toString()
+                                        games.removeAll { it.uriString == fUri }
+                                        games.add(0, GameRom(outFile.nameWithoutExtension, zn, tag, fUri, "", false))
+                                        count++
+                                    }
+                                }
+                                zis.closeEntry()
+                                ze = zis.nextEntry
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+                if (count > 0) { saveLibrarySnapshot(ctx); return count }
+            }
+    
+            if (low.endsWith(".7z")) {
+                try {
+                    val tmp7z = java.io.File(ctx.cacheDir, name)
+                    ctx.contentResolver.openInputStream(uri)?.use { inp -> java.io.FileOutputStream(tmp7z).use { out -> inp.copyTo(out, 262144) } }
+                    val ex = PrettaRomInspector.tryExtract7z(tmp7z, romsDir)
+                    if (ex != null && ex.exists()) {
+                        val rawTag = detectConsole(ex.name) ?: fallbackConsole
+                        val tag = if (rawTag.equals("DS", true)) "NDS" else rawTag
+                        val fUri = android.net.Uri.fromFile(ex).toString()
+                        games.removeAll { it.uriString == fUri }
+                        games.add(0, GameRom(ex.nameWithoutExtension, ex.name, tag, fUri, "", false))
+                        saveLibrarySnapshot(ctx)
+                        return 1
+                    }
+                } catch (_: Exception) {}
+            }
+    
+            return if (addSingleFileUriWithFallback(ctx, uriStr, fallbackConsole)) 1 else 0
+        }
+    
     }
-
+    
 }
