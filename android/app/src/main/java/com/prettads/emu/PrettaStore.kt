@@ -130,9 +130,20 @@ object PrettaStore {
     }
 
 
+    fun detectConsoleFromName(name: String, fallback: String = "NDS"): String {
+        val low = name.lowercase()
+        return when {
+            low.endsWith(".gba") || low.endsWith(".agb") -> "GBA"
+            low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".cxi") || low.endsWith(".app") -> "3DS"
+            low.endsWith(".dsi") || low.contains("(dsi") || low.contains("[dsi") || low.contains("dsi enhanced") -> "DSI"
+            low.endsWith(".nds") || low.endsWith(".srl") -> "NDS"
+            else -> normalizeConsole(fallback)
+        }
+    }
+
     fun filteredGames(consoleTag: String, favOnly: Boolean): List<GameRom> {
         val target = normalizeConsole(consoleTag)
-        return games.filter { g ->
+        return games.onEach { it.console = detectConsoleFromName(it.filename, it.console) }.filter { g ->
             if (favOnly) g.isFavorite
             else normalizeConsole(detectConsole(g.fileName) ?: g.consoleTag, g.fileName).equals(target, ignoreCase = true)
         }
