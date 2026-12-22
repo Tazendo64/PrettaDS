@@ -34,7 +34,7 @@ jobs:
             -DENABLE_DEDICATED_ROOM=OFF \
             -DENABLE_WEB_SERVICE=OFF \
             -DENABLE_DYNARMIC=ON \
-            -DENABLE_OPENGL=ON -DENABLE_VULKAN=OFF -DUSE_SYSTEM_LIBS=OFF \
+            -DENABLE_OPENGL=ON -DENABLE_VULKAN=OFF -DUSE_SYSTEM_LIBS=OFF -DENABLE_OPT=OFF \
             -DENABLE_OPENAL=OFF \
             -DENABLE_CUBEB=OFF
           cmake --build build_citra --target citra_libretro -j$(nproc)
