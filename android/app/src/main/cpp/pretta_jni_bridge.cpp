@@ -331,6 +331,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 return true;
             }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
+            if (k == "citra_cpu_clock_percentage") { var->value = "60%"; return true; }
 
             return false;
         }
@@ -725,8 +726,15 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
                 p_retro_run();
             }
         } else {
-            g_skipVideo = false;
-            p_retro_run();
+            if (g_consoleMode == "3DS") {
+                g_skipVideo = true;
+                p_retro_run();
+                g_skipVideo = false;
+                p_retro_run();
+            } else {
+                g_skipVideo = false;
+                p_retro_run();
+            }
         }
         if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_frameRgba.empty()) {
         bool allWhite = true;
