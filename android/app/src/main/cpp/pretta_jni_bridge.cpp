@@ -318,6 +318,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             std::string k(var->key);
             if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
             if (k == "melonds_boot_mode") { var->value = g_bootBiosOnly ? "native" : "direct"; return true; }
+            if (k == "melonds_firmware_nds_path") { var->value = fileExists(g_sysDir + "/firmware.bin") ? "firmware.bin" : "none"; return true; }
+            if (k == "melonds_firmware_dsi_path") { var->value = fileExists(g_sysDir + "/dsi_firmware.bin") ? "dsi_firmware.bin" : "none"; return true; }
+            if (k == "melonds_nand_dsi_path") { var->value = fileExists(g_sysDir + "/dsi_nand.bin") ? "dsi_nand.bin" : "none"; return true; }
             if (k == "melonds_boot_directly") {
                 FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
                 FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
