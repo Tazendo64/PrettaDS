@@ -701,12 +701,33 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 g_lastError = "Para abrir el Menu HOME de 3DS coloca el dump NAND (00040030) o 3ds_homemenu.cxi en system/";
             }
         } else {
-            // BIOS_BOOT_MODE (DS) o BIOS_BOOT_DSI (DSi)
-            ok = p_retro_load_game(nullptr);
-            if (!ok) {
-                g_lastError = (romStr == "BIOS_BOOT_DSI")
-                    ? "Faltan bios7/bios9/firmware/nand de DSi en system/"
-                    : "Faltan bios7.bin, bios9.bin o firmware.bin de DS en system/";
+            auto fileExists = [](const std::string& p) -> bool {
+                FILE* f = fopen(p.c_str(), "rb");
+                if (!f) return false;
+                fseek(f, 0, SEEK_END);
+                long s = ftell(f);
+                fclose(f);
+                return s > 0;
+            };
+            if (romStr == "BIOS_BOOT_DSI") {
+                bool hasDsi = fileExists(g_sysDir + "/dsi_bios7.bin") &&
+                              fileExists(g_sysDir + "/dsi_bios9.bin") &&
+                              fileExists(g_sysDir + "/dsi_firmware.bin") &&
+                              fileExists(g_sysDir + "/dsi_nand.bin");
+                if (hasDsi) {
+                    ok = p_retro_load_game(nullptr);
+                } else {
+                    g_lastError = "Faltan dsi_bios7.bin, dsi_bios9.bin, dsi_firmware.bin o dsi_nand.bin en system/";
+                }
+            } else {
+                bool hasDs = fileExists(g_sysDir + "/bios7.bin") &&
+                             fileExists(g_sysDir + "/bios9.bin") &&
+                             fileExists(g_sysDir + "/firmware.bin");
+                if (hasDs) {
+                    ok = p_retro_load_game(nullptr);
+                } else {
+                    g_lastError = "Faltan bios7.bin, bios9.bin o firmware.bin en system/";
+                }
             }
         }
     } else {
