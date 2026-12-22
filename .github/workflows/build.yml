@@ -1,0 +1,115 @@
+name: Build PrettaDS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master ]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install deps
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libgl1-mesa-dev
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j2
+      - name: Package
+        run: |
+          mkdir -p dist/PrettaDS-linux-x64
+          cp build/PrettaDS dist/PrettaDS-linux-x64/ || cp build/main dist/PrettaDS-linux-x64/PrettaDS || true
+          cp -r server dist/PrettaDS-linux-x64/server
+          cp README.md dist/PrettaDS-linux-x64/
+          cd dist && tar -czf PrettaDS-linux-x64.tar.gz PrettaDS-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-linux-x64
+          path: dist/PrettaDS-linux-x64.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install SDL2
+        shell: powershell
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-VC.zip" -OutFile sdl2.zip
+          Expand-Archive sdl2.zip -DestinationPath .
+      - name: Configure
+        shell: bash
+        run: |
+          SDL2_DIR="$GITHUB_WORKSPACE/SDL2-2.30.9/cmake"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL2_DIR="$SDL2_DIR" -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/SDL2-2.30.9"
+      - name: Build
+        shell: bash
+        run: cmake --build build --config Release -j2
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/PrettaDS-windows-x64
+          find build -name "PrettaDS*.exe" -exec cp {} dist/PrettaDS-windows-x64/PrettaDS.exe \; || true
+          cp "$GITHUB_WORKSPACE/SDL2-2.30.9/lib/x64/SDL2.dll" dist/PrettaDS-windows-x64/ || true
+          cp -r server dist/PrettaDS-windows-x64/server
+          cp README.md dist/PrettaDS-windows-x64/
+          cd dist && 7z a PrettaDS-windows-x64.zip PrettaDS-windows-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-windows-x64
+          path: dist/PrettaDS-windows-x64.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install deps
+        run: brew install cmake ninja sdl2
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j2
+      - name: Package
+        run: |
+          mkdir -p dist/PrettaDS-macos
+          cp build/PrettaDS dist/PrettaDS-macos/ || cp build/main dist/PrettaDS-macos/PrettaDS || true
+          cp -r server dist/PrettaDS-macos/server
+          cp README.md dist/PrettaDS-macos/
+          cd dist && zip -r PrettaDS-macos.zip PrettaDS-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-macos
+          path: dist/PrettaDS-macos.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK/CMake
+        run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew || true
+          if [ -f ./gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          find android -name "*.apk" -exec cp {} dist/ \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettaDS-android-apk
+          path: dist/*.apk

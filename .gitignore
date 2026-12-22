@@ -6,3 +6,6 @@ server/data/*.db
 server/migrated/*
 server/server.log
 __pycache__/
+dist/
+build/
+system/
