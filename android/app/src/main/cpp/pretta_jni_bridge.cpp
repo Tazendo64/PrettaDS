@@ -298,6 +298,32 @@ static void android_retro_log(int level, const char* fmt, ...) {
     va_end(ap);
 }
 
+static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
+    const char* pref = dsi ? "dsi_firmware.bin" : "firmware.bin";
+    auto typeOf = [&](const std::string& name) -> int {
+        FILE* f = fopen((sysDir + "/" + name).c_str(), "rb");
+        if (!f) return -1;
+        fseek(f, 0, SEEK_END); long sz = ftell(f);
+        if (sz != 131072 && sz != 262144 && sz != 524288) { fclose(f); return -1; }
+        fseek(f, 0x1D, SEEK_SET);
+        int t = fgetc(f);
+        fclose(f);
+        return t;
+    };
+    auto okType = [&](int t) { return dsi ? (t == 0x57) : (t == 0xFF || t == 0x20 || t == 0x43 || t == 0x63); };
+    if (okType(typeOf(pref))) return pref;
+    std::string found;
+    if (DIR* d = opendir(sysDir.c_str())) {
+        while (struct dirent* e = readdir(d)) {
+            std::string nm = e->d_name;
+            if (nm.size() < 5 || nm.substr(nm.size() - 4) != ".bin") continue;
+            if (okType(typeOf(nm))) { found = nm; break; }
+        }
+        closedir(d);
+    }
+    return found;
+}
+
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
@@ -347,6 +373,24 @@ static bool cb_environment(unsigned cmd, void* data) {
                 return true;
             }
             if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
+            if (k == "melonds_firmware_nds_path" || k == "melonds_firmware_dsi_path") {
+                static std::string fwName;
+                fwName = findFirmwareName(g_sysDir, k == "melonds_firmware_dsi_path");
+                if (!fwName.empty()) { var->value = fwName.c_str(); return true; }
+            }
+            if (k == "melonds_dsi_nand_path") {
+                static std::string nandName;
+                nandName.clear();
+                if (DIR* d = opendir(g_sysDir.c_str())) {
+                    while (struct dirent* e = readdir(d)) {
+                        std::string nm = e->d_name;
+                        if (nm == "dsi_nand.bin") { nandName = nm; break; }
+                        if (nandName.empty() && nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && nm.find("nand") != std::string::npos) nandName = nm;
+                    }
+                    closedir(d);
+                }
+                if (!nandName.empty()) { var->value = nandName.c_str(); return true; }
+            }
             if (k == "melonds_boot_directly") {
                 FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
                 FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
