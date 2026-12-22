@@ -212,8 +212,7 @@ class GameConfigActivity : AppCompatActivity() {
                     text = if (raUser.isEmpty()) {
                         "Inicia sesion en RetroAchievements desde Ajustes para sincronizar trofeos de $romTitle ($romTag)."
                     } else {
-                        "Usuario conectado: $raUser
-Listo para verificar logros de $romTitle al pulsar JUGAR."
+                        "Usuario conectado: $raUser - Listo para verificar logros de $romTitle al pulsar JUGAR."
                     }
                     textSize = 14f
                     setTextColor(Color.parseColor("#CCCCCC"))
