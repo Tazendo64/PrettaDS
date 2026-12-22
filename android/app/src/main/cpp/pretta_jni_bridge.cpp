@@ -319,11 +319,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
             if (k == "mgba_use_bios") { var->value = "OFF"; return true; }
             if (k == "mgba_use_bios") { var->value = "ON"; return true; }
-            if (k == "mgba_skip_bios") {
-                FILE* fb = fopen((g_sysDir + "/gba_bios.bin").c_str(), "rb");
-                if (fb) { fclose(fb); var->value = "OFF"; } else { var->value = "ON"; }
-                return true;
-            }
+            if (k == "mgba_skip_bios") { var->value = "OFF"; return true; }
             if (k == "mgba_audio_low_pass_filter") { var->value = "60"; return true; }
             if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
