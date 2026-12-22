@@ -294,4 +294,24 @@ object PrettaStore {
     
     }
     
+
+    fun addFolderUri(ctx: Context, treeUriStr: String): Int {
+        var added = 0
+        try {
+            val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, android.net.Uri.parse(treeUriStr)) ?: return 0
+            for (doc in tree.listFiles()) {
+                val n = doc.name?.lowercase() ?: continue
+                if (doc.isFile && (n.endsWith(".nds") || n.endsWith(".dsi") || n.endsWith(".gba") || n.endsWith(".3ds") || n.endsWith(".cci") || n.endsWith(".cxi") || n.endsWith(".3dsx") || n.endsWith(".zip") || n.endsWith(".7z") || n.endsWith(".cia"))) {
+                    if (addSingleFileUriWithFallback(ctx, doc.uri.toString(), "NDS")) added++
+                }
+            }
+            saveLibrarySnapshot(ctx)
+        } catch (_: Exception) {}
+        return added
+    }
+
+    fun importAndExtractUri(ctx: Context, uri: android.net.Uri, fallbackConsole: String = "NDS"): Int {
+        return if (addSingleFileUriWithFallback(ctx, uri.toString(), fallbackConsole)) 1 else 0
+    }
+
 }
