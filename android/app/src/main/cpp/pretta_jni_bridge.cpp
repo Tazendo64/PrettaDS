@@ -916,7 +916,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                         if (useCnt < 2) useCnt = 2;
                         if (useCnt > 3) useCnt = 3;
                         retro_game_info infos3[3]{};
-                        infos3[0] = di;
+                        // Slot-1 vacio para que melonDS DS arranque el Menu DS con el cartucho GBA listo en Slot-2
                         infos3[1].path = g_gbaSlotPath.c_str();
                         infos3[1].data = gbaBuf.data();
                         infos3[1].size = gbaBuf.size();
