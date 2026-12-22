@@ -28,22 +28,9 @@ jobs:
           GH="github.com"
           REL="Tazendo64/PrettaDS/releases/download/cores-arm64"
           for so in libmelondsds_libretro_android.so libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libdesmume_libretro_android.so libgpsp_libretro_android.so; do
-            curl --retry 2 --retry-delay 1 -fsSL "https://${GH}/${REL}/${so}" -o "${so}" || true
+            curl --retry 3 --retry-delay 2 -fsSL "https://${GH}/${REL}/${so}" -o "${so}" || true
           done
-          # Fallback: usar cores incluidos en el repo (si existen)
-          for so in libmelondsds_libretro_android.so libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libgpsp_libretro_android.so libdesmume_libretro_android.so; do
-            if [ ! -s "$so" ] && [ -s "$GITHUB_WORKSPACE/cores/$so" ]; then
-              cp "$GITHUB_WORKSPACE/cores/$so" "$so"
-            fi
-          done
-          # Compat: algunos builds esperan libmelonds_libretro_android.so
-          if [ ! -s libmelonds_libretro_android.so ] && [ -s libmelondsds_libretro_android.so ]; then
-            cp libmelondsds_libretro_android.so libmelonds_libretro_android.so
-          fi
-          # Minimos requeridos (los demas opcionales)
-          for f in libmelondsds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so; do
-            test -s "$f" || { echo "::error::Falta ${f}"; ls -lh; exit 1; }
-          done
+          for f in libmelondsds libmelonds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done
           ls -lh
       - name: Instalar NDK y CMake fijados en build.gradle
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
