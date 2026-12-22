@@ -599,7 +599,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     g_bootLogPath = g_sysDir + "/../last_boot.log";
     struct sigaction sa{}; sa.sa_handler = pretta_sig_handler; sigemptyset(&sa.sa_mask); sa.sa_flags = SA_RESETHAND;
     sigaction(SIGSEGV, &sa, nullptr); sigaction(SIGABRT, &sa, nullptr); g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
-    g_bootBiosOnly = (romPath && strcmp(romPath, "BIOS_BOOT_MODE") == 0);
+    std::string romStr = romPath ? romPath : "";
+    g_bootBiosOnly = (romStr.rfind("BIOS_BOOT_", 0) == 0);
     g_sampleRate = 32768.0;
     g_rewindRing.clear(); g_rewindTick = 0;
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
@@ -650,18 +651,62 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     mkdir((g_saveDir + "/nand").c_str(), 0777);
     p_retro_init();
             if (g_bootBiosOnly) {
-                if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
-                    retro_game_info infos[2]{};
-                    infos[1].path = g_gbaSlotPath.c_str();
-                    ok = p_retro_load_game_special(0, infos, 2);
+        if (romStr == "BIOS_BOOT_GBA") {
+            std::string gbaBios = g_sysDir + "/gba_bios.bin";
+            std::vector<uint8_t> bBuf;
+            FILE* bf = fopen(gbaBios.c_str(), "rb");
+            if (bf) {
+                fseek(bf, 0, SEEK_END);
+                long bsz = ftell(bf);
+                fseek(bf, 0, SEEK_SET);
+                if (bsz > 0 && bsz <= 1024 * 1024) {
+                    bBuf.resize((size_t)bsz);
+                    fread(bBuf.data(), 1, (size_t)bsz, bf);
                 }
-                if (!ok) ok = p_retro_load_game(nullptr);
-            } else {
-                if (!g_gbaSlotPath.empty() && p_retro_load_game_special) {
-                    retro_game_info infos[2]{}; infos[0].path = romPath; infos[1].path = g_gbaSlotPath.c_str();
-                    ok = p_retro_load_game_special(0, infos, 2);
+                fclose(bf);
+            }
+            if (!bBuf.empty()) {
+                retro_game_info bInfo{};
+                bInfo.path = gbaBios.c_str();
+                bInfo.data = bBuf.data();
+                bInfo.size = bBuf.size();
+                ok = p_retro_load_game(&bInfo);
+            }
+        } else {
+            ok = p_retro_load_game(nullptr);
+        }
+    } else {
+        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DSi")) {
+            retro_game_info infos[2]{};
+            infos[0].path = romPath;
+            infos[1].path = g_gbaSlotPath.c_str();
+            ok = p_retro_load_game_special(0x101, infos, 2);
+        }
+        if (!ok) {
+            std::vector<uint8_t> romBuf;
+            if (romPath && romPath[0]) {
+                FILE* rf = fopen(romPath, "rb");
+                if (rf) {
+                    fseek(rf, 0, SEEK_END);
+                    long sz = ftell(rf);
+                    fseek(rf, 0, SEEK_SET);
+                    if (sz > 0 && sz < 512L * 1024L * 1024L) {
+                        romBuf.resize((size_t)sz);
+                        fread(romBuf.data(), 1, (size_t)sz, rf);
+                    }
+                    fclose(rf);
                 }
-                if (!ok) {
+            }
+            retro_game_info info{};
+            info.path = romPath;
+            if (!romBuf.empty()) {
+                info.data = romBuf.data();
+                info.size = romBuf.size();
+            }
+            ok = p_retro_load_game(&info);
+        }
+    }
+    if (!ok) {
             std::vector<uint8_t> romBuf;
             if (romPath && romPath[0]) {
                 FILE* rf = fopen(romPath, "rb");

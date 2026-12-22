@@ -355,6 +355,8 @@ class MainActivity : AppCompatActivity() {
                                             putExtra("rom_title", customName + " (MODO DSi)")
                                             putExtra("rom_tag", "GBA")
                                             putExtra("rom_uri", item.uriString)
+                            val linkedS2 = PrettaStore.getStr(this@MainActivity, "slot2_${item.fileName}", "")
+                            if (linkedS2.isNotEmpty()) putExtra("slot2_uri", linkedS2)
                                             putExtra("host_console_skin", "DSi")
                                         })
                                     }

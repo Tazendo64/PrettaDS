@@ -211,7 +211,12 @@ class SettingsActivity : AppCompatActivity() {
                 putExtra("rom_title", "NINTENDO 3DS HOME"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
             })
         }
-        actionRow("GBA", PrettaLocale.t(this@SettingsActivity, "PATCH_ROM"), "IPS / UPS / BPS", PrettaLocale.t(this@SettingsActivity, "PATCH_BTN")) {
+        actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN", {
+                startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
+                    putExtra("rom_title", "GBA BIOS"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", "BIOS_BOOT_GBA")
+                })
+            })
+            actionRow("GBA", PrettaLocale.t(this@SettingsActivity, "PATCH_ROM"), "IPS / UPS / BPS", PrettaLocale.t(this@SettingsActivity, "PATCH_BTN")) {
             Toast.makeText(this, "PASO 1: ELIGE LA ROM BASE LIMPIA", Toast.LENGTH_LONG).show()
             patchRomBaseLauncher.launch(arrayOf("*/*"))
         }
