@@ -16,7 +16,7 @@ object PrettaBiosManager {
         "dsi_bios9.bin" to "Nintendo DSi ARM9 BIOS",
         "dsi_firmware.bin" to "Nintendo DSi Firmware",
         "dsi_nand.bin" to "Nintendo DSi NAND",
-        "gba_bios.bin" to "Game Boy Advance BIOS",
+        "gba_bios.bin", "boot9.bin", "boot11.bin" to "Game Boy Advance BIOS",
         "aes_keys.txt" to "Nintendo 3DS AES Keys"
     )
 
@@ -158,4 +158,19 @@ object PrettaBiosManager {
         }
         return sb.toString()
     }
+
+    fun sync3dsSysdata(ctx: Context, srcFile: java.io.File, origName: String) {
+        val low = origName.lowercase()
+        val sysDataDir = java.io.File(getSystemDir(ctx), "sysdata").apply { mkdirs() }
+        if (low.contains("arm9") || low.contains("boot9")) {
+            srcFile.copyTo(java.io.File(sysDataDir, "boot9.bin"), overwrite = true)
+        } else if (low.contains("arm11") || low.contains("boot11")) {
+            srcFile.copyTo(java.io.File(sysDataDir, "boot11.bin"), overwrite = true)
+        } else if (low.contains("aes_keys")) {
+            srcFile.copyTo(java.io.File(sysDataDir, "aes_keys.txt"), overwrite = true)
+        } else if (low.contains("seeddb")) {
+            srcFile.copyTo(java.io.File(sysDataDir, "seeddb.bin"), overwrite = true)
+        }
+    }
+
 }

@@ -665,6 +665,14 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         return !out.empty();
     };
 
+    auto fileExists = [](const std::string& p) -> bool {
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        fseek(f, 0, SEEK_END);
+        long s = ftell(f);
+        fclose(f);
+        return s > 0;
+    };
     if (g_bootBiosOnly) {
         if (romStr == "BIOS_BOOT_GBA") {
             std::string gbaBios = g_sysDir + "/gba_bios.bin";
@@ -698,17 +706,13 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 hInfo.path = homeMenuPath.c_str();
                 ok = p_retro_load_game(&hInfo);
             } else {
-                g_lastError = "Para abrir el Menu HOME de 3DS coloca el dump NAND (00040030) o 3ds_homemenu.cxi en system/";
+                bool hasBoot9 = fileExists(g_sysDir + "/sysdata/boot9.bin") || fileExists(g_sysDir + "/boot9.bin");
+                bool hasBoot11 = fileExists(g_sysDir + "/sysdata/boot11.bin") || fileExists(g_sysDir + "/boot11.bin");
+                g_lastError = (hasBoot9 && hasBoot11)
+                    ? "boot9.bin y boot11.bin activos en sysdata/. Para ver interfaz grafica 3DS anade el Menu HOME (nand/00040030 o 3ds_homemenu.cxi)"
+                    : "Faltan boot9.bin, boot11.bin y Menu HOME de 3DS en system/sysdata/";
             }
         } else {
-            auto fileExists = [](const std::string& p) -> bool {
-                FILE* f = fopen(p.c_str(), "rb");
-                if (!f) return false;
-                fseek(f, 0, SEEK_END);
-                long s = ftell(f);
-                fclose(f);
-                return s > 0;
-            };
             if (romStr == "BIOS_BOOT_DSI") {
                 bool hasDsi = fileExists(g_sysDir + "/dsi_bios7.bin") &&
                               fileExists(g_sysDir + "/dsi_bios9.bin") &&
