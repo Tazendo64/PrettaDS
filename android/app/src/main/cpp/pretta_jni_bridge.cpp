@@ -309,7 +309,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_use_linear_filter") {
                 var->value = "enabled"; return true;
             }
-            if (k == "melonds_console_mode") { var->value = g_consoleMode.c_str(); return true; }
+            if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSi" || g_consoleMode == "dsi" || g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
             if (k == "melonds_screen_layout") {
                 var->value = "Top/Bottom";
                 return true;
@@ -650,53 +650,87 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     mkdir((g_saveDir + "/sdmc").c_str(), 0777);
     mkdir((g_saveDir + "/nand").c_str(), 0777);
     p_retro_init();
-            if (g_bootBiosOnly) {
+            auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
+        if (p.empty()) return false;
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz <= 0 || (size_t)sz > maxBytes) { fclose(f); return false; }
+        out.resize((size_t)sz);
+        size_t rd = fread(out.data(), 1, (size_t)sz, f);
+        fclose(f);
+        out.resize(rd);
+        return !out.empty();
+    };
+
+    if (g_bootBiosOnly) {
         if (romStr == "BIOS_BOOT_GBA") {
             std::string gbaBios = g_sysDir + "/gba_bios.bin";
             std::vector<uint8_t> bBuf;
-            FILE* bf = fopen(gbaBios.c_str(), "rb");
-            if (bf) {
-                fseek(bf, 0, SEEK_END);
-                long bsz = ftell(bf);
-                fseek(bf, 0, SEEK_SET);
-                if (bsz > 0 && bsz <= 1024 * 1024) {
-                    bBuf.resize((size_t)bsz);
-                    fread(bBuf.data(), 1, (size_t)bsz, bf);
-                }
-                fclose(bf);
-            }
-            if (!bBuf.empty()) {
+            if (readFileBytes(gbaBios, bBuf, 2 * 1024 * 1024)) {
                 retro_game_info bInfo{};
                 bInfo.path = gbaBios.c_str();
                 bInfo.data = bBuf.data();
                 bInfo.size = bBuf.size();
                 ok = p_retro_load_game(&bInfo);
+            } else {
+                g_lastError = "Falta gba_bios.bin en system/";
+            }
+        } else if (romStr == "BIOS_BOOT_3DS") {
+            // Buscar Home Menu .app / .cxi dentro de nand/ o sysdata/ para Citra
+            std::string homeMenuPath;
+            const char* candidates[] = {
+                "/nand/0000000000000000/title/00040030/00008f02/content/00000000.app",
+                "/nand/0000000000000000/title/00040030/00008202/content/00000000.app",
+                "/nand/0000000000000000/title/00040030/00009802/content/00000000.app",
+                "/sysdata/3ds_homemenu.cxi",
+                "/sysdata/3ds_homemenu.app"
+            };
+            for (const char* rel : candidates) {
+                std::string full = g_sysDir + rel;
+                FILE* tf = fopen(full.c_str(), "rb");
+                if (tf) { fclose(tf); homeMenuPath = full; break; }
+            }
+            if (!homeMenuPath.empty()) {
+                retro_game_info hInfo{};
+                hInfo.path = homeMenuPath.c_str();
+                ok = p_retro_load_game(&hInfo);
+            } else {
+                g_lastError = "Para abrir el Menu HOME de 3DS coloca el dump NAND (00040030) o 3ds_homemenu.cxi en system/";
             }
         } else {
+            // BIOS_BOOT_MODE (DS) o BIOS_BOOT_DSI (DSi)
             ok = p_retro_load_game(nullptr);
+            if (!ok) {
+                g_lastError = (romStr == "BIOS_BOOT_DSI")
+                    ? "Faltan bios7/bios9/firmware/nand de DSi en system/"
+                    : "Faltan bios7.bin, bios9.bin o firmware.bin de DS en system/";
+            }
         }
     } else {
-        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DSi")) {
-            retro_game_info infos[2]{};
-            infos[0].path = romPath;
-            infos[1].path = g_gbaSlotPath.c_str();
-            ok = p_retro_load_game_special(0x101, infos, 2);
+        // Carga normal de juego con soporte simultaneo de cartucho GBA en Slot-2 (data + size en memoria)
+        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DSi" || g_consoleMode == "DS")) {
+            std::vector<uint8_t> ndsBuf, gbaBuf;
+            std::string ndsStr = romPath ? romPath : "";
+            bool hasNds = readFileBytes(ndsStr, ndsBuf, 512L * 1024L * 1024L);
+            bool hasGba = readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L);
+            if (hasNds && hasGba) {
+                retro_game_info infos[2]{};
+                infos[0].path = ndsStr.c_str();
+                infos[0].data = ndsBuf.data();
+                infos[0].size = ndsBuf.size();
+                infos[1].path = g_gbaSlotPath.c_str();
+                infos[1].data = gbaBuf.data();
+                infos[1].size = gbaBuf.size();
+                ok = p_retro_load_game_special(0x101, infos, 2);
+            }
         }
         if (!ok) {
             std::vector<uint8_t> romBuf;
-            if (romPath && romPath[0]) {
-                FILE* rf = fopen(romPath, "rb");
-                if (rf) {
-                    fseek(rf, 0, SEEK_END);
-                    long sz = ftell(rf);
-                    fseek(rf, 0, SEEK_SET);
-                    if (sz > 0 && sz < 512L * 1024L * 1024L) {
-                        romBuf.resize((size_t)sz);
-                        fread(romBuf.data(), 1, (size_t)sz, rf);
-                    }
-                    fclose(rf);
-                }
-            }
+            std::string rStr = romPath ? romPath : "";
+            readFileBytes(rStr, romBuf, 512L * 1024L * 1024L);
             retro_game_info info{};
             info.path = romPath;
             if (!romBuf.empty()) {
@@ -706,11 +740,20 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             ok = p_retro_load_game(&info);
         }
     }
+
     if (!ok) {
+        if (g_lastError.empty()) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
+        if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
+        env->ReleaseStringUTFChars(jSysDir, sysDir);
+        env->ReleaseStringUTFChars(jSaveDir, saveDir);
+        return JNI_FALSE;
+    }
+
     g_gameLoaded = ok;
-    initOpenSL((int)g_sampleRate);
-    env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
-    env->ReleaseStringUTFChars(jSysDir, sysDir); env->ReleaseStringUTFChars(jSaveDir, saveDir);
+    initOpenGL((int)g_sampleRate);
+    if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
+    env->ReleaseStringUTFChars(jSysDir, sysDir);
+    env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
