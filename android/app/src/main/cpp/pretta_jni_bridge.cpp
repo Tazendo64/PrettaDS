@@ -775,22 +775,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         else { for (const char* f : need) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
         if (!missing.empty()) g_lastError = std::string("Faltan en system/: ") + missing;
     }
-    if (g_bootBiosOnly && g_haveSubsys && g_lastError.rfind("Faltan en system/", 0) != 0 && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
-        if (!g_gbaSlotPath.empty() && romStr != "BIOS_BOOT_DSI" && p_retro_load_game_special) {
-            std::vector<uint8_t> gbaBuf;
-            if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
-                bool useNoSav = g_subGbaNoSavOk;
-                unsigned gid = useNoSav ? g_subGbaNoSavId : g_subGbaId;
-                retro_game_info infos[3]{};
-                infos[1].path = g_gbaSlotPath.c_str(); infos[1].data = gbaBuf.data(); infos[1].size = gbaBuf.size();
-                ok = p_retro_load_game_special(gid, infos, 2);
-            }
-        }
-        if (!ok) ok = p_retro_load_game(nullptr);
-        if (!ok) g_lastError = "El nucleo no pudo arrancar el firmware (revisa bios7/bios9/firmware.bin o dsi_*.bin en system/)";
-    }
-    if (ok) {
-    } else if (g_bootBiosOnly) {
+    if (g_bootBiosOnly) {
         std::vector<uint8_t> nLogo(156, 0);
         std::vector<uint8_t> gBios;
         if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
@@ -879,7 +864,23 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 FILE* f = fopen(sp.c_str(), "wb");
                 if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
                 retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
-                ok = p_retro_load_game(&di);
+                if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
+                    std::vector<uint8_t> gbaBuf;
+                    if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                        unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                        unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                        if (useCnt < 2) useCnt = 2;
+                        if (useCnt > 3) useCnt = 3;
+                        retro_game_info infos3[3]{};
+                        infos3[0] = di;
+                        infos3[1].path = g_gbaSlotPath.c_str();
+                        infos3[1].data = gbaBuf.data();
+                        infos3[1].size = gbaBuf.size();
+                        ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                    }
+                }
+                if (!ok) ok = p_retro_load_game(&di);
+                if (!ok) g_lastError = "melonDS DS no pudo iniciar el firmware (verifica bios7.bin, bios9.bin y firmware.bin en system/)";
             } else {
                 g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
             }
