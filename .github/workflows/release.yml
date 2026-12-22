@@ -27,7 +27,7 @@ jobs:
           cd android/app/src/main/jniLibs/arm64-v8a
           GH="github.com"
           REL="Tazendo64/PrettaDS/releases/download/cores-arm64"
-          for so in libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libdesmume_libretro_android.so libgpsp_libretro_android.so; do
+          for so in libmelondsds_libretro_android.so libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libdesmume_libretro_android.so libgpsp_libretro_android.so; do
             curl --retry 3 --retry-delay 2 -fsSL "https://${GH}/${REL}/${so}" -o "${so}" || true
           done
           for f in libmelonds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done

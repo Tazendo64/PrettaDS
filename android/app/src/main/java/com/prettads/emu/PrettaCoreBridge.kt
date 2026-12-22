@@ -50,16 +50,18 @@ object PrettaCoreBridge {
     external fun nativeSetNetworkConfig(dnsIp: String)
 
     fun resolveCoreSo(ctx: Context, consoleTag: String): String {
-        val baseName = when (consoleTag.uppercase()) {
-            "GBA" -> "mgba_libretro_android.so"
-            "3DS" -> "citra_libretro_android.so"
-            else -> "melonds_libretro_android.so"
+        val baseNames = when (consoleTag.uppercase()) {
+            "GBA" -> listOf("mgba_libretro_android.so")
+            "3DS" -> listOf("citra_libretro_android.so")
+            else -> listOf("melondsds_libretro_android.so", "melonds_libretro_android.so")
         }
         val nativeDir = File(ctx.applicationInfo.nativeLibraryDir)
         val extCores = File(ctx.getExternalFilesDir(null), "cores")
-        for (c in listOf(File(nativeDir, "lib$baseName"), File(nativeDir, baseName))) { if (c.exists() && c.length() > 10000L) return c.absolutePath }
-        for (cand in listOf(File(extCores, baseName), File(extCores, "lib$baseName"), File(ctx.applicationInfo.nativeLibraryDir, "lib$baseName"))) {
-            if (cand.exists() && cand.length() > 10000L) return cand.absolutePath
+        for (baseName in baseNames) {
+            for (c in listOf(File(nativeDir, "lib$baseName"), File(nativeDir, baseName))) { if (c.exists() && c.length() > 10000L) return c.absolutePath }
+            for (cand in listOf(File(extCores, baseName), File(extCores, "lib$baseName"))) {
+                if (cand.exists() && cand.length() > 10000L) return cand.absolutePath
+            }
         }
         return ""
     }

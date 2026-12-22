@@ -25,6 +25,11 @@
 
 struct retro_game_info { const char* path; const void* data; size_t size; const char* meta; };
 struct retro_variable { const char* key; const char* value; };
+struct retro_subsystem_rom_info_t { const char* desc; const char* valid_extensions; bool need_fullpath; bool block_extract; bool required; const void* memory; unsigned num_memory; };
+struct retro_subsystem_info_t { const char* desc; const char* ident; const retro_subsystem_rom_info_t* roms; unsigned num_roms; unsigned id; };
+static bool g_haveSubsys = false;
+static unsigned g_subGbaId = 0, g_subGbaNoSavId = 0, g_subGbaRoms = 2, g_subGbaNoSavRoms = 2;
+static bool g_subGbaOk = false, g_subGbaNoSavOk = false;
 struct retro_system_av_info {
     struct { unsigned base_width, base_height, max_width, max_height; float aspect_ratio; } geometry;
     struct { double fps; double sample_rate; } timing;
@@ -293,6 +298,16 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 18: if (data) *(bool*)data = true; return true;
         case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
+        case 34: {
+            if (!data) return false;
+            for (auto* si = (const retro_subsystem_info_t*)data; si->ident; ++si) {
+                std::string id(si->ident);
+                if (id == "gba") { g_subGbaId = si->id; g_subGbaRoms = si->num_roms; g_subGbaOk = true; }
+                else if (id == "gbanosav") { g_subGbaNoSavId = si->id; g_subGbaNoSavRoms = si->num_roms; g_subGbaNoSavOk = true; }
+            }
+            g_haveSubsys = g_subGbaOk || g_subGbaNoSavOk;
+            return true;
+        }
         case 40: if (data) *(bool*)data = true; return true;
         case 53: if (data) *(unsigned*)data = 2; return true;
         case 67: case 68: case 69: return true;
@@ -302,6 +317,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (!var->key) return false;
             std::string k(var->key);
             if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
+            if (k == "melonds_boot_mode") { var->value = g_bootBiosOnly ? "native" : "direct"; return true; }
             if (k == "melonds_boot_directly") {
                 FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
                 FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
@@ -327,9 +343,14 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
             if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
-            if (k == "mgba_use_bios") { var->value = "OFF"; return true; }
-            if (k == "mgba_use_bios") { var->value = "ON"; return true; }
-            if (k == "mgba_skip_bios") { var->value = "OFF"; return true; }
+            if (k == "mgba_use_bios" || k == "mgba_skip_bios") {
+                FILE* fb = fopen((g_sysDir + "/gba_bios.bin").c_str(), "rb");
+                bool hasGbaBios = false;
+                if (fb) { fseek(fb, 0, SEEK_END); hasGbaBios = ftell(fb) >= 16384; fclose(fb); }
+                if (k == "mgba_use_bios") var->value = hasGbaBios ? "ON" : "OFF";
+                else var->value = "OFF";
+                return true;
+            }
             if (k == "mgba_audio_low_pass_filter") { var->value = "60"; return true; }
             if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
@@ -617,6 +638,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 
     std::lock_guard<std::mutex> coreLk(g_coreMtx);
     g_whiteBootFrames = 0; g_slot2Swapped = false;
+    g_haveSubsys = false; g_subGbaOk = false; g_subGbaNoSavOk = false;
     if (corePath) {
         std::string cp(corePath);
         size_t sl = cp.find_last_of('/');
@@ -690,7 +712,22 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         fclose(f);
         return s > 0;
     };
-    if (g_bootBiosOnly) {
+    if (g_bootBiosOnly && g_haveSubsys && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
+        if (!g_gbaSlotPath.empty() && romStr != "BIOS_BOOT_DSI" && p_retro_load_game_special) {
+            std::vector<uint8_t> gbaBuf;
+            if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                bool useNoSav = g_subGbaNoSavOk;
+                unsigned gid = useNoSav ? g_subGbaNoSavId : g_subGbaId;
+                retro_game_info infos[3]{};
+                infos[1].path = g_gbaSlotPath.c_str(); infos[1].data = gbaBuf.data(); infos[1].size = gbaBuf.size();
+                ok = p_retro_load_game_special(gid, infos, 2);
+            }
+        }
+        if (!ok) ok = p_retro_load_game(nullptr);
+        if (!ok) g_lastError = "El nucleo no pudo arrancar el firmware (revisa bios7/bios9/firmware.bin o dsi_*.bin en system/)";
+    }
+    if (ok) {
+    } else if (g_bootBiosOnly) {
         std::vector<uint8_t> nLogo(156, 0);
         std::vector<uint8_t> gBios;
         if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
@@ -715,6 +752,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 stub[0] = 0x2E; stub[3] = 0xEA;
                 for (int i = 0; i < 156; i++) stub[4 + i] = nLogo[i];
                 stub[0xB2] = 0x96;
+                stub[0xC0] = 0xFE; stub[0xC1] = 0xFF; stub[0xC2] = 0xFF; stub[0xC3] = 0xEA;
                 uint8_t chk = 0;
                 for (int i = 0xA0; i <= 0xBC; i++) chk -= stub[i];
                 stub[0xBD] = (uint8_t)(chk - 0x19);
@@ -761,7 +799,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         }
     } else {
         // Carga normal de juego con soporte simultaneo de cartucho GBA en Slot-2 (data + size en memoria)
-        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DSi" || g_consoleMode == "DS")) {
+        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys && (g_consoleMode == "NDS" || g_consoleMode == "DS")) {
             std::vector<uint8_t> ndsBuf, gbaBuf;
             std::string ndsStr = romPath ? romPath : "";
             bool hasNds = readFileBytes(ndsStr, ndsBuf, 512L * 1024L * 1024L);
@@ -774,7 +812,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 infos[1].path = g_gbaSlotPath.c_str();
                 infos[1].data = gbaBuf.data();
                 infos[1].size = gbaBuf.size();
-                ok = p_retro_load_game_special(0x101, infos, 2);
+                ok = p_retro_load_game_special(g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId, infos, 2);
+                if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
             }
         }
         if (!ok) {
