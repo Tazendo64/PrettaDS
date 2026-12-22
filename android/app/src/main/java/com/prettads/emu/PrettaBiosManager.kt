@@ -16,7 +16,7 @@ object PrettaBiosManager {
         "dsi_bios9.bin" to "Nintendo DSi ARM9 BIOS",
         "dsi_firmware.bin" to "Nintendo DSi Firmware",
         "dsi_nand.bin" to "Nintendo DSi NAND",
-        "gba_bios.bin", "boot9.bin", "boot11.bin" to "Game Boy Advance BIOS",
+        "gba_bios.bin" to "GBA", "boot9.bin" to "3DS", "boot11.bin" to "3DS" to "Game Boy Advance BIOS",
         "aes_keys.txt" to "Nintendo 3DS AES Keys"
     )
 
