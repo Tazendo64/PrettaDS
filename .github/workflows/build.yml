@@ -104,14 +104,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
       - name: Install NDK/CMake
-        run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Preparar nucleos Libretro ARM64
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          GH="github.com"
+          REL="Tazendo64/PrettaDS/releases/download/cores-arm64"
+          for so in libmelondsds_libretro_android.so libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libdesmume_libretro_android.so libgpsp_libretro_android.so; do
+            curl --retry 2 --retry-delay 1 -fsSL "https://${GH}/${REL}/${so}" -o "android/app/src/main/jniLibs/arm64-v8a/${so}" || true
+          done
+          for so in libmelondsds_libretro_android.so libmelonds_libretro_android.so libmgba_libretro_android.so libcitra_libretro_android.so libgpsp_libretro_android.so libdesmume_libretro_android.so; do
+            if [ ! -s "android/app/src/main/jniLibs/arm64-v8a/$so" ] && [ -s "cores/$so" ]; then cp "cores/$so" "android/app/src/main/jniLibs/arm64-v8a/$so"; fi
+          done
+          cd android/app/src/main/jniLibs/arm64-v8a
+          [ -s libmelonds_libretro_android.so ] || [ ! -s libmelondsds_libretro_android.so ] || cp libmelondsds_libretro_android.so libmelonds_libretro_android.so
+          ls -lh || true
       - name: Build APK
         working-directory: android
         run: |
-          chmod +x ./gradlew || true
           if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
             ./gradlew assembleDebug
           else
             gradle assembleDebug
