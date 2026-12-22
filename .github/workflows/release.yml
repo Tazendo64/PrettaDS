@@ -19,6 +19,8 @@ jobs:
         with:
           gradle-version: '8.5'
       - name: Descargar Nucleos Libretro ARM64
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
@@ -30,8 +32,9 @@ jobs:
           GH="github.com"; REL="Tazendo64/PrettaDS/releases/download/core-3ds-jit/libcitra_libretro_android.so"
           curl --retry 4 --retry-delay 3 -fsSL "https://${GH}/${REL}" -o libcitra_libretro_android.so
           if [ ! -s libmelonds_libretro_android.so ] || [ ! -s libmgba_libretro_android.so ]; then
-            echo "Buildbot no disponible; recuperando nucleos desde release v3.5.3..."
-            curl -fsSL "https://${GH}/Tazendo64/PrettaDS/releases/download/v3.5.3/PrettaDS-Android.apk" -o prev.apk && unzip -p prev.apk "lib/arm64-v8a/libmelonds_libretro_android.so" > libmelonds_libretro_android.so && unzip -p prev.apk "lib/arm64-v8a/libmgba_libretro_android.so" > libmgba_libretro_android.so && rm -f prev.apk
+            echo "Buildbot no disponible; recuperando nucleos desde release previo..."
+            (gh release download v3.5.3 --repo Tazendo64/PrettaDS -p "*.apk" -O prev.apk || gh release download v3.5.2 --repo Tazendo64/PrettaDS -p "*.apk" -O prev.apk)
+            unzip -oj prev.apk "lib/arm64-v8a/lib*.so" -d . && rm -f prev.apk
           fi
           for f in libmelonds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done
           ls -lh
