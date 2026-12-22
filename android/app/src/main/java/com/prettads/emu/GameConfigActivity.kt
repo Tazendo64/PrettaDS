@@ -1,0 +1,294 @@
+package com.prettads.emu
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+class GameConfigActivity : AppCompatActivity() {
+
+    private var romTitle = ""
+    private var romTag = "NDS"
+    private var romUri = ""
+    private var fileName = ""
+    private var activeTab = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        romTitle = intent.getStringExtra("rom_title") ?: "JUEGO"
+        romTag = intent.getStringExtra("rom_tag") ?: "NDS"
+        romUri = intent.getStringExtra("rom_uri") ?: ""
+        fileName = intent.getStringExtra("rom_filename") ?: romTitle
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#212121"))
+        }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(24, 24, 24, 16)
+            setBackgroundColor(Color.parseColor("#262626"))
+        }
+
+        val btnBack = TextView(this).apply {
+            text = "<-"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(12, 8, 24, 8)
+            setOnClickListener { finish() }
+        }
+
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tvTitle = TextView(this).apply {
+            text = romTitle
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        val tvSub = TextView(this).apply {
+            text = "$fileName  [$romTag]"
+            textSize = 12f
+            setTextColor(Color.parseColor("#AAAAAA"))
+            maxLines = 1
+        }
+        titleCol.addView(tvTitle)
+        titleCol.addView(tvSub)
+
+        val btnPlay = TextView(this).apply {
+            text = "JUGAR"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(36, 16, 36, 16)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#D32F2F"))
+                cornerRadius = 12f
+            }
+            setOnClickListener { launchGame() }
+        }
+
+        topBar.addView(btnBack)
+        topBar.addView(titleCol)
+        topBar.addView(btnPlay)
+        root.addView(topBar)
+
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#262626"))
+        }
+        val tabCfg = makeTab("CONFIGURACION")
+        val tabRa = makeTab("RETROACHIEVEMENTS")
+        tabBar.addView(tabCfg)
+        tabBar.addView(tabRa)
+        root.addView(tabBar)
+
+        val indicatorBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 6)
+        }
+        val indCfg = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 6, 1f)
+            setBackgroundColor(Color.parseColor("#EF5350"))
+        }
+        val indRa = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 6, 1f)
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        indicatorBar.addView(indCfg)
+        indicatorBar.addView(indRa)
+        root.addView(indicatorBar)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val contentCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 48)
+        }
+        scroll.addView(contentCol)
+        root.addView(scroll)
+
+        fun renderTab() {
+            contentCol.removeAllViews()
+            indCfg.setBackgroundColor(if (activeTab == 0) Color.parseColor("#EF5350") else Color.TRANSPARENT)
+            indRa.setBackgroundColor(if (activeTab == 1) Color.parseColor("#EF5350") else Color.TRANSPARENT)
+
+            if (activeTab == 0) {
+                val prefKey = "cfg_${fileName}"
+                val bootMode = PrettaStore.getStr(this, "${prefKey}_boot", "Por defecto (Con BIOS si existe)")
+                val micMode = PrettaStore.getStr(this, "${prefKey}_mic", "Por defecto")
+                val layoutMode = PrettaStore.getStr(this, "${prefKey}_layout", "Usar diseno global")
+                val slot2Uri = PrettaStore.getStr(this, "slot2_${fileName}", "")
+                val slot2Label = if (slot2Uri.isEmpty()) "Ninguno" else PrettaStore.getStr(this, "slot2_name_${fileName}", "Cartucho GBA vinculado")
+
+                contentCol.addView(makeOptionItem("Sistema de arranque / BIOS", bootMode) {
+                    val opts = arrayOf(
+                        "Por defecto (Con BIOS si existe)",
+                        "Arrancar BIOS / Menu Nativo primero",
+                        "Arranque directo (Saltar BIOS)"
+                    )
+                    AlertDialog.Builder(this).setTitle("Sistema de arranque")
+                        .setSingleChoiceItems(opts, opts.indexOf(bootMode).coerceAtLeast(0)) { d, idx ->
+                            PrettaStore.setStr(this, "${prefKey}_boot", opts[idx])
+                            d.dismiss()
+                            renderTab()
+                        }.setNegativeButton("CANCELAR", null).show()
+                })
+
+                contentCol.addView(makeOptionItem("Fuente de microfono", micMode) {
+                    val opts = arrayOf("Por defecto", "Ninguno", "Soplar (Ruido)", "Microfono del dispositivo")
+                    AlertDialog.Builder(this).setTitle("Fuente de microfono")
+                        .setSingleChoiceItems(opts, opts.indexOf(micMode).coerceAtLeast(0)) { d, idx ->
+                            PrettaStore.setStr(this, "${prefKey}_mic", opts[idx])
+                            d.dismiss()
+                            renderTab()
+                        }.setNegativeButton("CANCELAR", null).show()
+                })
+
+                contentCol.addView(makeOptionItem("Disposicion de pantallas", layoutMode) {
+                    val opts = arrayOf("Usar diseno global", "Horizontal (Lado a lado)", "Vertical (Arriba / Abajo)", "Pantalla unica")
+                    AlertDialog.Builder(this).setTitle("Disposicion de pantallas")
+                        .setSingleChoiceItems(opts, opts.indexOf(layoutMode).coerceAtLeast(0)) { d, idx ->
+                            PrettaStore.setStr(this, "${prefKey}_layout", opts[idx])
+                            d.dismiss()
+                            renderTab()
+                        }.setNegativeButton("CANCELAR", null).show()
+                })
+
+                contentCol.addView(makeOptionItem("GBA Slot-2 (2da Ranura)", slot2Label) {
+                    val opts = arrayOf("Ninguno", "Cartucho GBA ROM", "Expansion de memoria")
+                    val cur = if (slot2Uri.isEmpty()) 0 else 1
+                    AlertDialog.Builder(this).setTitle("GBA Slot-2")
+                        .setSingleChoiceItems(opts, cur) { d, idx ->
+                            d.dismiss()
+                            when (idx) {
+                                0 -> {
+                                    PrettaStore.setStr(this, "slot2_${fileName}", "")
+                                    PrettaStore.setStr(this, "slot2_name_${fileName}", "Ninguno")
+                                    renderTab()
+                                }
+                                1 -> {
+                                    val gbaGames = PrettaStore.filteredGames("GBA", false)
+                                    if (gbaGames.isEmpty()) {
+                                        Toast.makeText(this, "Importa primero una ROM GBA en la pestana GBA", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        val gNames = gbaGames.map { it.title }.toTypedArray()
+                                        AlertDialog.Builder(this).setTitle("Elegir cartucho GBA para Slot-2")
+                                            .setItems(gNames) { _, gIdx ->
+                                                val chosen = gbaGames[gIdx]
+                                                PrettaStore.setStr(this, "slot2_${fileName}", chosen.uriString)
+                                                PrettaStore.setStr(this, "slot2_name_${fileName}", chosen.title)
+                                                renderTab()
+                                            }.show()
+                                    }
+                                }
+                                2 -> {
+                                    PrettaStore.setStr(this, "slot2_${fileName}", "MEMORY_EXPANSION")
+                                    PrettaStore.setStr(this, "slot2_name_${fileName}", "Expansion de memoria")
+                                    renderTab()
+                                }
+                            }
+                        }.setNegativeButton("CANCELAR", null).show()
+                })
+            } else {
+                val raUser = PrettaStore.getStr(this, "ra_user", "")
+                val raMsg = TextView(this).apply {
+                    text = if (raUser.isEmpty()) {
+                        "Inicia sesion en RetroAchievements desde Ajustes para sincronizar trofeos de $romTitle ($romTag)."
+                    } else {
+                        "Usuario conectado: $raUser
+Listo para verificar logros de $romTitle al pulsar JUGAR."
+                    }
+                    textSize = 14f
+                    setTextColor(Color.parseColor("#CCCCCC"))
+                    gravity = Gravity.CENTER
+                    setPadding(24, 140, 24, 24)
+                }
+                contentCol.addView(raMsg)
+            }
+        }
+
+        tabCfg.setOnClickListener { activeTab = 0; renderTab() }
+        tabRa.setOnClickListener { activeTab = 1; renderTab() }
+        renderTab()
+        setContentView(root)
+    }
+
+    private fun makeTab(label: String): TextView = TextView(this).apply {
+        text = label
+        textSize = 12f
+        setTextColor(Color.WHITE)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(16, 20, 16, 20)
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
+    private fun makeOptionItem(title: String, subtitle: String, onClick: () -> Unit): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 22, 8, 22)
+            setOnClickListener { onClick() }
+            addView(TextView(this@GameConfigActivity).apply {
+                text = title
+                textSize = 15f
+                setTextColor(Color.WHITE)
+            })
+            addView(TextView(this@GameConfigActivity).apply {
+                text = subtitle
+                textSize = 13f
+                setTextColor(Color.parseColor("#9E9E9E"))
+                setPadding(0, 4, 0, 0)
+            })
+        }
+    }
+
+    private fun launchGame() {
+        val prefKey = "cfg_${fileName}"
+        val bootMode = PrettaStore.getStr(this, "${prefKey}_boot", "Por defecto (Con BIOS si existe)")
+        val layoutMode = PrettaStore.getStr(this, "${prefKey}_layout", "Usar diseno global")
+        val slot2Uri = PrettaStore.getStr(this, "slot2_${fileName}", "")
+
+        if (layoutMode.startsWith("Horizontal")) PrettaStore.setStr(this, "pg_layout_${fileName}", "Left/Right")
+        else if (layoutMode.startsWith("Vertical")) PrettaStore.setStr(this, "pg_layout_${fileName}", "Top/Bottom")
+        else if (layoutMode.startsWith("Pantalla")) PrettaStore.setStr(this, "pg_layout_${fileName}", "Single")
+
+        val forceBootBios = bootMode.startsWith("Arrancar BIOS")
+        val skipBios = bootMode.startsWith("Arranque directo")
+
+        PrettaStore.recordHistory(this, romUri)
+        startActivity(Intent(this, GamePlayActivity::class.java).apply {
+            putExtra("rom_title", romTitle)
+            putExtra("rom_tag", romTag)
+            putExtra("rom_uri", if (forceBootBios) {
+                when (romTag.uppercase()) {
+                    "GBA" -> "BIOS_BOOT_GBA"
+                    "DSI" -> "BIOS_BOOT_DSI"
+                    "3DS" -> "BIOS_BOOT_3DS"
+                    else -> "BIOS_BOOT_MODE"
+                }
+            } else romUri)
+            if (slot2Uri.isNotEmpty() && slot2Uri != "MEMORY_EXPANSION") {
+                putExtra("slot2_uri", slot2Uri)
+            }
+            putExtra("skip_bios", skipBios)
+        })
+        finish()
+    }
+}
