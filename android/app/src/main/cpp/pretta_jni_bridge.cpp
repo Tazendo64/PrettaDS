@@ -466,10 +466,6 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
     if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
 
-    if (switchedHw && prevDisp != EGL_NO_DISPLAY && prevCtx != EGL_NO_CONTEXT) {
-        eglMakeCurrent(prevDisp, prevDraw, prevRead, prevCtx);
-    }
-}
 
 extern "C" {
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlInit(JNIEnv*, jobject) {
@@ -804,6 +800,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             }
         }
     }
+    if (switchedHw && prevDisp != EGL_NO_DISPLAY && prevCtx != EGL_NO_CONTEXT) eglMakeCurrent(prevDisp, prevDraw, prevRead, prevCtx);
 }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeRewindStep(JNIEnv*, jobject) {
     if (!g_gameLoaded || g_builtinFallback || g_rewindRing.empty() || !p_retro_unserialize) return JNI_FALSE;
