@@ -321,7 +321,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
             if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_hw_renderer" || k == "citra_use_shader_jit" || k == "citra_use_asynchronous_gpu_emulation") { var->value = "enabled"; return true; }
-            if (k == "citra_use_cpu_jit" || k == "citra_use_hw_shader") { var->value = "enabled"; return true; }
+            if (k == "citra_use_cpu_jit" || k == "citra_use_hw_shader" || k == "citra_use_disk_shader_cache" || k == "citra_use_asynchronous_shaders") { var->value = "enabled"; return true; }
             if (k == "citra_is_new_3ds") { var->value = "disabled"; return true; }
             if (k == "citra_resolution_factor") { var->value = "1x (Native)"; return true; }
             if (k == "citra_texture_filter") { var->value = "none"; return true; }
@@ -350,25 +350,43 @@ static bool cb_environment(unsigned cmd, void* data) {
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data || width == 0 || height == 0) return;
     if (data == (const void*)(intptr_t)-1 && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
-        static uint32_t g_hwReadCounter = 0;
         if (g_skipVideo) return;
         eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
-        std::lock_guard<std::mutex> lk(g_vidMtx);
-        g_frameW = width; g_frameH = height;
-        g_frameRgba.resize((size_t)width * (size_t)height);
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
-        static std::vector<uint32_t> tmpRow;
-        tmpRow.resize(width);
-        size_t rowBytes = (size_t)width * sizeof(uint32_t);
-        for (unsigned y = 0; y < height / 2; ++y) {
-            uint32_t* r1 = g_frameRgba.data() + (size_t)y * width;
-            uint32_t* r2 = g_frameRgba.data() + (size_t)(height - 1 - y) * width;
-            memcpy(tmpRow.data(), r1, rowBytes);
-            memcpy(r1, r2, rowBytes);
-            memcpy(r2, tmpRow.data(), rowBytes);
+        static GLuint pbo[2] = {0, 0};
+        static size_t pboCap = 0;
+        static int pboIdx = 0;
+        size_t needBytes = (size_t)width * (size_t)height * sizeof(uint32_t);
+        if (pbo[0] == 0) glGenBuffers(2, pbo);
+        if (pboCap != needBytes) {
+            for (int i = 0; i < 2; ++i) {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[i]);
+                glBufferData(GL_PIXEL_PACK_BUFFER, needBytes, nullptr, GL_STREAM_READ);
+            }
+            pboCap = needBytes;
+            pboIdx = 0;
         }
-        g_frameDirty = true;
+        int writeIdx = pboIdx & 1;
+        int readIdx = (pboIdx + 1) & 1;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[writeIdx]);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+        if (pboIdx > 0) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[readIdx]);
+            const uint32_t* mapped = (const uint32_t*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, needBytes, GL_MAP_READ_BIT);
+            if (mapped) {
+                std::lock_guard<std::mutex> lk(g_vidMtx);
+                g_frameW = width; g_frameH = height;
+                g_frameRgba.resize((size_t)width * (size_t)height);
+                size_t rowBytes = (size_t)width * sizeof(uint32_t);
+                for (unsigned y = 0; y < height; ++y) {
+                    memcpy(g_frameRgba.data() + (size_t)y * width, mapped + (size_t)(height - 1 - y) * width, rowBytes);
+                }
+                g_frameDirty = true;
+                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            }
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        pboIdx++;
         return;
     }
     std::lock_guard<std::mutex> lk(g_vidMtx);
