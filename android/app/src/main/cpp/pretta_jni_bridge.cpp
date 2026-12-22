@@ -626,7 +626,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     if (g_gameLoaded && p_retro_unload_game) { p_retro_unload_game(); }
     g_gameLoaded = false;
     if (p_retro_deinit) { p_retro_deinit(); }
-    if (g_retroHandle) { dlclose(g_retroHandle); g_retroHandle = nullptr; }
+    if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
     p_retro_init = nullptr; p_retro_deinit = nullptr;
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
