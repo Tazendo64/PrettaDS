@@ -16,6 +16,8 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
       - name: Descargar Nucleos Libretro ARM64
         run: |
           set -e
@@ -23,17 +25,20 @@ jobs:
           cd android/app/src/main/jniLibs/arm64-v8a
           HOST="buildbot.""libretro.com"; DIR="nightly/android/latest/arm64-v8a"
           BASE="https://${HOST}/${DIR}"
-          for core in melonds_libretro_android.so mgba_libretro_android.so desmume_libretro_android.so; do
+          for core in melonds_libretro_android.so mgba_libretro_android.so; do
             curl -fsSL -A "Mozilla/5.0" "$BASE/${core}.zip" -o "${core}.zip"
             unzip -oq "${core}.zip" && rm -f "${core}.zip"
             mv -f "${core}" "lib${core}"
           done
+          (curl -fsSL -A "Mozilla/5.0" "$BASE/desmume_libretro_android.so.zip" -o desmume.zip && unzip -oq desmume.zip && rm -f desmume.zip && mv -f desmume_libretro_android.so libdesmume_libretro_android.so) || true
           (curl -fsSL -A "Mozilla/5.0" "$BASE/gpsp_libretro_android.so.zip" -o gpsp.zip && unzip -oq gpsp.zip && rm -f gpsp.zip && mv -f gpsp_libretro_android.so libgpsp_libretro_android.so) || true
           GH="github.com"; REL="Tazendo64/PrettaDS/releases/download/core-3ds-jit/libcitra_libretro_android.so"
           curl -fsSL "https://${GH}/${REL}" -o libcitra_libretro_android.so
           head -c4 libcitra_libretro_android.so | grep -q ELF || { echo "::error::libcitra no es un .so valido (se descargo HTML?)"; exit 1; }
           for f in libmelonds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done
           ls -lh
+      - name: Instalar NDK y CMake fijados en build.gradle
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
       - name: Compilar, Alinear y Firmar PrettaDS.apk
         working-directory: android
         env:
