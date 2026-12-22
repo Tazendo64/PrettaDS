@@ -1,0 +1,50 @@
+name: Build 3DS Libretro Core ARM64 (JIT + Network)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-citra-arm64-jit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar dependencias de compilacion
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake git
+
+      - name: Clonar codigo fuente de Citra Libretro
+        run: |
+          git clone --recursive --depth 1 https://github.com citra_src
+
+      - name: Compilar libcitra_libretro_android.so con Dynarmic JIT ARM64
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-/usr/local/lib/android/sdk/ndk/27.2.12479018}"
+          cmake -S citra_src -B build_citra -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_LIBRETRO=ON \
+            -DENABLE_SDL2=OFF \
+            -DENABLE_QT=OFF \
+            -DENABLE_TESTS=OFF \
+            -DENABLE_DEDICATED_ROOM=OFF \
+            -DENABLE_WEB_SERVICE=OFF \
+            -DENABLE_DYNARMIC=ON \
+            -DENABLE_OPENGL=ON \
+            -DENABLE_OPENAL=OFF \
+            -DENABLE_CUBEB=OFF
+          cmake --build build_citra --target citra_libretro -j$(nproc)
+          find build_citra -name "*citra_libretro*.so" -exec cp {} libcitra_libretro_android.so \;
+          ls -lh libcitra_libretro_android.so
+
+      - name: Publicar nucleo JIT en Release core-3ds-jit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git tag -f core-3ds-jit
+          git push -f origin core-3ds-jit
+          gh release create core-3ds-jit libcitra_libretro_android.so --title "3DS ARM64 JIT Core" --notes "Núcleo 3DS ARM64 compilado con Dynarmic JIT y red." || gh release upload core-3ds-jit libcitra_libretro_android.so --clobber

@@ -30,6 +30,7 @@ jobs:
             if [ -s "${core}.zip" ]; then unzip -oq "${core}.zip" || true; rm -f "${core}.zip"; fi
             if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
           done
+          if [ -f "libcitra_libretro_android.so" ]; then curl -sL "https://github.com" -o "libcitra_libretro_android.so" || true; fi
           ls -lh
           for c in melonds mgba citra; do test -s "lib${c}_libretro_android.so" || { echo "::error::Falta el nucleo $c"; exit 1; }; done
 
