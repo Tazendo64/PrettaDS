@@ -12,6 +12,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 class GameConfigActivity : AppCompatActivity() {
@@ -21,6 +23,15 @@ class GameConfigActivity : AppCompatActivity() {
     private var romUri = ""
     private var fileName = ""
     private var activeTab = 0
+    private var onGbaPicked: ((String, String) -> Unit)? = null
+
+    private val pickGbaLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            val label = uri.lastPathSegment?.substringAfterLast('/') ?: "Cartucho GBA"
+            onGbaPicked?.invoke(uri.toString(), label)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -184,19 +195,27 @@ class GameConfigActivity : AppCompatActivity() {
                                     renderTab()
                                 }
                                 1 -> {
-                                    val gbaGames = PrettaStore.filteredGames("GBA", false)
-                                    if (gbaGames.isEmpty()) {
-                                        Toast.makeText(this, "Importa primero una ROM GBA en la pestana GBA", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        val gNames = gbaGames.map { it.title }.toTypedArray()
-                                        AlertDialog.Builder(this).setTitle("Elegir cartucho GBA para Slot-2")
-                                            .setItems(gNames) { _, gIdx ->
-                                                val chosen = gbaGames[gIdx]
+                                    val gbaGames = PrettaStore.allGames.filter {
+                                        it.consoleTag.equals("GBA", true) || it.fileName.lowercase().endsWith(".gba")
+                                    }
+                                    val items = mutableListOf("Buscar archivo .gba en dispositivo...")
+                                    items.addAll(gbaGames.map { it.title })
+                                    AlertDialog.Builder(this).setTitle("Elegir cartucho GBA para Slot-2")
+                                        .setItems(items.toTypedArray()) { _, gIdx ->
+                                            if (gIdx == 0) {
+                                                onGbaPicked = { u, lbl ->
+                                                    PrettaStore.setStr(this, "slot2_${fileName}", u)
+                                                    PrettaStore.setStr(this, "slot2_name_${fileName}", lbl)
+                                                    renderTab()
+                                                }
+                                                pickGbaLauncher.launch(arrayOf("*/*"))
+                                            } else {
+                                                val chosen = gbaGames[gIdx - 1]
                                                 PrettaStore.setStr(this, "slot2_${fileName}", chosen.uriString)
                                                 PrettaStore.setStr(this, "slot2_name_${fileName}", chosen.title)
                                                 renderTab()
-                                            }.show()
-                                    }
+                                            }
+                                        }.show()
                                 }
                                 2 -> {
                                     PrettaStore.setStr(this, "slot2_${fileName}", "MEMORY_EXPANSION")
