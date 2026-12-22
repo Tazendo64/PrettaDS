@@ -21,7 +21,10 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist/PrettaDS-linux-x64
-          cp build/PrettaDS dist/PrettaDS-linux-x64/ || cp build/main dist/PrettaDS-linux-x64/PrettaDS || true
+          BIN=""
+          for c in build/PrettaDS build/main build/PrettaDS.exe build/main.exe; do [ -f "$c" ] && BIN="$c" && break; done
+          if [ -z "$BIN" ]; then echo "No binary found"; find build -maxdepth 2 -type f; exit 1; fi
+          cp "$BIN" dist/PrettaDS-linux-x64/PrettaDS
           cp -r server dist/PrettaDS-linux-x64/server
           cp README.md dist/PrettaDS-linux-x64/
           cd dist && tar -czf PrettaDS-linux-x64.tar.gz PrettaDS-linux-x64
@@ -44,8 +47,7 @@ jobs:
       - name: Configure
         shell: bash
         run: |
-          SDL2_DIR="$GITHUB_WORKSPACE/SDL2-2.30.9/cmake"
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL2_DIR="$SDL2_DIR" -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/SDL2-2.30.9"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL2_DIR="$GITHUB_WORKSPACE/SDL2-2.30.9/cmake" -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/SDL2-2.30.9"
       - name: Build
         shell: bash
         run: cmake --build build --config Release -j2
@@ -53,7 +55,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/PrettaDS-windows-x64
-          find build -name "PrettaDS*.exe" -exec cp {} dist/PrettaDS-windows-x64/PrettaDS.exe \; || true
+          BIN=$(find build -type f \( -name "main.exe" -o -name "PrettaDS.exe" \) | head -n 1)
+          if [ -z "$BIN" ]; then echo "No exe found"; find build -type f | head -50; exit 1; fi
+          cp "$BIN" dist/PrettaDS-windows-x64/PrettaDS.exe
           cp "$GITHUB_WORKSPACE/SDL2-2.30.9/lib/x64/SDL2.dll" dist/PrettaDS-windows-x64/ || true
           cp -r server dist/PrettaDS-windows-x64/server
           cp README.md dist/PrettaDS-windows-x64/
@@ -78,7 +82,10 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist/PrettaDS-macos
-          cp build/PrettaDS dist/PrettaDS-macos/ || cp build/main dist/PrettaDS-macos/PrettaDS || true
+          BIN=""
+          for c in build/PrettaDS build/main; do [ -f "$c" ] && BIN="$c" && break; done
+          if [ -z "$BIN" ]; then echo "No binary found"; find build -maxdepth 2 -type f; exit 1; fi
+          cp "$BIN" dist/PrettaDS-macos/PrettaDS
           cp -r server dist/PrettaDS-macos/server
           cp README.md dist/PrettaDS-macos/
           cd dist && zip -r PrettaDS-macos.zip PrettaDS-macos
@@ -104,7 +111,11 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew || true
-          if [ -f ./gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
+          if [ -f ./gradlew ]; then
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
       - name: Collect APK
         run: |
           mkdir -p dist
