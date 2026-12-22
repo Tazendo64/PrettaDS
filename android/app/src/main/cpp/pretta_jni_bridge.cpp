@@ -294,7 +294,6 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
         case 40: if (data) *(bool*)data = true; return true;
-        case 40: if (data) *(bool*)data = true; return true;
         case 53: if (data) *(unsigned*)data = 2; return true;
         case 67: case 68: case 69: return true;
         case 15: {
@@ -466,6 +465,10 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
     if (device == 5 && index == 0) { if (id == 0) return g_analogX; if (id == 1) return g_analogY; }
     if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
+
+    if (switchedHw && prevDisp != EGL_NO_DISPLAY && prevCtx != EGL_NO_CONTEXT) {
+        eglMakeCurrent(prevDisp, prevDraw, prevRead, prevCtx);
+    }
 }
 
 extern "C" {
@@ -714,9 +717,21 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> coreLk(g_coreMtx);
     if (!g_gameLoaded) return;
-    if (g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+    EGLDisplay prevDisp = EGL_NO_DISPLAY;
+    EGLSurface prevDraw = EGL_NO_SURFACE, prevRead = EGL_NO_SURFACE;
+    EGLContext prevCtx = EGL_NO_CONTEXT;
+    bool switchedHw = false;
+    if (g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
+        prevDisp = eglGetCurrentDisplay();
+        prevDraw = eglGetCurrentSurface(EGL_DRAW);
+        prevRead = eglGetCurrentSurface(EGL_READ);
+        prevCtx = eglGetCurrentContext();
+        if (prevCtx != g_eglCtx) {
+            switchedHw = eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        }
+    }
     if (!g_builtinFallback && p_retro_run) {
-        if (g_runAheadFrames > 0 && p_retro_serialize_size && p_retro_serialize && p_retro_unserialize) {
+        if (!g_hwEnabled && g_runAheadFrames > 0 && p_retro_serialize_size && p_retro_serialize && p_retro_unserialize) {
             size_t rsz = p_retro_serialize_size();
             if (rsz > 0 && rsz < 4 * 1024 * 1024) {
                 static std::vector<uint8_t> raBuf;
@@ -781,7 +796,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             }
         }
     }
-    if (g_consoleMode != "3DS" && ++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
+    if (!g_hwEnabled && g_consoleMode != "3DS" && ++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
             g_rewindTick = 0; size_t sz = p_retro_serialize_size();
             if (sz > 0 && sz < 8 * 1024 * 1024) {
                 std::vector<uint8_t> snap(sz);
