@@ -529,6 +529,7 @@ static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     std::lock_guard<std::mutex> lk(slMtx);
     audioPushFrames(data, frames);
     return frames;
+}
 static void cb_input_poll(void) {}
 static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port != 0) return 0;
