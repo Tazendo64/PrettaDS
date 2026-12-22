@@ -750,7 +750,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
 
     g_gameLoaded = ok;
-    initOpenGL((int)g_sampleRate);
+    initOpenSL((int)g_sampleRate);
     if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
     env->ReleaseStringUTFChars(jSysDir, sysDir);
     env->ReleaseStringUTFChars(jSaveDir, saveDir);
