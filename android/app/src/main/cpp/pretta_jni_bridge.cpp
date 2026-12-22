@@ -707,11 +707,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         }
     }
     if (!ok) {
-    g_gameLoaded = ok;
-    initOpenSL((int)g_sampleRate);
-    env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
-    env->ReleaseStringUTFChars(jSysDir, sysDir); env->ReleaseStringUTFChars(jSaveDir, saveDir);
-    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
