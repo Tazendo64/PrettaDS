@@ -623,6 +623,13 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         if (sl != std::string::npos) g_mgbaCorePath = cp.substr(0, sl + 1) + "libmgba_libretro_android.so";
     }
     destroyHwContext();
+    if (g_gameLoaded && p_retro_unload_game) { p_retro_unload_game(); }
+    g_gameLoaded = false;
+    if (p_retro_deinit) { p_retro_deinit(); }
+    if (g_retroHandle) { dlclose(g_retroHandle); g_retroHandle = nullptr; }
+    p_retro_init = nullptr; p_retro_deinit = nullptr;
+    p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
+    p_retro_unload_game = nullptr; p_retro_run = nullptr;
     if (g_coreHandle) {
         if (p_retro_unload_game) p_retro_unload_game();
         if (p_retro_deinit) p_retro_deinit();
@@ -684,62 +691,72 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         return s > 0;
     };
     if (g_bootBiosOnly) {
-        if (romStr == "BIOS_BOOT_GBA") {
-            std::string gbaBios = g_sysDir + "/gba_bios.bin";
-            std::vector<uint8_t> bBuf;
-            if (readFileBytes(gbaBios, bBuf, 2 * 1024 * 1024)) {
-                retro_game_info bInfo{};
-                bInfo.path = gbaBios.c_str();
-                bInfo.data = bBuf.data();
-                bInfo.size = bBuf.size();
-                ok = p_retro_load_game(&bInfo);
-            } else {
-                g_lastError = "Falta gba_bios.bin en system/";
+        std::vector<uint8_t> nLogo(156, 0);
+        std::vector<uint8_t> gBios;
+        if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
+            for (int i = 0; i < 156; i++) nLogo[i] = gBios[4 + i];
+        }
+        auto ndsCrc16 = [](const uint8_t* d, int len) -> uint16_t {
+            uint16_t crc = 0xFFFF;
+            const uint16_t val[8] = {0xC0C1, 0xC181, 0xC301, 0xC601, 0xCC01, 0xD801, 0xF001, 0xA001};
+            for (int i = 0; i < len; i++) {
+                crc ^= d[i];
+                for (int b = 0; b < 8; b++) {
+                    bool c = (crc & 1) != 0;
+                    crc >>= 1;
+                    if (c) crc ^= (val[b] << (7 - b));
+                }
             }
+            return crc;
+        };
+        if (romStr == "BIOS_BOOT_GBA") {
+            if (!gBios.empty()) {
+                std::vector<uint8_t> stub(256, 0);
+                stub[0] = 0x2E; stub[3] = 0xEA;
+                for (int i = 0; i < 156; i++) stub[4 + i] = nLogo[i];
+                stub[0xB2] = 0x96;
+                uint8_t chk = 0;
+                for (int i = 0xA0; i <= 0xBC; i++) chk -= stub[i];
+                stub[0xBD] = (uint8_t)(chk - 0x19);
+                std::string sp = g_saveDir + "/_boot_gba.gba";
+                FILE* f = fopen(sp.c_str(), "wb");
+                if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
+                retro_game_info gi{sp.c_str(), stub.data(), stub.size(), nullptr};
+                ok = p_retro_load_game(&gi);
+            } else { g_lastError = "Falta gba_bios.bin en system/"; }
         } else if (romStr == "BIOS_BOOT_3DS") {
-            // Buscar Home Menu .app / .cxi dentro de nand/ o sysdata/ para Citra
-            std::string homeMenuPath;
-            const char* candidates[] = {
+            const char* cands[] = {
                 "/nand/0000000000000000/title/00040030/00008f02/content/00000000.app",
                 "/nand/0000000000000000/title/00040030/00008202/content/00000000.app",
                 "/nand/0000000000000000/title/00040030/00009802/content/00000000.app",
-                "/sysdata/3ds_homemenu.cxi",
-                "/sysdata/3ds_homemenu.app"
+                "/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app"
             };
-            for (const char* rel : candidates) {
-                std::string full = g_sysDir + rel;
-                FILE* tf = fopen(full.c_str(), "rb");
-                if (tf) { fclose(tf); homeMenuPath = full; break; }
-            }
-            if (!homeMenuPath.empty()) {
-                retro_game_info hInfo{};
-                hInfo.path = homeMenuPath.c_str();
-                ok = p_retro_load_game(&hInfo);
-            } else {
-                bool hasBoot9 = fileExists(g_sysDir + "/sysdata/boot9.bin") || fileExists(g_sysDir + "/boot9.bin");
-                bool hasBoot11 = fileExists(g_sysDir + "/sysdata/boot11.bin") || fileExists(g_sysDir + "/boot11.bin");
-                g_lastError = (hasBoot9 && hasBoot11)
-                    ? "boot9.bin y boot11.bin activos en sysdata/. Para ver interfaz grafica 3DS anade el Menu HOME (nand/00040030 o 3ds_homemenu.cxi)"
-                    : "Faltan boot9.bin, boot11.bin y Menu HOME de 3DS en system/sysdata/";
-            }
+            std::string hm;
+            for (const char* r : cands) { if (fileExists(g_sysDir + r)) { hm = g_sysDir + r; break; } }
+            if (!hm.empty()) { retro_game_info hi{hm.c_str(), nullptr, 0, nullptr}; ok = p_retro_load_game(&hi); }
+            else { g_lastError = "boot9/boot11 listos; falta dump Home Menu 3DS en system/nand/"; }
         } else {
-            if (romStr == "BIOS_BOOT_DSI") {
-                bool hasDsiFiles = fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin");
-                bool hasNand = fileExists(g_sysDir + "/dsi_nand.bin");
-                if (hasDsiFiles && hasNand) {
-                    ok = p_retro_load_game(nullptr);
-                } else {
-                    g_lastError = !hasNand ? "Falta dsi_nand.bin en system/" : "Faltan bios7/bios9/firmware de DS o DSi en system/";
-                }
+            bool isDsi = (romStr == "BIOS_BOOT_DSI");
+            bool ready = isDsi
+                ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
+                : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
+            if (ready) {
+                std::vector<uint8_t> stub(0x4000, 0);
+                memcpy(stub.data(), "PRETTADS", 8);
+                stub[0x12] = isDsi ? 0x02 : 0x00;
+                stub[0x14] = 0x09;
+                for (int i = 0; i < 156; i++) stub[0xC0 + i] = nLogo[i];
+                uint16_t lc = ndsCrc16(stub.data() + 0xC0, 156);
+                stub[0x15C] = lc & 0xFF; stub[0x15D] = (lc >> 8) & 0xFF;
+                uint16_t hc = ndsCrc16(stub.data(), 0x15E);
+                stub[0x15E] = hc & 0xFF; stub[0x15F] = (hc >> 8) & 0xFF;
+                std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
+                FILE* f = fopen(sp.c_str(), "wb");
+                if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
+                retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                ok = p_retro_load_game(&di);
             } else {
-                bool hasDs = fileExists(g_sysDir + "/bios7.bin") &&
-                             fileExists(g_sysDir + "/bios9.bin") &&
-                             fileExists(g_sysDir + "/firmware.bin");
-                if (hasDs) {
-                    ok = p_retro_load_game(nullptr);
-                } else {
-                    g_lastError = "Faltan bios7.bin, bios9.bin o firmware.bin en system/";
-                }
+                g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
             }
         }
     } else {
