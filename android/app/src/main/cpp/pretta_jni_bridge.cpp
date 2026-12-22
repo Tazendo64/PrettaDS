@@ -335,7 +335,17 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (!var->key) return false;
             std::string k(var->key);
             if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
-            if (k == "melonds_boot_mode") { var->value = g_bootBiosOnly ? "native" : "direct"; return true; }
+            if (k == "melonds_boot_mode") {
+                FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
+                FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
+                FILE* ff = fopen((g_sysDir + "/firmware.bin").c_str(), "rb");
+                bool hasDs = (f7 && f9 && ff);
+                if (f7) fclose(f7);
+                if (f9) fclose(f9);
+                if (ff) fclose(ff);
+                var->value = (g_bootBiosOnly || (hasDs && !g_skipBios)) ? "native" : "direct";
+                return true;
+            }
             if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
             if (k == "melonds_boot_directly") {
                 FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
@@ -889,7 +899,14 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 infos[1].path = g_gbaSlotPath.c_str();
                 infos[1].data = gbaBuf.data();
                 infos[1].size = gbaBuf.size();
-                ok = p_retro_load_game_special(g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId, infos, 2);
+                unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                if (useCnt < 2) useCnt = 2;
+                if (useCnt > 3) useCnt = 3;
+                retro_game_info infos3[3]{};
+                infos3[0] = infos[0];
+                infos3[1] = infos[1];
+                ok = p_retro_load_game_special(useGid, infos3, useCnt);
                 if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
             }
         }
