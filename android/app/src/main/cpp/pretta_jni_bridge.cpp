@@ -12,6 +12,7 @@
 #include <signal.h>
 
 #include <sys/stat.h>
+#include <dirent.h>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
 #include <dlfcn.h>
@@ -131,12 +132,16 @@ static SLObjectItf slEngineObj = nullptr, slOutMix = nullptr, slPlayerObj = null
 static SLEngineItf slEngine = nullptr;
 static SLPlayItf slPlay = nullptr;
 static SLAndroidSimpleBufferQueueItf slBufQ = nullptr;
-static int16_t slBufs[2][1024];
+static const int kSlBufCount = 4;
+static int16_t slBufs[kSlBufCount][1024];
 static int slCurBuf = 0;
 static int slActiveRate = 0;
 static std::mutex slMtx;
 static std::deque<int16_t> slRing;
 static bool slMuted = false;
+static double g_coreSampleRate = 32768.0;
+static double g_resampFrac = 0.0;
+static int16_t g_prevL = 0, g_prevR = 0;
 
 static void destroyOpenSL() {
     if (slPlayerObj) {
@@ -152,7 +157,7 @@ static void destroyOpenSL() {
 static int16_t slLastL = 0, slLastR = 0;
 static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
     std::lock_guard<std::mutex> lk(slMtx);
-    int16_t* dst = slBufs[slCurBuf]; slCurBuf ^= 1;
+    int16_t* dst = slBufs[slCurBuf]; slCurBuf = (slCurBuf + 1) % kSlBufCount;
     if (slMuted || slRing.empty()) {
         for (int i = 0; i < 1024; i += 2) {
             slLastL = (int16_t)((slLastL * 7) / 8);
@@ -177,32 +182,45 @@ static void slCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
     (*bq)->Enqueue(bq, dst, sizeof(slBufs[0]));
 }
 
-static void initOpenSL(int rate) {
-    if (rate < 8000) rate = 32768;
-    if (slPlayerObj && slActiveRate == rate) return;
-    destroyOpenSL();
-    if (slCreateEngine(&slEngineObj, 0, nullptr, 0, nullptr, nullptr) != SL_RESULT_SUCCESS) return;
-    (*slEngineObj)->Realize(slEngineObj, SL_BOOLEAN_FALSE);
-    (*slEngineObj)->GetInterface(slEngineObj, SL_IID_ENGINE, &slEngine);
-    (*slEngine)->CreateOutputMix(slEngine, &slOutMix, 0, nullptr, nullptr);
-    (*slOutMix)->Realize(slOutMix, SL_BOOLEAN_FALSE);
+static bool openSlPlayer(int outRate) {
+    if (slCreateEngine(&slEngineObj, 0, nullptr, 0, nullptr, nullptr) != SL_RESULT_SUCCESS) return false;
+    if ((*slEngineObj)->Realize(slEngineObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
+    if ((*slEngineObj)->GetInterface(slEngineObj, SL_IID_ENGINE, &slEngine) != SL_RESULT_SUCCESS || !slEngine) return false;
+    if ((*slEngine)->CreateOutputMix(slEngine, &slOutMix, 0, nullptr, nullptr) != SL_RESULT_SUCCESS) return false;
+    if ((*slOutMix)->Realize(slOutMix, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
 
-    SLDataLocator_AndroidSimpleBufferQueue locQ = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 2};
-    SLDataFormat_PCM fmt = {SL_DATAFORMAT_PCM, 2, (SLuint32)(rate * 1000), SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16, SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN};
+    SLDataLocator_AndroidSimpleBufferQueue locQ = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, (SLuint32)kSlBufCount};
+    SLDataFormat_PCM fmt = {SL_DATAFORMAT_PCM, 2, (SLuint32)(outRate * 1000), SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16, SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN};
     SLDataSource src = {&locQ, &fmt};
     SLDataLocator_OutputMix locOut = {SL_DATALOCATOR_OUTPUTMIX, slOutMix};
     SLDataSink snk = {&locOut, nullptr};
     const SLInterfaceID ids[1] = {SL_IID_BUFFERQUEUE};
     const SLboolean req[1] = {SL_BOOLEAN_TRUE};
-    if ((*slEngine)->CreateAudioPlayer(slEngine, &slPlayerObj, &src, &snk, 1, ids, req) == SL_RESULT_SUCCESS) {
-        (*slPlayerObj)->Realize(slPlayerObj, SL_BOOLEAN_FALSE);
-        (*slPlayerObj)->GetInterface(slPlayerObj, SL_IID_PLAY, &slPlay);
-        (*slPlayerObj)->GetInterface(slPlayerObj, SL_IID_BUFFERQUEUE, &slBufQ);
-        (*slBufQ)->RegisterCallback(slBufQ, slCallback, nullptr);
-        memset(slBufs, 0, sizeof(slBufs));
-        (*slBufQ)->Enqueue(slBufQ, slBufs[0], sizeof(slBufs[0]));
-        (*slPlay)->SetPlayState(slPlay, SL_PLAYSTATE_PLAYING);
-        slActiveRate = rate;
+    if ((*slEngine)->CreateAudioPlayer(slEngine, &slPlayerObj, &src, &snk, 1, ids, req) != SL_RESULT_SUCCESS) return false;
+    if ((*slPlayerObj)->Realize(slPlayerObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
+    if ((*slPlayerObj)->GetInterface(slPlayerObj, SL_IID_PLAY, &slPlay) != SL_RESULT_SUCCESS || !slPlay) return false;
+    if ((*slPlayerObj)->GetInterface(slPlayerObj, SL_IID_BUFFERQUEUE, &slBufQ) != SL_RESULT_SUCCESS || !slBufQ) return false;
+    (*slBufQ)->RegisterCallback(slBufQ, slCallback, nullptr);
+    memset(slBufs, 0, sizeof(slBufs));
+    slCurBuf = 0;
+    for (int i = 0; i < kSlBufCount; ++i) (*slBufQ)->Enqueue(slBufQ, slBufs[i], sizeof(slBufs[0]));
+    (*slPlay)->SetPlayState(slPlay, SL_PLAYSTATE_PLAYING);
+    slActiveRate = outRate;
+    return true;
+}
+
+static void initOpenSL(int coreRate) {
+    if (coreRate < 8000) coreRate = 32768;
+    {
+        std::lock_guard<std::mutex> lk(slMtx);
+        g_coreSampleRate = (double)coreRate; g_resampFrac = 0.0; g_prevL = 0; g_prevR = 0; slRing.clear();
+    }
+    if (slPlayerObj && slActiveRate > 0) return;
+    destroyOpenSL();
+    static const int outRates[] = {48000, 44100, 32000};
+    for (int r : outRates) {
+        if (openSlPlayer(r)) return;
+        destroyOpenSL();
     }
 }
 
@@ -318,9 +336,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             std::string k(var->key);
             if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
             if (k == "melonds_boot_mode") { var->value = g_bootBiosOnly ? "native" : "direct"; return true; }
-            if (k == "melonds_firmware_nds_path") { var->value = access((g_sysDir + "/firmware.bin").c_str(), F_OK) == 0 ? "firmware.bin" : "none"; return true; }
-            if (k == "melonds_firmware_dsi_path") { var->value = access((g_sysDir + "/dsi_firmware.bin").c_str(), F_OK) == 0 ? "dsi_firmware.bin" : "none"; return true; }
-            if (k == "melonds_nand_dsi_path") { var->value = access((g_sysDir + "/dsi_nand.bin").c_str(), F_OK) == 0 ? "dsi_nand.bin" : "none"; return true; }
+            if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
             if (k == "melonds_boot_directly") {
                 FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
                 FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
@@ -482,22 +498,38 @@ static inline int16_t softClamp(int32_t v) {
     return (int16_t)v;
 }
 
-static void cb_audio_sample(int16_t l, int16_t r) {
-    std::lock_guard<std::mutex> lk(slMtx);
-    if (slRing.size() < 8192) { slRing.push_back(softClamp(l)); slRing.push_back(softClamp(r)); }
+static void audioPushFrames(const int16_t* data, size_t frames) {
+    const double outRate = slActiveRate > 0 ? (double)slActiveRate : 48000.0;
+    const double step = g_coreSampleRate / outRate;
+    if (slRing.size() > 24576) {
+        size_t drop = (slRing.size() - 6144) & ~1ULL;
+        slRing.erase(slRing.begin(), slRing.begin() + drop);
+    }
+    for (size_t i = 0; i < frames; ++i) {
+        const int16_t curL = data[2 * i], curR = data[2 * i + 1];
+        while (g_resampFrac < 1.0) {
+            double l = g_prevL + (curL - g_prevL) * g_resampFrac;
+            double r = g_prevR + (curR - g_prevR) * g_resampFrac;
+            slRing.push_back(softClamp((int32_t)l)); slRing.push_back(softClamp((int32_t)r));
+            g_resampFrac += step;
+        }
+        g_resampFrac -= 1.0;
+        g_prevL = curL; g_prevR = curR;
+    }
 }
 
-static double g_coreSampleRate = 32768.0;
-static double g_resampFrac = 0.0;
-static int16_t g_prevL = 0, g_prevR = 0;
+static void cb_audio_sample(int16_t l, int16_t r) {
+    int16_t fr[2] = {l, r};
+    std::lock_guard<std::mutex> lk(slMtx);
+    audioPushFrames(fr, 1);
+}
+
 static size_t cb_audio_batch(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
     std::lock_guard<std::mutex> lk(slMtx);
-    size_t samples = frames * 2;
-    if (slRing.size() > 16384) {
-        size_t drop = (slRing.size() - 4096) & ~1ULL;
-        slRing.erase(slRing.begin(), slRing.begin() + drop);
-    }
+    audioPushFrames(data, frames);
+    return frames;
+}
     for (size_t i = 0; i < samples; ++i) slRing.push_back(softClamp(data[i]));
     return frames;
 }
@@ -728,7 +760,16 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         fclose(f);
         return s > 0;
     };
-    if (g_bootBiosOnly && g_haveSubsys && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
+    if (g_bootBiosOnly && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
+        const bool wantDsi = (romStr == "BIOS_BOOT_DSI");
+        const char* need[] = {"bios7.bin", "bios9.bin", "firmware.bin"};
+        const char* needDsi[] = {"dsi_bios7.bin", "dsi_bios9.bin", "dsi_firmware.bin", "dsi_nand.bin"};
+        std::string missing;
+        if (wantDsi) { for (const char* f : needDsi) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
+        else { for (const char* f : need) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
+        if (!missing.empty()) g_lastError = std::string("Faltan en system/: ") + missing;
+    }
+    if (g_bootBiosOnly && g_haveSubsys && g_lastError.rfind("Faltan en system/", 0) != 0 && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
         if (!g_gbaSlotPath.empty() && romStr != "BIOS_BOOT_DSI" && p_retro_load_game_special) {
             std::vector<uint8_t> gbaBuf;
             if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
@@ -779,16 +820,40 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 ok = p_retro_load_game(&gi);
             } else { g_lastError = "Falta gba_bios.bin en system/"; }
         } else if (romStr == "BIOS_BOOT_3DS") {
-            const char* cands[] = {
-                "/nand/0000000000000000/title/00040030/00008f02/content/00000000.app",
-                "/nand/0000000000000000/title/00040030/00008202/content/00000000.app",
-                "/nand/0000000000000000/title/00040030/00009802/content/00000000.app",
-                "/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app"
-            };
             std::string hm;
-            for (const char* r : cands) { if (fileExists(g_sysDir + r)) { hm = g_sysDir + r; break; } }
-            if (!hm.empty()) { retro_game_info hi{hm.c_str(), nullptr, 0, nullptr}; ok = p_retro_load_game(&hi); }
-            else { g_lastError = "boot9/boot11 listos; falta dump Home Menu 3DS en system/nand/"; }
+            const char* roots[] = {"/nand", "/Citra/nand", "/citra/nand"};
+            const char* tids[] = {"00008f02", "00009802", "00008202", "0000a102", "0000a902", "0000b102"};
+            for (const char* root : roots) {
+                if (!hm.empty()) break;
+                DIR* dn = opendir((g_sysDir + root).c_str());
+                if (!dn) continue;
+                while (struct dirent* e = readdir(dn)) {
+                    if (e->d_name[0] == '.') continue;
+                    for (const char* tid : tids) {
+                        std::string cdir = g_sysDir + root + "/" + e->d_name + "/title/00040030/" + tid + "/content";
+                        DIR* dc = opendir(cdir.c_str());
+                        if (!dc) continue;
+                        std::string best;
+                        while (struct dirent* c = readdir(dc)) {
+                            std::string nm = c->d_name;
+                            if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".app" && nm > best) best = nm;
+                        }
+                        closedir(dc);
+                        if (!best.empty()) { hm = cdir + "/" + best; break; }
+                    }
+                    if (!hm.empty()) break;
+                }
+                closedir(dn);
+            }
+            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app"};
+            if (hm.empty()) for (const char* r : cands) { if (fileExists(g_sysDir + r)) { hm = g_sysDir + r; break; } }
+            if (!hm.empty()) {
+                retro_game_info hi{hm.c_str(), nullptr, 0, nullptr};
+                ok = p_retro_load_game(&hi);
+                if (!ok) g_lastError = "Citra no pudo iniciar el Home Menu (" + hm + "). Necesita un volcado de NAND descifrado y aes_keys.txt";
+            } else {
+                g_lastError = "No se encontro el Home Menu 3DS en system/nand/<id>/title/00040030/. Citra no puede arrancar sin un titulo: hace falta un volcado de NAND";
+            }
         } else {
             bool isDsi = (romStr == "BIOS_BOOT_DSI");
             bool ready = isDsi
@@ -855,6 +920,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
 
     g_gameLoaded = ok;
+    if (p_retro_get_system_av_info) {
+        retro_system_av_info av{}; p_retro_get_system_av_info(&av);
+        if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
+    }
+    slMuted = false;
     initOpenSL((int)g_sampleRate);
     if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
     env->ReleaseStringUTFChars(jSysDir, sysDir);
