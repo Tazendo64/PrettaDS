@@ -147,7 +147,7 @@ object PrettaStore {
             val realTag = detectConsoleFromName(g.title + " " + g.uriStr, g.consoleTag)
             if (favOnly) g.isFavorite else realTag.equals(target, ignoreCase = true)
         }
-
+    }
 
     fun addSingleFileUri(ctx: Context, uriStr: String): Boolean {
         return addSingleFileUriWithFallback(ctx, uriStr, "NDS")
@@ -160,7 +160,7 @@ object PrettaStore {
             games.add(GameRom(name.substringBeforeLast("."), name, tag, uriStr, "", false))
         }
         return true
-    
+    }
     fun addFolderUri(ctx: Context, uriStr: String) {
             val prev = getStr(ctx, "saved_folders_v1", "").lines().filter { it.isNotEmpty() && it != uriStr }.toMutableList()
             prev.add(uriStr)
@@ -292,10 +292,9 @@ object PrettaStore {
             return if (addSingleFileUriWithFallback(ctx, uriStr, fallbackConsole)) 1 else 0
         }
     
-    }
     
 
-    fun addFolderUri(ctx: Context, treeUriStr: String): Int {
+    fun importFolderTree(ctx: Context, treeUriStr: String): Int {
         var added = 0
         try {
             val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, android.net.Uri.parse(treeUriStr)) ?: return 0
