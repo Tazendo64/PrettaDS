@@ -4,8 +4,10 @@
 
 #include <SDL.h>
 #include <SDL_opengl.h>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <fstream>
@@ -31,6 +33,9 @@ public:
     void* handle = nullptr;
     bool loaded = false, gameRunning = false;
     std::string currentRomStem;
+    std::recursive_mutex coreMtx;
+    std::atomic<bool> transitioning{false};
+    std::string lastLoadError;
 
     void (*retro_init)(void) = nullptr;
     void (*retro_deinit)(void) = nullptr;
@@ -214,6 +219,7 @@ public:
     }
 
     bool SaveSRAM() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_get_memory_data || !retro_get_memory_size || currentRomStem.empty()) return false;
         size_t sz = retro_get_memory_size(0); void* d = retro_get_memory_data(0);
         if (!d || !sz) return false;
@@ -221,6 +227,7 @@ public:
         return o && o.write((const char*)d, sz);
     }
     bool LoadSRAM() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_get_memory_data || !retro_get_memory_size || currentRomStem.empty()) return false;
         size_t sz = retro_get_memory_size(0); void* d = retro_get_memory_data(0);
         std::string p = saveDir + "/" + currentRomStem + ".sav";
@@ -229,22 +236,27 @@ public:
         return i && i.read((char*)d, sz);
     }
     void ApplyCheat(unsigned idx, bool enabled, const char* code) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (gameRunning && retro_cheat_set) retro_cheat_set(idx, enabled, code);
     }
     void ClearCheats() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (gameRunning && retro_cheat_reset) retro_cheat_reset();
     }
     bool CaptureRawState(std::vector<uint8_t>& outBuf) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_serialize_size || !retro_serialize) return false;
         size_t sz = retro_serialize_size(); if (!sz) return false;
         outBuf.resize(sz);
         return retro_serialize(outBuf.data(), sz);
     }
     bool RestoreRawState(const std::vector<uint8_t>& inBuf) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_unserialize || inBuf.empty()) return false;
         return retro_unserialize(inBuf.data(), inBuf.size());
     }
     bool SaveState(int slot) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_serialize_size || !retro_serialize) return false;
         size_t sz = retro_serialize_size(); if (!sz) return false;
         std::vector<uint8_t> b(sz); if (!retro_serialize(b.data(), sz)) return false;
@@ -252,6 +264,7 @@ public:
         return o && o.write((const char*)b.data(), sz);
     }
     bool LoadState(int slot) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_unserialize) return false;
         std::string p = saveDir + "/" + currentRomStem + ".state" + std::to_string(slot);
         if (!fs::exists(p)) return false;
@@ -259,52 +272,121 @@ public:
         size_t sz = i.tellg(); i.seekg(0); std::vector<uint8_t> b(sz); i.read((char*)b.data(), sz);
         return retro_unserialize(b.data(), sz);
     }
-    void Unload() {
-        if (gameRunning) SaveSRAM();
-        if (gameRunning && retro_unload_game) retro_unload_game();
-        if (loaded && retro_deinit) retro_deinit();
-        if (handle) DynClose(handle);
-        handle = nullptr; loaded = false; gameRunning = false;
+    void ClearCoreSymbols() {
+        retro_init = nullptr; retro_deinit = nullptr; retro_set_environment = nullptr; retro_set_video_refresh = nullptr;
+        retro_set_audio_sample = nullptr; retro_set_audio_sample_batch = nullptr; retro_set_input_poll = nullptr;
+        retro_set_input_state = nullptr; retro_get_system_av_info = nullptr; retro_load_game = nullptr; retro_load_game_special = nullptr;
+        retro_unload_game = nullptr; retro_run = nullptr; retro_reset = nullptr; retro_serialize_size = nullptr;
+        retro_serialize = nullptr; retro_unserialize = nullptr; retro_get_memory_data = nullptr; retro_get_memory_size = nullptr;
+        retro_cheat_reset = nullptr; retro_cheat_set = nullptr;
     }
+
+    void StopAudioLocked() {
+        if (audioDev) {
+            SDL_PauseAudioDevice(audioDev, 1);
+            SDL_ClearQueuedAudio(audioDev);
+            SDL_CloseAudioDevice(audioDev);
+            audioDev = 0;
+        }
+    }
+
+    void Unload() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        transitioning.store(true);
+        const bool wasRunning = gameRunning;
+        const bool wasLoaded = loaded;
+        gameRunning = false;
+        if (wasRunning) {
+            try { SaveSRAM(); } catch (...) {}
+        }
+        StopAudioLocked();
+        // Detach callbacks before teardown so late audio/video from core can't touch dead state.
+        if (retro_set_video_refresh) retro_set_video_refresh([](const void*, unsigned, unsigned, size_t) {});
+        if (retro_set_audio_sample) retro_set_audio_sample([](int16_t, int16_t) {});
+        if (retro_set_audio_sample_batch) retro_set_audio_sample_batch([](const int16_t*, size_t frames) -> size_t { return frames; });
+        if (retro_set_input_poll) retro_set_input_poll([]() {});
+        if (retro_set_input_state) retro_set_input_state([](unsigned, unsigned, unsigned, unsigned) -> int16_t { return 0; });
+        if (wasRunning && retro_unload_game) retro_unload_game();
+        if (wasLoaded && retro_deinit) retro_deinit();
+        ClearCoreSymbols();
+        if (handle) { DynClose(handle); handle = nullptr; }
+        loaded = false;
+        currentRomStem.clear();
+        frameBuffer.clear();
+        texW = 256; texH = 384; pixelFormat = 2;
+        transitioning.store(false);
+    }
+
     bool LoadCoreAndRom(const std::string& corePath, const std::string& romPath, std::string& err) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
         Unload();
+        err.clear();
+        lastLoadError.clear();
         sysDir = std::string(getenv("HOME")) + "/PrettaDS/system";
         saveDir = std::string(getenv("HOME")) + "/PrettaDS/saves";
         fs::create_directories(sysDir); fs::create_directories(saveDir);
-        currentRomStem = fs::path(romPath).stem().string();
+        currentRomStem = romPath.empty() ? "BIOS_SYSTEM" : fs::path(romPath).stem().string();
         handle = DynOpen(corePath.c_str());
-        if (!handle) { err = std::string("dlopen: ") + DynErr(); return false; }
+        if (!handle) { err = std::string("dlopen: ") + DynErr(); lastLoadError = err; return false; }
         #define SYM(n) *(void**)(&n) = DynSym(handle, #n)
         SYM(retro_init); SYM(retro_deinit); SYM(retro_set_environment); SYM(retro_set_video_refresh);
         SYM(retro_set_audio_sample); SYM(retro_set_audio_sample_batch); SYM(retro_set_input_poll);
         SYM(retro_set_input_state); SYM(retro_get_system_av_info); SYM(retro_load_game); SYM(retro_load_game_special);
         SYM(retro_unload_game); SYM(retro_run); SYM(retro_reset); SYM(retro_serialize_size);
         SYM(retro_serialize); SYM(retro_unserialize); SYM(retro_get_memory_data); SYM(retro_get_memory_size); SYM(retro_cheat_reset); SYM(retro_cheat_set);
-        if (!retro_init || !retro_load_game || !retro_run) { err = "Simbolos incompletos"; return false; }
+        #undef SYM
+        if (!retro_init || !retro_load_game || !retro_run) {
+            err = "Nucleo invalido/incompleto (faltan simbolos libretro)";
+            lastLoadError = err;
+            ClearCoreSymbols(); if (handle) { DynClose(handle); handle = nullptr; }
+            return false;
+        }
         retro_set_environment(EnvironmentCallback); retro_set_video_refresh(VideoRefreshCallback);
         retro_set_audio_sample(AudioSampleCallback); retro_set_audio_sample_batch(AudioBatchCallback);
         retro_set_input_poll(InputPollCallback); retro_set_input_state(InputStateCallback);
         retro_init(); loaded = true;
+        bool loadedOk = false;
+        std::vector<char> romData;
+        retro_game_info info{};
         if (romPath.empty()) {
-            currentRomStem = "BIOS_SYSTEM";
-            if (!retro_load_game(nullptr)) { err = "Este nucleo requiere ROM o BIOS valida"; return false; }
+            if (!bootToBios) { err = "Este nucleo requiere una ROM (boot BIOS desactivado)"; retro_deinit(); ClearCoreSymbols(); DynClose(handle); handle=nullptr; loaded=false; lastLoadError=err; return false; }
+            loadedOk = retro_load_game(nullptr);
+            if (!loadedOk) err = "El nucleo no pudo arrancar en modo BIOS (faltan BIOS/firmware en system/?)";
         } else {
             std::ifstream f(romPath, std::ios::binary | std::ios::ate);
-            if (!f) { err = "No se abrio ROM"; return false; }
-            size_t sz = f.tellg(); f.seekg(0); std::vector<char> d(sz); f.read(d.data(), sz);
-            retro_game_info info{romPath.c_str(), d.data(), sz, nullptr};
-            if (!retro_load_game(&info)) { err = "Nucleo rechazo ROM"; return false; }
+            if (!f) { err = "No se pudo abrir la ROM: " + romPath; retro_deinit(); ClearCoreSymbols(); DynClose(handle); handle=nullptr; loaded=false; lastLoadError=err; return false; }
+            std::streamsize sz = f.tellg(); f.seekg(0, std::ios::beg);
+            if (sz <= 0) { err = "La ROM esta vacia o no se pudo leer"; retro_deinit(); ClearCoreSymbols(); DynClose(handle); handle=nullptr; loaded=false; lastLoadError=err; return false; }
+            romData.assign((size_t)sz, 0); f.read(romData.data(), sz);
+            info.path = romPath.c_str(); info.data = romData.data(); info.size = (size_t)sz; info.meta = nullptr;
+            loadedOk = retro_load_game(&info);
+            if (!loadedOk) err = "El nucleo rechazo la ROM (core/BIOS/archivo incompatible)";
+        }
+        if (!loadedOk) {
+            lastLoadError = err;
+            if (retro_deinit) retro_deinit();
+            ClearCoreSymbols(); if (handle) { DynClose(handle); handle=nullptr; }
+            loaded = false; gameRunning = false; return false;
         }
         retro_system_av_info av{};
         if (retro_get_system_av_info) {
             retro_get_system_av_info(&av);
-
-            if (audioDev) SDL_CloseAudioDevice(audioDev);
+            StopAudioLocked();
             SDL_AudioSpec w{}, h{}; w.freq = av.timing.sample_rate > 0 ? (int)av.timing.sample_rate : 44100;
             w.format = AUDIO_S16SYS; w.channels = 2; w.samples = 1024;
             audioDev = SDL_OpenAudioDevice(nullptr, 0, &w, &h, 0);
             if (audioDev) SDL_PauseAudioDevice(audioDev, 0);
         }
-        gameRunning = true; LoadSRAM(); return true;
+        gameRunning = true;
+        transitioning.store(false);
+        LoadSRAM();
+        return true;
+    }
+
+    bool RunFrameSafe() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        if (transitioning.load() || !gameRunning || !retro_run) return false;
+        retro_run();
+        return true;
     }
 };

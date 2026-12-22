@@ -4,6 +4,8 @@ import time
 import json
 import urllib.request
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+import verified_service as vs
 
 UDP_PORT = 55435
 CITRA_ROOM_PORT = 24872
@@ -192,6 +194,32 @@ class EshopHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": False})
 
     def do_GET(self):
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        path = parsed.path
+        if path == "/api/verified/register":
+            room = (qs.get('room', ['PUBLIC'])[0] or 'PUBLIC')[:16]
+            nick = (qs.get('nick', ['player'])[0] or 'player')[:24]
+            try: rom_hash = int(qs.get('romHash', ['0'])[0])
+            except: rom_hash = 0
+            verified = (qs.get('verified', ['1'])[0] != '0')
+            self._send_json(vs.register(room, nick, rom_hash, verified))
+            return
+        if path == "/api/verified/heartbeat":
+            token = qs.get('token', [''])[0]
+            room = (qs.get('room', [None])[0])
+            try: rom_hash = int(qs.get('romHash', ['0'])[0])
+            except: rom_hash = 0
+            self._send_json(vs.heartbeat(token, room, rom_hash))
+            return
+        if path == "/api/verified/leave":
+            token = qs.get('token', [''])[0]
+            self._send_json(vs.leave(token))
+            return
+        if path == "/api/verified/status":
+            st = vs.status(); st['relay_rooms'] = len(rooms)
+            self._send_json(st)
+            return
         if self.path == "/api/migrate/latest":
             import os
             mdir = "/data/data/com.termux/files/home/PrettaDS/server/migrated"

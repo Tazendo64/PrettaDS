@@ -17,6 +17,68 @@ namespace fs = std::filesystem;
 
 struct ConsoleServices {
         std::string migrateStatus = "Migracion Wi-Fi lista";
+        std::string transferStatus = "Transferencia local lista (sav/states)";
+
+    bool ExportTransferPackage(const std::string& baseDir, const std::string& romFileName) {
+        if (romFileName.empty()) { transferStatus = "Selecciona una ROM para exportar."; return false; }
+        fs::path romPath(romFileName);
+        std::string stem = romPath.stem().string();
+        if (stem.empty()) stem = romFileName;
+        fs::path outDir = fs::path(baseDir) / "transfer" / stem;
+        std::error_code ec;
+        fs::create_directories(outDir, ec);
+        int copied = 0;
+        auto copyIf = [&](const fs::path& src){
+            if (!fs::exists(src)) return;
+            fs::copy_file(src, outDir / src.filename(), fs::copy_options::overwrite_existing, ec);
+            if (!ec) copied++;
+        };
+        // save RAM
+        copyIf(fs::path(baseDir) / "saves" / (stem + ".sav"));
+        // save states and common variants
+        fs::path saves = fs::path(baseDir) / "saves";
+        if (fs::exists(saves)) {
+            for (const auto& e : fs::directory_iterator(saves)) {
+                if (!e.is_regular_file()) continue;
+                std::string name = e.path().filename().string();
+                if (name.rfind(stem, 0) == 0 && (name.find(".state") != std::string::npos || name.find(".ml") != std::string::npos)) {
+                    copyIf(e.path());
+                }
+            }
+        }
+        // manifest
+        std::ofstream m(outDir / "manifest.txt", std::ios::binary);
+        m << "prettads_transfer_v1\n";
+        m << "rom=" << romFileName << "\n";
+        m << "stem=" << stem << "\n";
+        m << "files=" << copied << "\n";
+        m.close();
+        transferStatus = copied > 0
+            ? ("Paquete exportado: " + outDir.string() + " (" + std::to_string(copied) + " archivos)")
+            : ("Paquete creado (sin saves aun): " + outDir.string());
+        return true;
+    }
+
+    bool ImportTransferPackage(const std::string& baseDir, const std::string& romFileName) {
+        if (romFileName.empty()) { transferStatus = "Selecciona una ROM para importar."; return false; }
+        std::string stem = fs::path(romFileName).stem().string();
+        fs::path inDir = fs::path(baseDir) / "transfer" / stem;
+        if (!fs::exists(inDir)) { transferStatus = "No hay paquete en: " + inDir.string(); return false; }
+        fs::path saves = fs::path(baseDir) / "saves";
+        std::error_code ec; fs::create_directories(saves, ec);
+        int copied = 0;
+        for (const auto& e : fs::directory_iterator(inDir)) {
+            if (!e.is_regular_file()) continue;
+            std::string name = e.path().filename().string();
+            if (name == "manifest.txt") continue;
+            fs::copy_file(e.path(), saves / name, fs::copy_options::overwrite_existing, ec);
+            if (!ec) copied++;
+        }
+        transferStatus = copied > 0
+            ? ("Importado a saves/: " + std::to_string(copied) + " archivos desde " + inDir.string())
+            : "Paquete encontrado pero sin archivos para importar.";
+        return copied > 0;
+    }
 
     bool MigrateUploadFile(const char* host, int port, const std::string& fullPath) {
         if (fullPath.empty() || !fs::exists(fullPath)) {

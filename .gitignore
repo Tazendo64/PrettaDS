@@ -5,3 +5,4 @@ saves/
 server/data/*.db
 server/migrated/*
 server/server.log
+__pycache__/

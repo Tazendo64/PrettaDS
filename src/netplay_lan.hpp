@@ -23,6 +23,8 @@ struct NetPacket {
     int16_t touchY = 0;
     uint8_t touchDown = 0;
     char roomCode[16] = {0};
+    uint32_t romHash = 0;        // verificacion basica de misma ROM (modo verificado)
+    uint8_t flags = 0;           // bit0=heartbeat, bit1=verified
 };
 
 class LanMultiplayer {
@@ -40,9 +42,12 @@ public:
     // Leyes de Trafico (QoS) y Detector Anti-Cheat
     bool trafficLawEnabled = true;
     bool antiCheatEnabled = true;
+    bool verifiedMode = false;       // online verificado: sin cheats/FF/rewind/state-load
+    bool requireSameRomHash = true;  // en verificado exige misma ROM
     int maxPacketsPerSec = 60;
     uint32_t sentThisSec = 0, droppedPackets = 0, cheatAlerts = 0;
     uint32_t romChecksum = 0, initialWramHash = 0;
+    uint32_t localRomHash = 0, remoteRomHash = 0;
     std::string securityStatus = "Juego Limpio (Verificado)";
 
     void Stop() {
@@ -112,6 +117,8 @@ public:
         pkt.frame = ++frameCounter;
         pkt.buttons = localMask;
         std::strncpy(pkt.roomCode, room, 15);
+        pkt.romHash = localRomHash;
+        pkt.flags = (uint8_t)((antiDropEnabled ? 1 : 0) | (verifiedMode ? 2 : 0));
 
         if (mode == NetMode::HostLAN) {
             for (int i = 1; i < 4; ++i) {
@@ -156,6 +163,8 @@ public:
     int lastTargetPort = 55435;
     bool lastWasOnline = false;
     std::string lastRoomCode = "AP_UNIV";
+    std::string sessionToken = ""; // token de sesion verificada (servidor)
+    bool sessionVerified = false;
 
     bool StartUniversalAP(int port = 55435) {
         if (!StartHost(port, 0)) return false;
@@ -227,6 +236,13 @@ public:
         while (recvfrom(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&sender, &len) == sizeof(pkt)) {
             if (pkt.magic != 0x4D454D34) continue;
             lastRxTick = (uint32_t)time(nullptr); reconnectAttempts = 0;
+            // Verificacion basica de sala/ROM (anti-desync / modo verificado)
+            if (verifiedMode && requireSameRomHash && localRomHash != 0 && pkt.romHash != 0 && pkt.romHash != localRomHash) {
+                cheatAlerts++;
+                securityStatus = "Desync bloqueado: ROM distinta al host/sala";
+                continue;
+            }
+            remoteRomHash = pkt.romHash;
             if (mode == NetMode::HostLAN) {
                 int assigned = -1;
                 for (int i = 1; i < 4; ++i) {

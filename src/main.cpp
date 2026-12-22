@@ -125,11 +125,31 @@ void LaunchSelectedGame(AppState& state) {
     std::string romPath = state.romFolder + "/" + state.selectedRom;
     std::string err;
     state.sessionFrames = 0;
+    state.autoSaveTimer = 0;
     state.ra.LoadGameSet(state.selectedRom, state.currentConsole != ConsoleType::N3DS);
+    if (corePath.empty() || !fs::exists(corePath)) {
+        state.statusMsg = "Error: no se encontro el nucleo para esta consola: " + corePath;
+        return;
+    }
+    if (!fs::exists(romPath)) {
+        state.statusMsg = "Error: la ROM ya no existe: " + romPath;
+        return;
+    }
+    // Safe switch: unload previous game/core before loading a different one.
+    if (state.core.gameRunning || state.core.loaded) {
+        state.core.Unload();
+    }
+    // Hash simple de ROM para modo verificado (misma ROM entre pares)
+    {
+        std::ifstream rf(romPath, std::ios::binary);
+        uint32_t h = 2166136261u; char buf[4096];
+        while (rf.good()) { rf.read(buf, sizeof(buf)); std::streamsize n = rf.gcount(); for (std::streamsize i=0;i<n;i++){ h ^= (uint8_t)buf[i]; h *= 16777619u; } }
+        state.lan.localRomHash = h;
+    }
     if (state.core.LoadCoreAndRom(corePath, romPath, err)) {
         state.statusMsg = "Jugando: " + state.selectedRom;
     } else {
-        state.statusMsg = "Error: " + err;
+        state.statusMsg = "Error al cargar (consola/nucleo/ROM): " + err;
     }
 }
 
@@ -292,7 +312,10 @@ int main(int argc, char* argv[]) {
                     if (sym == SDLK_TAB) state.showMenu = !state.showMenu;
                     if (sym == SDLK_F1) state.showTouch = !state.showTouch;
                     if (sym == SDLK_F2) state.targetFps = (state.targetFps == 60) ? 30 : 60;
-                    if (sym == SDLK_F3) state.fastForward = (state.fastForward == 1) ? 2 : (state.fastForward == 2 ? 4 : 1);
+                    if (sym == SDLK_F3) {
+                        if (state.lan.verifiedMode) state.statusMsg = "Fast-forward bloqueado en modo verificado (anti-cheat).";
+                        else state.fastForward = (state.fastForward == 1) ? 2 : (state.fastForward == 2 ? 4 : 1);
+                    }
                     if (sym == SDLK_F4) state.vis.shaderIdx = (state.vis.shaderIdx + 1) % 5;
                     if (sym == SDLK_F5 && state.core.SaveState(state.saveSlot))
                         state.statusMsg = "Atajo F5: Guardado Slot " + std::to_string(state.saveSlot);
@@ -318,17 +341,50 @@ int main(int argc, char* argv[]) {
             if (event.type == SDL_KEYDOWN) {
                 if (event.key.keysym.sym == SDLK_ESCAPE) running = false;
                 if (event.key.keysym.sym == SDLK_TAB) state.showMenu = !state.showMenu;
-                if (event.key.keysym.sym == SDLK_F5 && state.core.SaveState(state.saveSlot))
-                    state.statusMsg = "Estado guardado (Slot " + std::to_string(state.saveSlot) + ")";
-                if (event.key.keysym.sym == SDLK_F8 && state.core.LoadState(state.saveSlot))
-                    state.statusMsg = "Estado cargado (Slot " + std::to_string(state.saveSlot) + ")";
+                if (event.key.keysym.sym == SDLK_F5) {
+                    if (state.core.SaveState(state.saveSlot))
+                        state.statusMsg = "Estado guardado (Slot " + std::to_string(state.saveSlot) + ")";
+                    else state.statusMsg = "No se pudo guardar estado en esta ranura/nucleo.";
+                }
+                if (event.key.keysym.sym == SDLK_F8) {
+                    if (state.lan.verifiedMode) state.statusMsg = "Carga de state bloqueada en modo verificado (anti-cheat).";
+                    else if (state.core.LoadState(state.saveSlot))
+                        state.statusMsg = "Estado cargado (Slot " + std::to_string(state.saveSlot) + ")";
+                    else state.statusMsg = "No se pudo cargar estado (ranura vacia o incompatible).";
+                }
             }
         }
 
-        if (state.core.gameRunning && state.core.retro_run) {
+        // Mantener viva la red incluso en menus (anti-caida/reconexion)
+        if (state.lan.mode != NetMode::Offline) {
+            state.lan.TickAntiDrop();
+            state.lan.PollNetwork();
+            static int netHb = 0;
+            if (++netHb >= 10) { netHb = 0; state.lan.SendInputs(LibretroCore::virtualButtons[0] ? 1 : 0, state.roomCode); }
+            // Heartbeat de sesion verificada (servidor) + autosave al detectar caida
+            static int srvHb = 0; static bool wasNetUp = false;
+            wasNetUp = true;
+            if (!state.lan.sessionToken.empty() && ++srvHb >= 300) { // ~5s
+                srvHb = 0;
+                std::string q = std::string("/api/verified/heartbeat?token=") + state.lan.sessionToken + "&room=" + state.roomCode + "&romHash=" + std::to_string(state.lan.localRomHash);
+                std::string resp = state.srv.HttpGet(state.onlineServer, 8080, q);
+                if (resp.empty() || resp.find("\"ok\":false") != std::string::npos || resp.find("\"ok\": false") != std::string::npos) {
+                    state.core.SaveSRAM();
+                    state.lan.securityStatus = "Anti-caida: conexion/sesion inestable, SRAM guardada. Reintenta heartbeat.";
+                }
+            }
+        } else {
+            // si estaba en red y paso a offline por failover/desconexion, guardar SRAM una vez
+            static bool wasOnline = false;
+            if (wasOnline && state.core.gameRunning) state.core.SaveSRAM();
+            wasOnline = (state.lan.mode != NetMode::Offline);
+        }
+
+        if (state.core.gameRunning) {
+            if (state.lan.verifiedMode) state.fastForward = 1; // sin ventaja en modo verificado
             int logicSteps = (state.targetFps == 30) ? (2 * state.fastForward) : state.fastForward;
             for (int step = 0; step < logicSteps; ++step) {
-                state.core.retro_run();
+                if (!state.core.RunFrameSafe()) break;
                 state.sessionFrames++;
                 const uint8_t* sramPtr = state.core.retro_get_memory_data ? (const uint8_t*)state.core.retro_get_memory_data(2) : nullptr;
                 size_t sramSz = state.core.retro_get_memory_size ? state.core.retro_get_memory_size(2) : 0;
@@ -347,13 +403,6 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
-        if (false) {
-            state.core.retro_run();
-            if (++state.autoSaveTimer >= 600) {
-                state.core.SaveSRAM();
-                state.autoSaveTimer = 0;
-            }
-        }
 
         ImGui_ImplOpenGL2_NewFrame();
         ImGui_ImplSDL2_NewFrame();
@@ -361,17 +410,27 @@ int main(int argc, char* argv[]) {
 
         if (ImGui::BeginMainMenuBar()) {
             if (ImGui::BeginMenu("Consola")) {
+                auto switchConsole = [&](ConsoleType t, bool dsi, LayoutMode lay, const char* name){
+                    if (state.currentConsole == t && state.dsiMode == dsi) return;
+                    if (state.core.gameRunning) {
+                        state.core.Unload();
+                        state.statusMsg = std::string("Consola cambiada a ") + name + ". Juego anterior detenido de forma segura (sav guardado).";
+                    } else {
+                        state.statusMsg = std::string("Consola seleccionada: ") + name;
+                    }
+                    state.currentConsole = t; state.dsiMode = dsi; state.layout = lay;
+                };
                 if (ImGui::MenuItem("Game Boy Advance (mGBA)", nullptr, state.currentConsole == ConsoleType::GBA)) {
-                    state.currentConsole = ConsoleType::GBA; state.layout = LayoutMode::SingleTop;
+                    switchConsole(ConsoleType::GBA, false, LayoutMode::SingleTop, "GBA");
                 }
-                if (ImGui::MenuItem("Nintendo DS (melonDS)", nullptr, state.currentConsole == ConsoleType::DS)) {
-                    state.currentConsole = ConsoleType::DS; state.dsiMode = false; state.layout = LayoutMode::Vertical;
+                if (ImGui::MenuItem("Nintendo DS (melonDS)", nullptr, state.currentConsole == ConsoleType::DS && !state.dsiMode)) {
+                    switchConsole(ConsoleType::DS, false, LayoutMode::Vertical, "NDS");
                 }
                 if (ImGui::MenuItem("Nintendo DSi (melonDS)", nullptr, state.currentConsole == ConsoleType::DSi)) {
-                    state.currentConsole = ConsoleType::DSi; state.dsiMode = true; state.layout = LayoutMode::Vertical;
+                    switchConsole(ConsoleType::DSi, true, LayoutMode::Vertical, "DSi");
                 }
                 if (ImGui::MenuItem("Nintendo 3DS (Citra/Azahar)", nullptr, state.currentConsole == ConsoleType::N3DS)) {
-                    state.currentConsole = ConsoleType::N3DS; state.layout = LayoutMode::Vertical;
+                    switchConsole(ConsoleType::N3DS, false, LayoutMode::Vertical, "3DS");
                 }
                 ImGui::EndMenu();
             }
@@ -422,11 +481,13 @@ int main(int argc, char* argv[]) {
                         : "Este nucleo no soporta Save State.";
                 }
                 ImGui::SameLine();
+                if (state.lan.verifiedMode) ImGui::BeginDisabled();
                 if (ImGui::Button("Cargar Estado", ImVec2(145, 34))) {
                     state.statusMsg = state.core.LoadState(state.saveSlot)
                         ? "Cargado desde Slot " + std::to_string(state.saveSlot)
                         : "Ranura vacia o incompatible.";
                 }
+                if (state.lan.verifiedMode) { ImGui::EndDisabled(); ImGui::SameLine(); ImGui::TextDisabled("(bloqueado en verificado)"); }
                 if (ImGui::Button("Sincronizar .sav ahora", ImVec2(-1, 32))) {
                     state.statusMsg = state.core.SaveSRAM()
                         ? "Archivo .sav guardado en ~/PrettaDS/saves"
@@ -807,20 +868,73 @@ int main(int argc, char* argv[]) {
     state.mp.ScanTexturePacks(state.homeDir + "/PrettaDS");
                 }
                 ImGui::TextWrapped("%s", state.srv.migrateStatus.c_str());
+                ImGui::Separator();
+                ImGui::Text("Transferencia local de partidas (sav + states):");
+                if (ImGui::Button("Exportar paquete de partida", {220, 28})) {
+                    state.srv.ExportTransferPackage(state.homeDir + "/PrettaDS", state.selectedRom);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Importar paquete de partida", {220, 28})) {
+                    state.srv.ImportTransferPackage(state.homeDir + "/PrettaDS", state.selectedRom);
+                }
+                ImGui::TextWrapped("%s", state.srv.transferStatus.c_str());
             }
             if (ImGui::CollapsingHeader("Leyes de Trafico y Anti-Cheat (Online / LAN)")) {
                 ImGui::Checkbox("Activar Leyes de Trafico (QoS / Rate Limit)", &state.lan.trafficLawEnabled);
                 ImGui::Checkbox("Activar Detector Anti-Cheat en Tiempo Real", &state.lan.antiCheatEnabled);
+                ImGui::Checkbox("Modo Online Verificado (sin cheats/FF/rewind/state-load)", &state.lan.verifiedMode);
+                if (state.lan.verifiedMode) {
+                    state.lan.antiCheatEnabled = true;
+                    state.fastForward = 1;
+                }
                 ImGui::SliderInt("Limite Paquetes/s", &state.lan.maxPacketsPerSec, 30, 60);
                 ImGui::TextColored(state.lan.cheatAlerts == 0 ? ImVec4(0.3f,1.0f,0.4f,1) : ImVec4(1.0f,0.3f,0.3f,1),
                     "Estado: %s", state.lan.securityStatus.c_str());
                 ImGui::Text("Alertas bloqueadas: %u | Paquetes filtrados: %u", state.lan.cheatAlerts, state.lan.droppedPackets);
+                ImGui::TextDisabled("Nota: anti-cheat fuerte real requiere servidor autoritativo; aqui es modo verificado/practico.");
                 if (ImGui::Button("Reiniciar Contador Seguridad", {-1, 28})) {
                     state.lan.cheatAlerts = 0; state.lan.droppedPackets = 0;
-                    state.lan.securityStatus = "Juego Limpio (Verificado)";
+                    state.lan.securityStatus = state.lan.verifiedMode ? "Sesion verificada (limitada)" : "Juego Limpio (Verificado)";
                 }
             }
-            if (ImGui::CollapsingHeader("Protocolos, Multijugador y DLCs")) { ImGui::TextWrapped("Red: %s", state.lan.status.c_str()); const char* pads[] = {"P1 Local","P2 Link","P3","P4"}; ImGui::Combo("Jugador", &state.localSwapPad, pads, 4); ImGui::InputText("IP/Server", state.onlineServer, 64); ImGui::InputText("Sala", state.roomCode, 16); if (ImGui::Button("Host LAN")) state.lan.StartHost(state.lanPort, state.gbaProtoIdx); ImGui::SameLine(); if (ImGui::Button("Online")) state.lan.ConnectRemote(state.onlineServer, state.lanPort, true, state.roomCode); ImGui::SameLine(); if (ImGui::Button("Off")) state.lan.Stop(); }
+            if (ImGui::CollapsingHeader("Protocolos, Multijugador y DLCs")) {
+                ImGui::TextWrapped("Red: %s", state.lan.status.c_str());
+                const char* pads[] = {"P1 Local","P2 Link","P3","P4"}; ImGui::Combo("Jugador", &state.localSwapPad, pads, 4);
+                ImGui::InputText("IP/Server", state.onlineServer, 64); ImGui::InputText("Sala", state.roomCode, 16);
+                if (ImGui::Button("Host LAN")) state.lan.StartHost(state.lanPort, state.gbaProtoIdx);
+                ImGui::SameLine();
+                if (ImGui::Button("Online")) state.lan.ConnectRemote(state.onlineServer, state.lanPort, true, state.roomCode);
+                ImGui::SameLine();
+                if (ImGui::Button("Off")) { state.lan.Stop(); state.lan.sessionToken.clear(); state.lan.sessionVerified=false; }
+                                if (ImGui::Button("Registrar sesion verificada (servidor)")) {
+                    std::string q = std::string("/api/verified/register?room=") + state.roomCode + "&nick=player&romHash=" + std::to_string(state.lan.localRomHash) + "&verified=" + (state.lan.verifiedMode?"1":"0");
+                    std::string resp = state.srv.HttpGet(state.onlineServer, 8080, q);
+                    if (resp.find("\"ok\": true") != std::string::npos || resp.find("\"ok\":true") != std::string::npos) {
+                        auto p = resp.find("\"token\":");
+                        if (p != std::string::npos) {
+                            auto q1 = resp.find('"', p + 8);
+                            auto q2 = (q1 == std::string::npos) ? std::string::npos : resp.find('"', q1 + 1);
+                            if (q1 != std::string::npos && q2 != std::string::npos) state.lan.sessionToken = resp.substr(q1 + 1, q2 - (q1 + 1));
+                        }
+                        state.lan.sessionVerified = true;
+                        state.lan.securityStatus = "Sesion verificada registrada en servidor";
+                    } else {
+                        state.lan.sessionVerified = false;
+                        state.lan.securityStatus = resp.empty() ? "No se pudo registrar sesion (servidor no responde)" : ("Sesion rechazada: " + resp.substr(0, 80));
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Heartbeat sesion")) {
+                    if (state.lan.sessionToken.empty()) state.lan.securityStatus = "Sin token de sesion";
+                    else {
+                        std::string q = std::string("/api/verified/heartbeat?token=") + state.lan.sessionToken + "&room=" + state.roomCode + "&romHash=" + std::to_string(state.lan.localRomHash);
+                        std::string resp = state.srv.HttpGet(state.onlineServer, 8080, q);
+                        if (resp.find("\"ok\": true") != std::string::npos || resp.find("\"ok\":true") != std::string::npos) state.lan.securityStatus = "Sesion verificada activa (heartbeat OK)";
+                        else { state.lan.sessionVerified = false; state.lan.securityStatus = resp.empty() ? "Sesion caida (sin respuesta servidor)" : "Sesion invalida/expirada: re-registrar"; }
+                    }
+                }
+                ImGui::TextDisabled("Token: %s", state.lan.sessionToken.empty() ? "(sin sesion)" : state.lan.sessionToken.c_str());
+            }
             if (ImGui::Button("Actualizar lista de ROMs", ImVec2(-1, 32))) RefreshRoms(state);
     state.tier.DetectHardware();
     state.tier.ApplyTierProfile(state.targetFps, state.hw.internalScale, state.vis.shaderIdx,

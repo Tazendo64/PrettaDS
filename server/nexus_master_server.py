@@ -1,5 +1,6 @@
 import os, re, time, json, socket, sqlite3, threading, urllib.request, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+import verified_service as vs
 
 BASE_DIR = os.path.expanduser("~/PrettaDS")
 SRV_DIR = os.path.join(BASE_DIR, "server")
@@ -143,6 +144,22 @@ class NexusHttpHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(p.query)
+        if p.path == "/api/verified/register":
+            room = (qs.get('room', ['PUBLIC'])[0] or 'PUBLIC')[:16]
+            nick = (qs.get('nick', ['player'])[0] or 'player')[:24]
+            try: rom_hash = int(qs.get('romHash', ['0'])[0])
+            except: rom_hash = 0
+            verified = (qs.get('verified', ['1'])[0] != '0')
+            self._json(vs.register(room, nick, rom_hash, verified)); return
+        if p.path == "/api/verified/heartbeat":
+            token = qs.get('token', [''])[0]; room = (qs.get('room', [None])[0])
+            try: rom_hash = int(qs.get('romHash', ['0'])[0])
+            except: rom_hash = 0
+            self._json(vs.heartbeat(token, room, rom_hash)); return
+        if p.path == "/api/verified/leave":
+            self._json(vs.leave(qs.get('token', [''])[0])); return
+        if p.path == "/api/verified/status":
+            st = vs.status(); st['relay_rooms'] = len(rooms); self._json(st); return
         if p.path == "/":
             self._raw(f"<h1>PrettaDS Master Server ONLINE</h1><p>Salas: {len(rooms)} | Bloqueados: {len(banned_peers)}</p>".encode(), "text/html")
         elif p.path in ["/ac", "/pr", "/download", "/conntest"]:
