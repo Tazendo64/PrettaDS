@@ -717,14 +717,13 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         } else {
             if (romStr == "BIOS_BOOT_DSI") {
-                bool hasDsi = fileExists(g_sysDir + "/dsi_bios7.bin") &&
-                              fileExists(g_sysDir + "/dsi_bios9.bin") &&
-                              fileExists(g_sysDir + "/dsi_firmware.bin") &&
-                              fileExists(g_sysDir + "/dsi_nand.bin");
-                if (hasDsi) {
+                bool hasDsiFiles = (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin")) ||
+                                   (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
+                bool hasNand = fileExists(g_sysDir + "/dsi_nand.bin");
+                if (hasDsiFiles && hasNand) {
                     ok = p_retro_load_game(nullptr);
                 } else {
-                    g_lastError = "Faltan dsi_bios7.bin, dsi_bios9.bin, dsi_firmware.bin o dsi_nand.bin en system/";
+                    g_lastError = !hasNand ? "Falta dsi_nand.bin en system/" : "Faltan bios7/bios9/firmware de DS o DSi en system/";
                 }
             } else {
                 bool hasDs = fileExists(g_sysDir + "/bios7.bin") &&
