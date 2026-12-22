@@ -343,7 +343,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 if (f7) fclose(f7);
                 if (f9) fclose(f9);
                 if (ff) fclose(ff);
-                var->value = (g_bootBiosOnly || (hasDs && !g_skipBios)) ? "native" : "direct";
+                var->value = (g_bootBiosOnly || hasDs) ? "native" : "direct";
                 return true;
             }
             if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
