@@ -111,6 +111,7 @@ class GamePlayActivity : AppCompatActivity() {
             val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
             val normTag = when (realTag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> "DSi"; else -> "NDS" }
             val coreSo = PrettaCoreBridge.resolveCoreSo(this, normTag)
+            PrettaBiosManager.normalizeExistingFiles(this)
             val sysDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }.absolutePath
             val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
 

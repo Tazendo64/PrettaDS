@@ -202,4 +202,22 @@ object PrettaBiosManager {
         }
     }
 
+
+    fun normalizeExistingFiles(ctx: Context) {
+        try {
+            val sysDir = getSystemDir(ctx)
+            sysDir.listFiles()?.forEach { f ->
+                if (f.isFile) {
+                    val rel = resolveTargetRelativePath(f.name, f.length())
+                    if (rel != null && rel != f.name) {
+                        val dest = java.io.File(sysDir, rel).apply { parentFile?.mkdirs() }
+                        if (!dest.exists() || dest.length() != f.length()) {
+                            f.copyTo(dest, overwrite = true)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
 }

@@ -303,7 +303,14 @@ static bool cb_environment(unsigned cmd, void* data) {
             std::string k(var->key);
             if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
             if (k == "melonds_boot_directly") {
-                var->value = g_bootBiosOnly ? "disabled" : "enabled";
+                FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
+                FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
+                FILE* ff = fopen((g_sysDir + "/firmware.bin").c_str(), "rb");
+                bool hasDsBios = (f7 && f9 && ff);
+                if (f7) fclose(f7);
+                if (f9) fclose(f9);
+                if (ff) fclose(ff);
+                var->value = (g_bootBiosOnly || hasDsBios) ? "disabled" : "enabled";
                 return true;
             }
             if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" ||
@@ -717,8 +724,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         } else {
             if (romStr == "BIOS_BOOT_DSI") {
-                bool hasDsiFiles = (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin")) ||
-                                   (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
+                bool hasDsiFiles = fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin");
                 bool hasNand = fileExists(g_sysDir + "/dsi_nand.bin");
                 if (hasDsiFiles && hasNand) {
                     ok = p_retro_load_game(nullptr);
