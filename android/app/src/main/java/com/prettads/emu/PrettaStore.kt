@@ -141,9 +141,13 @@ object PrettaStore {
         }
     }
 
-    fun filteredGames(consoleTag: String, favOnly: Boolean): List<GameRom> {
+    fun filteredGames(consoleTag: String, favOnly: Boolean): List<GameRow> {
         val target = normalizeConsole(consoleTag)
-        return games.onEach { it.console = detectConsoleFromName(it.filename, it.console) }.filter { g ->
+        return games.filter { g ->
+            val realTag = detectConsoleFromName(g.title + " " + g.uriStr, g.consoleTag)
+            if (favOnly) g.isFavorite else realTag.equals(target, ignoreCase = true)
+        }
+    }.filter { g ->
             if (favOnly) g.isFavorite
             else normalizeConsole(detectConsole(g.fileName) ?: g.consoleTag, g.fileName).equals(target, ignoreCase = true)
         }
