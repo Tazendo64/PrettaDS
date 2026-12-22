@@ -293,6 +293,7 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 18: if (data) *(bool*)data = true; return true;
         case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
+        case 40: if (data) *(bool*)data = true; return true;
         case 53: if (data) *(unsigned*)data = 2; return true;
         case 67: case 68: case 69: return true;
         case 15: {
@@ -333,7 +334,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 return true;
             }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
-            if (k == "citra_cpu_clock_percentage") { var->value = "60%"; return true; }
+            if (k == "citra_cpu_clock_percentage") { var->value = "50%"; return true; }
 
             return false;
         }
