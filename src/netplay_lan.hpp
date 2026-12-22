@@ -165,6 +165,8 @@ public:
     std::string lastRoomCode = "AP_UNIV";
     std::string sessionToken = ""; // token de sesion verificada (servidor)
     bool sessionVerified = false;
+    bool sessionKicked = false;
+    uint32_t lastSessionHeartbeatMs = 0;
 
     bool StartUniversalAP(int port = 55435) {
         if (!StartHost(port, 0)) return false;

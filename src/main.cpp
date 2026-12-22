@@ -355,22 +355,64 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Mantener viva la red incluso en menus (anti-caida/reconexion)
+        // Mantener viva la red incluso en menus (anti-caida/reconexion) + sesion verificada automatica
         static bool wasOnline = false;
+        static uint32_t lastSrvHbMs = 0;
+        static uint32_t lastRegisterTryMs = 0;
+        uint32_t nowMs = SDL_GetTicks();
         if (state.lan.mode != NetMode::Offline) {
             state.lan.TickAntiDrop();
             state.lan.PollNetwork();
             static int netHb = 0;
             if (++netHb >= 10) { netHb = 0; state.lan.SendInputs(LibretroCore::virtualButtons[0] ? 1 : 0, state.roomCode); }
-            // Heartbeat de sesion verificada (servidor) + autosave al detectar caida
-            static int srvHb = 0;
-            if (!state.lan.sessionToken.empty() && ++srvHb >= 300) { // ~5s
-                srvHb = 0;
+
+            // Registro/rejoin automatico de sesion verificada (modo realista con servidor)
+            if (state.lan.verifiedMode && state.lan.sessionToken.empty() && !state.lan.sessionKicked && (nowMs - lastRegisterTryMs > 3000)) {
+                lastRegisterTryMs = nowMs;
+                std::string q = std::string("/api/verified/register?room=") + state.roomCode + "&nick=player&romHash=" + std::to_string(state.lan.localRomHash)
+                    + "&verified=1&token=" + state.lan.sessionToken;
+                std::string resp = state.srv.HttpGet(state.onlineServer, 8080, q);
+                if (resp.find("\"ok\": true") != std::string::npos || resp.find("\"ok\":true") != std::string::npos) {
+                    auto p = resp.find("\"token\":");
+                    if (p != std::string::npos) {
+                        auto q1 = resp.find('"', p + 8);
+                        auto q2 = (q1 == std::string::npos) ? std::string::npos : resp.find('"', q1 + 1);
+                        if (q1 != std::string::npos && q2 != std::string::npos) state.lan.sessionToken = resp.substr(q1 + 1, q2 - (q1 + 1));
+                    }
+                    state.lan.sessionVerified = true;
+                    state.lan.sessionKicked = false;
+                    state.lan.securityStatus = "Sesion verificada activa (auto-registrada/rejoin).";
+                } else if (resp.find("ROM_HASH_MISMATCH") != std::string::npos) {
+                    state.lan.sessionVerified = false;
+                    state.lan.sessionKicked = (resp.find("KICK") != std::string::npos);
+                    state.core.SaveSRAM();
+                    state.lan.securityStatus = "Sesion verificada rechazada: ROM distinta (anti-desync).";
+                }
+            }
+
+            // Heartbeat automatico de sesion verificada + autosave/reintento anti-caida
+            if (state.lan.verifiedMode && !state.lan.sessionToken.empty() && (nowMs - lastSrvHbMs > 5000)) {
+                lastSrvHbMs = nowMs;
                 std::string q = std::string("/api/verified/heartbeat?token=") + state.lan.sessionToken + "&room=" + state.roomCode + "&romHash=" + std::to_string(state.lan.localRomHash);
                 std::string resp = state.srv.HttpGet(state.onlineServer, 8080, q);
-                if (resp.empty() || resp.find("\"ok\":false") != std::string::npos || resp.find("\"ok\": false") != std::string::npos) {
+                if (resp.find("\"ok\": true") != std::string::npos || resp.find("\"ok\":true") != std::string::npos) {
+                    state.lan.sessionVerified = true;
+                } else {
                     state.core.SaveSRAM();
-                    state.lan.securityStatus = "Anti-caida: conexion/sesion inestable, SRAM guardada. Reintenta heartbeat.";
+                    if (resp.find("SESSION_EXPIRED") != std::string::npos || resp.find("ROOM_GONE") != std::string::npos) {
+                        // Rejoin automatico: limpiar token y volver a registrar en siguiente ciclo
+                        state.lan.sessionToken.clear();
+                        state.lan.sessionVerified = false;
+                        state.lan.securityStatus = "Sesion expirada: rejoin automatico en curso (SRAM guardada).";
+                    } else if (resp.find("ROM_HASH_MISMATCH") != std::string::npos) {
+                        state.lan.sessionVerified = false;
+                        state.lan.sessionKicked = (resp.find("KICK") != std::string::npos);
+                        if (state.lan.sessionKicked) state.lan.sessionToken.clear();
+                        state.lan.securityStatus = state.lan.sessionKicked ? "Expulsado por desync/ROM mismatch (verificado)." : "Advertencia verificada: ROM mismatch.";
+                    } else {
+                        state.lan.sessionVerified = false;
+                        state.lan.securityStatus = "Anti-caida: heartbeat sin respuesta, SRAM guardada. Reintentando.";
+                    }
                 }
             }
             wasOnline = true;
@@ -382,7 +424,6 @@ int main(int argc, char* argv[]) {
             }
             wasOnline = false;
         }
-
         if (state.core.gameRunning) {
             if (state.lan.verifiedMode) state.fastForward = 1; // sin ventaja en modo verificado
             int logicSteps = (state.targetFps == 30) ? (2 * state.fastForward) : state.fastForward;

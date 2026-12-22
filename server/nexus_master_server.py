@@ -150,7 +150,8 @@ class NexusHttpHandler(BaseHTTPRequestHandler):
             try: rom_hash = int(qs.get('romHash', ['0'])[0])
             except: rom_hash = 0
             verified = (qs.get('verified', ['1'])[0] != '0')
-            self._json(vs.register(room, nick, rom_hash, verified)); return
+            old_token = qs.get('token', [''])[0]
+            self._json(vs.register(room, nick, rom_hash, verified, old_token=old_token)); return
         if p.path == "/api/verified/heartbeat":
             token = qs.get('token', [''])[0]; room = (qs.get('room', [None])[0])
             try: rom_hash = int(qs.get('romHash', ['0'])[0])

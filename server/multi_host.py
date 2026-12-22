@@ -203,7 +203,8 @@ class EshopHandler(BaseHTTPRequestHandler):
             try: rom_hash = int(qs.get('romHash', ['0'])[0])
             except: rom_hash = 0
             verified = (qs.get('verified', ['1'])[0] != '0')
-            self._send_json(vs.register(room, nick, rom_hash, verified))
+            old_token = qs.get('token', [''])[0]
+            self._send_json(vs.register(room, nick, rom_hash, verified, old_token=old_token))
             return
         if path == "/api/verified/heartbeat":
             token = qs.get('token', [''])[0]
