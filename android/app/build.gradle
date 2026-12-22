@@ -13,7 +13,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode 300
-        versionName "3.2.7"
+        versionName "3.2.8"
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_shared"
