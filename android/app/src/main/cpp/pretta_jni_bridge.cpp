@@ -293,6 +293,8 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 18: if (data) *(bool*)data = true; return true;
         case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
+        case 53: if (data) *(unsigned*)data = 2; return true;
+        case 67: case 68: case 69: return true;
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
