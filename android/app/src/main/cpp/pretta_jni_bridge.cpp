@@ -758,6 +758,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     return JNI_FALSE;
 }
+}
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> coreLk(g_coreMtx);
