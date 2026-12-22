@@ -707,11 +707,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         }
     }
     if (!ok) {
-            std::vector<uint8_t> romBuf;
-            if (romPath && romPath[0]) {
-        initHwContext(400, 480);
-        if (g_hwCb.context_reset) g_hwCb.context_reset();
-    }
     g_gameLoaded = ok;
     initOpenSL((int)g_sampleRate);
     env->ReleaseStringUTFChars(jCorePath, corePath); env->ReleaseStringUTFChars(jRomPath, romPath);
