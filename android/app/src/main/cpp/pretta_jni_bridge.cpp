@@ -709,44 +709,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     if (!ok) {
             std::vector<uint8_t> romBuf;
             if (romPath && romPath[0]) {
-                FILE* rf = fopen(romPath, "rb");
-                if (rf) {
-                    fseek(rf, 0, SEEK_END);
-                    long sz = ftell(rf);
-                    fseek(rf, 0, SEEK_SET);
-                    if (sz > 0 && sz < 512L * 1024L * 1024L) {
-                        romBuf.resize((size_t)sz);
-                        fread(romBuf.data(), 1, (size_t)sz, rf);
-                    }
-                    fclose(rf);
-                }
-            }
-            retro_game_info info{};
-            info.path = romPath;
-            if (!romBuf.empty()) {
-                info.data = romBuf.data();
-                info.size = romBuf.size();
-            }
-            if (g_hwEnabled) { initHwContext(400, 480); if (g_hwCb.context_reset) g_hwCb.context_reset(); }
-            ok = p_retro_load_game(&info);
-            if (!ok) {
-                g_lastError = "retro_load_game=false | core=" + std::string(corePath ? corePath : "") +
-                              " | rom=" + std::string(romPath ? romPath : "") +
-                              " | buf=" + std::to_string(romBuf.size()) +
-                              " | hw=" + std::to_string(g_hwEnabled ? 1 : 0);
-            }
-            if (!ok) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
-        }
-            }
-            if (ok && p_retro_get_system_av_info) {
-                retro_system_av_info av{}; p_retro_get_system_av_info(&av);
-        if (av.timing.sample_rate > 8000.0) g_coreSampleRate = av.timing.sample_rate;
-        g_resampFrac = 0.0; g_prevL = 0; g_prevR = 0;
-                if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
-            }
-        }
-    }
-    if (g_hwEnabled) {
         initHwContext(400, 480);
         if (g_hwCb.context_reset) g_hwCb.context_reset();
     }
