@@ -335,7 +335,20 @@ static bool cb_environment(unsigned cmd, void* data) {
                 k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_use_linear_filter") {
                 var->value = "enabled"; return true;
             }
-            if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSi" || g_consoleMode == "dsi" || g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
+            if (k == "melonds_console_mode") {
+                bool wantDsi = (g_consoleMode == "DSi" || g_consoleMode == "dsi" || g_consoleMode == "DSI");
+                FILE* db7 = fopen((g_sysDir + "/dsi_bios7.bin").c_str(), "rb");
+                FILE* db9 = fopen((g_sysDir + "/dsi_bios9.bin").c_str(), "rb");
+                FILE* dfw = fopen((g_sysDir + "/dsi_firmware.bin").c_str(), "rb");
+                FILE* dnd = fopen((g_sysDir + "/dsi_nand.bin").c_str(), "rb");
+                bool hasFullDsi = (db7 && db9 && dfw && dnd);
+                if (db7) fclose(db7);
+                if (db9) fclose(db9);
+                if (dfw) fclose(dfw);
+                if (dnd) fclose(dnd);
+                var->value = (wantDsi && hasFullDsi) ? "dsi" : "ds";
+                return true;
+            }
             if (k == "melonds_screen_layout") {
                 var->value = "Top/Bottom";
                 return true;
