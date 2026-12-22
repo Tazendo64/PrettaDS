@@ -175,4 +175,26 @@ object PrettaBiosManager {
         }
     }
 
+
+    fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
+        val low = origName.lowercase()
+        return when {
+            (low.contains("nand") || sizeBytes > 100_000_000L) -> "dsi_nand.bin"
+            low.contains("arm9") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot9.bin"
+            low.contains("arm11") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot11.bin"
+            low.contains("boot9") -> "sysdata/boot9.bin"
+            low.contains("boot11") -> "sysdata/boot11.bin"
+            low.contains("dsi") && low.contains("bios7") -> "dsi_bios7.bin"
+            low.contains("dsi") && low.contains("bios9") -> "dsi_bios9.bin"
+            low.contains("dsi") && low.contains("firmware") -> "dsi_firmware.bin"
+            low.contains("bios7") || (sizeBytes == 16384L && low.contains("7")) -> "bios7.bin"
+            low.contains("bios9") || sizeBytes == 4096L -> "bios9.bin"
+            low.contains("gba") || (sizeBytes == 16384L && !low.contains("7")) -> "gba_bios.bin"
+            low.contains("firmware") || sizeBytes == 262144L || sizeBytes == 524288L -> "firmware.bin"
+            low.contains("aes_keys") -> "sysdata/aes_keys.txt"
+            low.contains("seeddb") -> "sysdata/seeddb.bin"
+            else -> null
+        }
+    }
+
 }
