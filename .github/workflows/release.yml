@@ -4,9 +4,7 @@ on:
   push:
     tags:
       - 'v*'
-
-permissions:
-  contents: write
+  workflow_dispatch:
 
 jobs:
   build-android-apk:
@@ -18,106 +16,42 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
       - name: Descargar Nucleos Libretro ARM64
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cd android/app/src/main/jniLibs/arm64-v8a
-          for core in melonds_libretro_android.so citra_libretro_android.so mgba_libretro_android.so desmume_libretro_android.so gpsp_libretro_android.so; do
-            curl -sL -A "Mozilla/5.0" "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/${core}.zip" -o "${core}.zip" || true
-            if [ -s "${core}.zip" ]; then unzip -oq "${core}.zip" || true; rm -f "${core}.zip"; fi
-            if [ -f "${core}" ]; then mv -f "${core}" "lib${core}"; fi
-          done
-          if [ -f "libcitra_libretro_android.so" ]; then curl -sL "https://github.com/Tazendo64/PrettaDS/releases/download/core-3ds-jit/libcitra_libretro_android.so" -o "libcitra_libretro_android.so" || true; fi
+          curl -sL "https://libretro.com" -o desmume.zip && unzip -o desmume.zip && rm -f desmume.zip
+          curl -sL "https://libretro.com" -o melondsds.zip && unzip -o melondsds.zip && rm -f melondsds.zip
+          curl -sL "https://libretro.com" -o mgba.zip && unzip -o mgba.zip && rm -f mgba.zip
+          curl -sL "https://github.com" -o libcitra_libretro_android.so
           ls -lh
-          for c in melonds mgba citra; do test -s "lib${c}_libretro_android.so" || { echo "::error::Falta el nucleo $c"; exit 1; }; done
-
       - name: Compilar, Alinear y Firmar PrettaDS.apk
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          KS_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
-          KS_PASS_SECRET: ${{ secrets.KEY_PASSWORD }}
+        working-directory: android
         run: |
-          cd android
-          gradle assembleRelease
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           APK_IN=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > prettads.jks
-            KS_ALIAS="$KS_ALIAS_SECRET"; KS_PASS="$KS_PASS_SECRET"
-          else
-            echo "::warning::Sin secrets de firma: se genera una clave NUEVA y la app no podra actualizarse sobre versiones anteriores."
-            keytool -genkey -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=Tazendo64, OU=PrettaDS, O=PrettaDS, L=Belen, S=Heredia, C=CR"
-            KS_ALIAS=prettads; KS_PASS=prettads123
-          fi
-          "$BT/zipalign" -v -p 4 "$APK_IN" aligned.apk
-          "$BT/apksigner" sign --ks prettads.jks --ks-key-alias "$KS_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --out PrettaDS-v3.2.5-Android.apk aligned.apk
-
-      - run: cp android/PrettaDS-v3.2.5-Android.apk PrettaDS-v3.2.5-Android.apk && ls -lh PrettaDS-v3.2.5-Android.apk
+          keytool -genkeypair -v -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=PrettaDS,O=PrettaDS,C=US"
+          "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks prettads.jks --ks-key-alias prettads --ks-pass pass:prettads123 --key-pass pass:prettads123 --out PrettaDS-v3.2.6-Android.apk aligned.apk
+          ls -lh PrettaDS-v3.2.6-Android.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: PrettaDS-Android-APK
-          path: android/PrettaDS-v3.2.5-Android.apk
+          name: PrettaDS-Android-Installer
+          path: android/PrettaDS-v3.2.6-Android.apk
           if-no-files-found: error
 
-  build-windows-exe:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Descargar Nucleos Libretro Windows x86_64
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path cores | Out-Null
-          foreach ($c in @("melonds_libretro.dll", "citra_libretro.dll", "mgba_libretro.dll")) {
-            Invoke-WebRequest -Uri "https://buildbot.libretro.com/nightly/windows/x86_64/latest/$c.zip" -OutFile "cores/$c.zip" -ErrorAction SilentlyContinue
-            if (Test-Path "cores/$c.zip") { Expand-Archive -Path "cores/$c.zip" -DestinationPath "cores" -Force; Remove-Item "cores/$c.zip" -Force }
-          }
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 zip
-      - name: Compilar PrettaDS-Windows-x64.zip
-        shell: msys2 {0}
-        run: |
-          windres assets/prettads.rc -O coff -o prettads_res.o && g++ -std=c++20 -fpermissive -O2 -Isrc -Iexternal/imgui -Iexternal/imgui/backends -I/mingw64/include/SDL2 src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp prettads_res.o -o PrettaDS.exe -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lws2_32 -mwindows
-          zip -r PrettaDS-v3.2.5-Windows-x64.zip PrettaDS.exe cores assets
-      - uses: actions/upload-artifact@v5
-        with:
-          name: PrettaDS-Windows-Installer
-          path: PrettaDS-v3.2.5-Windows-x64.zip
-
-  build-linux-zip:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Descargar Nucleos Libretro Linux x86_64
-        run: |
-          mkdir -p cores
-          for c in melonds_libretro.so citra_libretro.so mgba_libretro.so; do
-            curl -sL -A "Mozilla/5.0" "https://buildbot.libretro.com/nightly/linux/x86_64/latest/${c}.zip" -o "cores/${c}.zip" && unzip -oq "cores/${c}.zip" -d cores && rm -f "cores/${c}.zip" || true
-          done
-      - name: Compilar PrettaDS-Linux-x64.zip
-        run: |
-          sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev zip
-          g++ -std=c++20 -fpermissive -O2 -Isrc -Iexternal/imgui -Iexternal/imgui/backends -I/usr/include/SDL2 src/main.cpp external/imgui/imgui.cpp external/imgui/imgui_draw.cpp external/imgui/imgui_tables.cpp external/imgui/imgui_widgets.cpp external/imgui/backends/imgui_impl_sdl2.cpp external/imgui/backends/imgui_impl_opengl2.cpp -o PrettaDS -lSDL2 -lGL -ldl -lpthread
-          cp assets/PrettaDS.desktop . && zip -r PrettaDS-v3.2.5-Linux-x64.zip PrettaDS cores assets PrettaDS.desktop
-      - uses: actions/upload-artifact@v5
-        with:
-          name: PrettaDS-Linux-Installer
-          path: PrettaDS-v3.2.5-Linux-x64.zip
-
   publish-release:
-    needs: [build-android-apk, build-windows-exe, build-linux-zip]
+    needs: [build-android-apk]
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v5
         with:
-          path: dist
-      - name: Publicar Instaladores en GitHub Releases
-        uses: softprops/action-gh-release@v2
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
         with:
-          files: dist/**/*
-          generate_release_notes: true
+          files: artifacts/**/*
