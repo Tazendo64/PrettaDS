@@ -211,7 +211,7 @@ class SettingsActivity : AppCompatActivity() {
                 putExtra("rom_title", "NINTENDO 3DS HOME"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
             })
         }
-        actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN", {
+        actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN", "ABRIR GBA") {
                 startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
                     putExtra("rom_title", "GBA BIOS"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", "BIOS_BOOT_GBA")
                 })
