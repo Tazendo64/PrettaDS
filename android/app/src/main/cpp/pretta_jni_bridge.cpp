@@ -726,15 +726,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
                 p_retro_run();
             }
         } else {
-            if (g_consoleMode == "3DS") {
-                g_skipVideo = true;
-                p_retro_run();
-                g_skipVideo = false;
-                p_retro_run();
-            } else {
-                g_skipVideo = false;
-                p_retro_run();
-            }
+            g_skipVideo = false;
+            p_retro_run();
         }
         if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_frameRgba.empty()) {
         bool allWhite = true;
