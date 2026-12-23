@@ -30,8 +30,22 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
       - name: Clonar Citra
         run: |
+          rm -rf citra_src
           git clone --recursive --depth 1 --branch "${{ inputs.citra_ref }}" "${{ inputs.citra_repo }}" citra_src
           python3 -c 'from pathlib import Path; p=Path("citra_src/src/common/error.cpp"); p.write_text(p.read_text().replace("int second_err = strerror_r(e, err_str, sizeof(err_str));", "auto second_err = strerror_r(e, err_str, sizeof(err_str)); (void)second_err;"))'
+      - name: Parchear Android NDK en Citra
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+          err = Path("citra_src/src/common/error.cpp")
+          err.write_text(err.read_text().replace(
+              "int second_err = strerror_r(e, err_str, sizeof(err_str));",
+              "auto second_err = strerror_r(e, err_str, sizeof(err_str)); (void)second_err;"
+          ))
+          Path("citra_src/src/common/linux/gamemode.cpp").write_text(
+              "namespace Linux { void SetGamemodeEnabled(bool) {} }\n"
+          )
+          PY
       - name: Compilar
         run: |
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
