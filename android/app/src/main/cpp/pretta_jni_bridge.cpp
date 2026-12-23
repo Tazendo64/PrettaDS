@@ -102,7 +102,7 @@ static void destroyHwContext() {
     }
     g_eglSurf = EGL_NO_SURFACE; g_eglCtx = EGL_NO_CONTEXT; g_hwEnabled = false;
 }
-static std::vector<uint32_t> g_frameRgba;
+static std::vector<uint32_t> g_videoBuf;
 static unsigned g_frameW = 0, g_frameH = 0;
 static bool g_frameDirty = false;
 static int g_shaderMode = 0;
@@ -571,21 +571,21 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
     if (!data || width == 0 || height == 0) return;
     if (data == (const void*)-1) {
         if (g_hwRenderOk && width > 0 && height > 0) {
-            if (g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
+            if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
             }
             if (g_hwFbo != 0) glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
             std::vector<uint8_t> raw(width * height * 4);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            std::lock_guard<std::mutex> lk(g_frameMtx);
+            std::lock_guard<std::mutex> lk(g_videoMtx);
             g_frameW = (int)width;
             g_frameH = (int)height;
-            g_frameRgba.resize(width * height);
+            g_videoBuf.resize(width * height);
             for (unsigned y = 0; y < height; ++y) {
-                unsigned srcY = g_hwRender.bottom_left_origin ? (height - 1 - y) : y;
-                memcpy(&g_frameRgba[y * width], &raw[srcY * width * 4], width * 4);
+                unsigned srcY = g_hwCb.bottom_left_origin ? (height - 1 - y) : y;
+                memcpy(&g_videoBuf[y * width], &raw[srcY * width * 4], width * 4);
             }
         }
         return;
@@ -619,10 +619,10 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
             if (mapped) {
                 std::lock_guard<std::mutex> lk(g_vidMtx);
                 g_frameW = width; g_frameH = height;
-                g_frameRgba.resize((size_t)width * (size_t)height);
+                g_videoBuf.resize((size_t)width * (size_t)height);
                 size_t rowBytes = (size_t)width * sizeof(uint32_t);
                 for (unsigned y = 0; y < height; ++y) {
-                    memcpy(g_frameRgba.data() + (size_t)y * width, mapped + (size_t)(height - 1 - y) * width, rowBytes);
+                    memcpy(g_videoBuf.data() + (size_t)y * width, mapped + (size_t)(height - 1 - y) * width, rowBytes);
                 }
                 g_frameDirty = true;
                 glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
@@ -634,9 +634,9 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
     }
     std::lock_guard<std::mutex> lk(g_vidMtx);
     g_frameW = width; g_frameH = height;
-    g_frameRgba.resize(width * height);
+    g_videoBuf.resize(width * height);
     for (unsigned y = 0; y < height; ++y) {
-        uint32_t* dst = &g_frameRgba[y * width];
+        uint32_t* dst = &g_videoBuf[y * width];
         if (g_pixelFormat == 1) {
             const uint32_t* src = (const uint32_t*)((const uint8_t*)data + y * pitch);
             for (unsigned x = 0; x < width; ++x) {
@@ -733,16 +733,16 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
     if (g_bezelTheme == 1) glClearColor(0.14f, 0.16f, 0.22f, 1.0f); else if (g_bezelTheme == 2) glClearColor(0.22f, 0.12f, 0.18f, 1.0f); else glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glClear(GL_COLOR_BUFFER_BIT);
     std::lock_guard<std::mutex> lk(g_vidMtx);
-    if (g_frameW == 0 || g_frameH == 0 || g_frameRgba.empty() || glProg == 0) return;
+    if (g_frameW == 0 || g_frameH == 0 || g_videoBuf.empty() || glProg == 0) return;
     glBindTexture(GL_TEXTURE_2D, glTex);
     GLint filt = (g_shaderMode == 3) ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
     if (g_frameDirty) {
         if (glTexW != g_frameW || glTexH != g_frameH) {
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)g_frameW, (GLsizei)g_frameH, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)g_frameW, (GLsizei)g_frameH, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_videoBuf.data());
             glTexW = g_frameW; glTexH = g_frameH;
         } else {
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)g_frameW, (GLsizei)g_frameH, GL_RGBA, GL_UNSIGNED_BYTE, g_frameRgba.data());
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)g_frameW, (GLsizei)g_frameH, GL_RGBA, GL_UNSIGNED_BYTE, g_videoBuf.data());
         }
         g_frameDirty = false;
     }
@@ -816,14 +816,14 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSurface(J
 
 JNIEXPORT jintArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeCaptureFrame(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lk(g_vidMtx);
-    if (g_frameW == 0 || g_frameH == 0 || g_frameRgba.empty()) return nullptr;
+    if (g_frameW == 0 || g_frameH == 0 || g_videoBuf.empty()) return nullptr;
     jsize total = (jsize)(2 + g_frameW * g_frameH);
     jintArray out = env->NewIntArray(total);
     jint header[2] = {(jint)g_frameW, (jint)g_frameH};
     env->SetIntArrayRegion(out, 0, 2, header);
     std::vector<jint> argb(g_frameW * g_frameH);
     for (size_t i = 0; i < argb.size(); ++i) {
-        uint32_t c = g_frameRgba[i];
+        uint32_t c = g_videoBuf[i];
         argb[i] = (jint)(0xFF000000u | ((c & 0xFFu) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFFu));
     }
     env->SetIntArrayRegion(out, 2, (jsize)argb.size(), argb.data());
@@ -872,7 +872,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
     if (g_coreHandle) {
-        flushCoreSram();
         if (p_retro_unload_game) p_retro_unload_game();
         if (p_retro_deinit) p_retro_deinit();
         dlclose(g_coreHandle); g_coreHandle = nullptr;
@@ -1080,11 +1079,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
             }
         }
-        if (ok && g_hwRenderOk && g_hwRender.context_reset) {
-        if (g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
+        if (ok && g_hwRenderOk && g_hwCb.context_reset) {
+        if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         }
-        g_hwRender.context_reset();
+        g_hwCb.context_reset();
     }
     if (!ok) {
             std::vector<uint8_t> romBuf;
@@ -1096,8 +1095,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 info.data = romBuf.data();
                 info.size = romBuf.size();
             }
-            if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
+            if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
             }
             ok = p_retro_load_game(&info);
         }
@@ -1149,8 +1148,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             if (rsz > 0 && rsz < 4 * 1024 * 1024) {
                 static std::vector<uint8_t> raBuf;
                 raBuf.resize(rsz);
-                if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
+                if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         }
         p_retro_run();
                 if (p_retro_serialize(raBuf.data(), rsz)) {
@@ -1164,11 +1163,11 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             g_skipVideo = false;
             p_retro_run();
         }
-        if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_frameRgba.empty()) {
+        if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_videoBuf.empty()) {
         bool allWhite = true;
-        size_t step = g_frameRgba.size() / 64 + 1;
-        for (size_t i = 0; i < g_frameRgba.size(); i += step) {
-            uint32_t px = g_frameRgba[i];
+        size_t step = g_videoBuf.size() / 64 + 1;
+        for (size_t i = 0; i < g_videoBuf.size(); i += step) {
+            uint32_t px = g_videoBuf[i];
             if ((px & 0xF8F8F8) != 0xF8F8F8) { allWhite = false; break; }
         }
         if (allWhite) g_whiteBootFrames++; else g_whiteBootFrames = 0;
@@ -1176,8 +1175,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             g_slot2Swapped = true;
             g_bootBiosOnly = false;
             g_consoleMode = "GBA";
-            flushCoreSram();
-        if (p_retro_unload_game) p_retro_unload_game();
+            if (p_retro_unload_game) p_retro_unload_game();
             if (p_retro_deinit) p_retro_deinit();
             dlclose(g_coreHandle);
             g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_LAZY);
@@ -1259,8 +1257,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
-    if (g_coreHandle) { flushCoreSram();
-        if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
