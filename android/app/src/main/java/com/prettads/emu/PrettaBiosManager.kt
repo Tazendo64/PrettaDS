@@ -59,6 +59,7 @@ object PrettaBiosManager {
     fun syncFromCommonFolders(ctx: Context) {
         ensureCitraSystemFiles(ctx)
         val sysDir = getSystemDir(ctx)
+        repairMisclassifiedBiosInDir(sysDir)
         try {
             val dldi = java.io.File(sysDir, "dldi_sd_card.bin")
             val dsisd = java.io.File(sysDir, "dsi_sd_card.bin")
@@ -263,7 +264,35 @@ object PrettaBiosManager {
         return null
     }
 
+    fun repairMisclassifiedBiosInDir(sysDir: java.io.File) {
+        try {
+            val nand = java.io.File(sysDir, "nand.bin")
+            val dsiNand = java.io.File(sysDir, "dsi_nand.bin")
+            if (nand.exists() && nand.length() >= 200_000_000L && !dsiNand.exists()) {
+                nand.copyTo(dsiNand, overwrite = true)
+            }
+            val b7 = java.io.File(sysDir, "bios7.bin")
+            val db7 = java.io.File(sysDir, "dsi_bios7.bin")
+            if (b7.exists() && b7.length() == 65_536L && !db7.exists()) {
+                b7.copyTo(db7, overwrite = true)
+            }
+            val b9 = java.io.File(sysDir, "bios9.bin")
+            val db9 = java.io.File(sysDir, "dsi_bios9.bin")
+            if (b9.exists() && b9.length() == 65_536L && !db9.exists()) {
+                b9.copyTo(db9, overwrite = true)
+            }
+            val fw = java.io.File(sysDir, "firmware.bin")
+            val dfw = java.io.File(sysDir, "dsi_firmware.bin")
+            if (fw.exists() && fw.length() == 131_072L && !dfw.exists()) {
+                fw.copyTo(dfw, overwrite = true)
+            }
+        } catch (_: Exception) {}
+    }
+
 fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
+        val bySizeFirst = classifyBiosBySizeAndName(rawName, sizeBytes)
+        if (bySizeFirst != null) return bySizeFirst
+
         val low = origName.lowercase()
         return when {
             // Un RomFS suelto (00000000.app.romfs) NO es el Home Menu: Citra necesita el .app/.cxi completo (NCCH)
