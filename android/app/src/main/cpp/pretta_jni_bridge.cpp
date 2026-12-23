@@ -374,6 +374,18 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto* var = (retro_variable*)data;
             if (var && var->key) {
                 std::string k(var->key);
+                if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
+                if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
+                if (k == "melonds_opengl_renderer") { var->value = "disabled"; return true; }
+                if (k == "melonds_gfx_renderer") { var->value = "software"; return true; }
+                if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
+                if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
+                if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
+                if (k == "citra_use_hw_shader") { var->value = "disabled"; return true; }
+                if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
+            }
+            if (var && var->key) {
+                std::string k(var->key);
                 if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
                 if (k == "melonds_opengl_renderer") { var->value = "disabled"; return true; }
                 if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
@@ -862,6 +874,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             return crc;
         };
         if (romStr == "BIOS_BOOT_GBA") {
+            if (gBios.empty()) readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536);
             if (!gBios.empty()) {
                 std::vector<uint8_t> stub(256, 0);
                 stub[0] = 0x2E; stub[3] = 0xEA;
