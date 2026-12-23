@@ -374,15 +374,25 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto* var = (retro_variable*)data;
             if (var && var->key) {
                 std::string k(var->key);
+                // melonDS DS (opciones oficiales Libretro)
                 if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
+                if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
                 if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
-                if (k == "melonds_opengl_renderer") { var->value = "disabled"; return true; }
-                if (k == "melonds_gfx_renderer") { var->value = "software"; return true; }
+                if (k == "melonds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
                 if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
+                if (k == "melonds_touch_mode") { var->value = "touch"; return true; }
+                // Citra 3DS (opciones oficiales Libretro)
                 if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
-                if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
-                if (k == "citra_use_hw_shader") { var->value = "disabled"; return true; }
-                if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
+                if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
+                if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
+                if (k == "citra_region_value") { var->value = "Auto"; return true; }
+                if (k == "citra_language") { var->value = "Spanish"; return true; }
+                if (k == "citra_touch_touchscreen") { var->value = "enabled"; return true; }
+                if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
+                // mGBA (opciones oficiales Libretro)
+                if (k == "mgba_use_bios") { var->value = "ON"; return true; }
+                if (k == "mgba_skip_bios") { var->value = "OFF"; return true; }
+                if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
             }
             if (var && var->key) {
                 std::string k(var->key);
