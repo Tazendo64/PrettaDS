@@ -12,3 +12,6 @@ find_library(egl-lib EGL)
 target_link_libraries(prettads_core ${log-lib} ${android-lib} ${opensles-lib} ${glesv3-lib} ${egl-lib} dl)
 
 target_compile_options(prettads_core PRIVATE -O3 -ffast-math -fomit-frame-pointer)
+
+add_library(ssl_stub SHARED ssl_stub.cpp)
+set_target_properties(ssl_stub PROPERTIES OUTPUT_NAME "ssl" SUFFIX ".so.4")
