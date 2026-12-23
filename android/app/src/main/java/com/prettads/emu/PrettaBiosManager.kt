@@ -119,7 +119,17 @@ object PrettaBiosManager {
                         scanDoc(child, depth + 1)
                     } else {
                         val name = child.name?.lowercase() ?: continue
-                        if (name in knownNames) {
+                        if (name !in knownNames && isKnownSystemFileName(name)) {
+                            // Archivos de sistema de 3DS (movable.sed, LocalFriendCodeSeed_B, CFL_DB, config, gamecoin, Home Menu, boot9/11...)
+                            val rel = resolveTargetRelativePath(child.name ?: name, child.length())
+                            if (rel != null) {
+                                val out = File(sysDir, rel).apply { parentFile?.mkdirs() }
+                                ctx.contentResolver.openInputStream(child.uri)?.use { inp ->
+                                    FileOutputStream(out).use { fos -> inp.copyTo(fos) }
+                                }
+                                importedCount++
+                            }
+                        } else if (name in knownNames) {
                             val out = File(sysDir, name)
                             ctx.contentResolver.openInputStream(child.uri)?.use { inp ->
                                 FileOutputStream(out).use { fos -> inp.copyTo(fos) }
@@ -193,9 +203,19 @@ object PrettaBiosManager {
     }
 
 
+    // Solo nombres reconocibles; evita que un archivo cualquiera de 16 KB o 256 KB se tome por una BIOS.
+    fun isKnownSystemFileName(low: String): Boolean {
+        return low.startsWith("movable") || low.startsWith("localfriendcodeseed_b") || low.startsWith("cfl_db") ||
+            low.startsWith("gamecoin") || low == "config" || low.startsWith("00000000.app") || low.contains("homemenu") ||
+            low.startsWith("boot9") || low.startsWith("boot11") || low.contains("3ds_arm9") || low.contains("3ds_arm11") ||
+            low.contains("arm9_boot") || low.contains("arm11_boot") || low.contains("aes_keys") || low.contains("seeddb")
+    }
+
     fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
         val low = origName.lowercase()
         return when {
+            // Un RomFS suelto (00000000.app.romfs) NO es el Home Menu: Citra necesita el .app/.cxi completo (NCCH)
+            low.endsWith(".romfs") -> null
             low.contains("00000000.app") || low.contains("homemenu") || (sizeBytes > 15_000_000L && sizeBytes < 60_000_000L && (low.endsWith(".app") || low.endsWith(".cxi") || low.contains("romfs"))) -> "sysdata/3ds_homemenu.cxi"
             low.startsWith("movable") && low.contains(".sed") -> "nand/private/movable.sed"
             low.startsWith("localfriendcodeseed_b") -> "nand/rw/sys/LocalFriendCodeSeed_B"

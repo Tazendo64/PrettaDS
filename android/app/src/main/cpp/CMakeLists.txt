@@ -13,5 +13,5 @@ target_link_libraries(prettads_core ${log-lib} ${android-lib} ${opensles-lib} ${
 
 target_compile_options(prettads_core PRIVATE -O3 -ffast-math -fomit-frame-pointer)
 
-add_library(ssl_stub SHARED ssl_stub.cpp)
-set_target_properties(ssl_stub PROPERTIES OUTPUT_NAME "ssl" SUFFIX ".so.4")
+# Aporta std::__ndk1::__hash_memory a los nucleos compilados con un libc++ mas nuevo
+add_library(pretta_shim SHARED hash_shim.cpp)

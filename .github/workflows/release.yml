@@ -30,6 +30,10 @@ jobs:
           cd android/app/src/main/jniLibs/arm64-v8a
           for s in *_libretro_android.so; do case "$s" in lib*) ;; *) mv -f "$s" "lib$s" ;; esac; done
           for f in libmelondsds libmgba libcitra; do test -s "${f}_libretro_android.so" || { echo "::error::Falta ${f}"; exit 1; }; done
+          for f in lib*_libretro_android.so; do
+            bad=$(readelf -d "$f" | grep NEEDED | grep -vE '\[(libc|libm|libdl|liblog|libOpenSLES|libEGL|libGLESv[123]|libandroid|libz|libstdc\+\+|libc\+\+_shared)\.so\]' || true)
+            if [ -n "$bad" ]; then echo "::warning::$f depende de librerias que no vienen en el APK (fallara al abrir):"; echo "$bad"; fi
+          done
           ls -lh
       - name: Instalar NDK y CMake fijados en build.gradle
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null

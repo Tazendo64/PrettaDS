@@ -298,6 +298,20 @@ static void android_retro_log(int level, const char* fmt, ...) {
     va_end(ap);
 }
 
+// Carga libpretta_shim.so con RTLD_GLOBAL para que los nucleos encuentren std::__ndk1::__hash_memory.
+static void loadShimGlobal() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    if (dlopen("libpretta_shim.so", RTLD_NOW | RTLD_GLOBAL)) return;
+    Dl_info info{};
+    if (dladdr((void*)&loadShimGlobal, &info) && info.dli_fname) {
+        std::string p = info.dli_fname;
+        size_t sl = p.rfind('/');
+        if (sl != std::string::npos) dlopen((p.substr(0, sl) + "/libpretta_shim.so").c_str(), RTLD_NOW | RTLD_GLOBAL);
+    }
+}
+
 static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
     const char* pref = dsi ? "dsi_firmware.bin" : "firmware.bin";
     auto typeOf = [&](const std::string& name) -> int {
@@ -757,8 +771,12 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
 
     if (corePath && strlen(corePath) > 0) {
+        loadShimGlobal();
         g_coreHandle = dlopen(corePath, RTLD_LAZY);
-        if (!g_coreHandle) { const char* e = dlerror(); g_lastError = std::string("dlopen fallo: ") + (e ? e : "?"); __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str()); }
+        if (!g_coreHandle) { const char* e = dlerror(); g_lastError = std::string("dlopen fallo: ") + (e ? e : "?");
+            if (g_lastError.find("libssl.so") != std::string::npos || g_lastError.find("libcrypto.so") != std::string::npos || g_lastError.find("libboost") != std::string::npos)
+                g_lastError = "Este nucleo de 3DS (Citra) se compilo en Termux y necesita OpenSSL/Boost que no vienen en el APK. Hay que recompilarlo con esas librerias estaticas. Detalle: " + g_lastError;
+            __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str()); }
     } else g_lastError = "No se encontro el nucleo (core .so)";
     bool ok = false;
     if (g_coreHandle) {
