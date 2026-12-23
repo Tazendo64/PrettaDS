@@ -344,6 +344,7 @@ static int g_solarLevel = 5;
 static bool g_micBlowActive = false;
 static bool g_sdCardEnabled = true;
 
+static bool g_hwRenderOk = false;
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
@@ -375,7 +376,6 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 40: if (data) *(bool*)data = true; return true;
         case 53: if (data) *(unsigned*)data = 2; return true;
         case 67: case 68: case 69: return true;
-        case 16: { if (data) *(bool*)data = g_varsDirty.exchange(false); return true; }
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
@@ -571,8 +571,8 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
     if (!data || width == 0 || height == 0) return;
     if (data == (const void*)-1) {
         if (g_hwRenderOk && width > 0 && height > 0) {
-            if (g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-                eglMakeCurrent(g_eglDisplay, g_eglSurf, g_eglSurf, g_eglContext);
+            if (g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
             }
             if (g_hwFbo != 0) glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
             std::vector<uint8_t> raw(width * height * 4);
@@ -1081,8 +1081,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         }
         if (ok && g_hwRenderOk && g_hwRender.context_reset) {
-        if (g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-            eglMakeCurrent(g_eglDisplay, g_eglSurf, g_eglSurf, g_eglContext);
+        if (g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
         }
         g_hwRender.context_reset();
     }
@@ -1096,8 +1096,8 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 info.data = romBuf.data();
                 info.size = romBuf.size();
             }
-            if (g_hwRenderOk && g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-                eglMakeCurrent(g_eglDisplay, g_eglSurf, g_eglSurf, g_eglContext);
+            if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
             }
             ok = p_retro_load_game(&info);
         }
@@ -1149,8 +1149,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             if (rsz > 0 && rsz < 4 * 1024 * 1024) {
                 static std::vector<uint8_t> raBuf;
                 raBuf.resize(rsz);
-                if (g_hwRenderOk && g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-            eglMakeCurrent(g_eglDisplay, g_eglSurf, g_eglSurf, g_eglContext);
+                if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglContext);
         }
         p_retro_run();
                 if (p_retro_serialize(raBuf.data(), rsz)) {
