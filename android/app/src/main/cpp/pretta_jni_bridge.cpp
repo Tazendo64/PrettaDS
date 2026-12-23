@@ -942,10 +942,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     mkdir((g_saveDir + "/nand").c_str(), 0777);
     sync3dsSystemFiles();
     // Pre-init DSi detection
-    if (jTag) {
-        const char* ts = env->GetStringUTFChars(jTag, nullptr);
-        if (ts) { g_consoleMode = ts; env->ReleaseStringUTFChars(jTag, ts); }
-    }
     for (auto& ch : g_consoleMode) ch = (char)toupper((unsigned char)ch);
     if (g_consoleMode == "NDSI") g_consoleMode = "DSI";
     if (romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT") g_consoleMode = "DS";
