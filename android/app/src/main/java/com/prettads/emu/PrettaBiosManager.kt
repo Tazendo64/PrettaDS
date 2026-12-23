@@ -231,7 +231,39 @@ object PrettaBiosManager {
             low.contains("arm9_boot") || low.contains("arm11_boot") || low.contains("aes_keys") || low.contains("seeddb")
     }
 
-    fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
+        fun classifyBiosBySizeAndName(rawName: String, sizeBytes: Long): String? {
+        val low = rawName.lowercase()
+        // 1. DSi NAND (~240-260 MB)
+        if (sizeBytes >= 200_000_000L && (low.contains("nand") || low.endsWith(".bin") || low.endsWith(".img"))) {
+            return "dsi_nand.bin"
+        }
+        // 2. DSi Firmware exacto (128 KB = 131072 bytes)
+        if (sizeBytes == 131_072L) {
+            return "dsi_firmware.bin"
+        }
+        // 3. DSi BIOS7 / BIOS9 exactos (64 KB = 65536 bytes)
+        if (sizeBytes == 65_536L) {
+            if (low.contains("boot9")) return "Citra/sysdata/boot9.bin"
+            if (low.contains("boot11")) return "Citra/sysdata/boot11.bin"
+            if (low.contains("9")) return "dsi_bios9.bin"
+            return "dsi_bios7.bin"
+        }
+        // 4. DS Firmware (256 KB o 512 KB)
+        if (sizeBytes == 262_144L || sizeBytes == 524_288L) {
+            return "firmware.bin"
+        }
+        // 5. DS BIOS9 exacto (4 KB = 4096 bytes)
+        if (sizeBytes == 4_096L) {
+            return "bios9.bin"
+        }
+        // 6. GBA BIOS vs DS BIOS7 (ambos 16 KB = 16384 bytes)
+        if (sizeBytes == 16_384L) {
+            return if (low.contains("gba")) "gba_bios.bin" else "bios7.bin"
+        }
+        return null
+    }
+
+fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
         val low = origName.lowercase()
         return when {
             // Un RomFS suelto (00000000.app.romfs) NO es el Home Menu: Citra necesita el .app/.cxi completo (NCCH)
