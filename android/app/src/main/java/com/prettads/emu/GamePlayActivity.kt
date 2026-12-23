@@ -291,6 +291,7 @@ class GamePlayActivity : AppCompatActivity() {
                     "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
                     "Transferencia Wi-Fi Local (Tablet ↔ PC)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
+                    "Sincronizar .sav / states a Drive ahora",
                     PrettaLocale.t(this@GamePlayActivity, "EXIT_MENU")
                 )
                 AlertDialog.Builder(this@GamePlayActivity)
@@ -373,7 +374,12 @@ class GamePlayActivity : AppCompatActivity() {
                             15 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
                             16 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
                             17 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            18 -> exitGameCleanly()
+                            18 -> {
+                                Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start()
+                                Toast.makeText(this@GamePlayActivity, "Sincronizando partidas/estados...", Toast.LENGTH_SHORT).show()
+                                setPausedState(false)
+                            }
+                            19 -> exitGameCleanly()
                         }
                     }.show()
             }

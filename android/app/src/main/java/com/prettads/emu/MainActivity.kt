@@ -232,6 +232,13 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = 12 }
             setOnClickListener { PrettaRetroSfx.playClick(this@MainActivity); PrettaCatalogClient.openCatalogBrowser(this@MainActivity) }
         }
+        val hostBtn = TextView(this).apply {
+            text = "HOST"; textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
+            setTextColor(Color.WHITE); setPadding(18, 14, 18, 14)
+            background = PrettaUiKit.proCardDrawable(16f, "#4CAF50", 2); PrettaUiKit.attachPressBounce(this)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = 12 }
+            setOnClickListener { PrettaRetroSfx.playClick(this@MainActivity); PrettaProTools.startWifiTransferServer(this@MainActivity) }
+        }
         val refreshBtn = TextView(this).apply {
             text = "REFRESCAR"; textSize = 12f; PrettaUiKit.applyPixelStyle(this, true)
             setTextColor(Color.WHITE); setPadding(18, 14, 18, 14)
@@ -240,6 +247,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.playClick(this@MainActivity); Toast.makeText(this@MainActivity, "Escaneando ROMs...", Toast.LENGTH_SHORT).show(); reloadLibrary() }
         }
         topBar.addView(refreshBtn)
+        topBar.addView(hostBtn)
         topBar.addView(webCatBtn)
         topBar.addView(addBtn); mainCol.addView(topBar)
 
