@@ -515,9 +515,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "mgba_frameskip") { var->value = "disabled"; return true; }
 
             // --- Citra (3DS) ---
-            if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; } // avoid W^X/JIT issues on Android
+            if (k == "citra_use_cpu_jit") { var->value = "enabled"; return true; } // avoid W^X/JIT issues on Android
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
-            if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
+            if (k == "citra_use_shader_jit") { var->value = "enabled"; return true; }
             if (k == "citra_use_hw_shaders") { var->value = "disabled"; return true; }
             if (k == "citra_use_acc_geo_shaders") { var->value = "disabled"; return true; }
             if (k == "citra_use_acc_mul") { var->value = "enabled"; return true; }
