@@ -29,6 +29,9 @@ object PrettaCoreBridge {
     external fun nativePushRewindSnapshot()
     external fun nativePopRewindSnapshot(): Boolean
     external fun nativeSetCpuClockPercent(percent: Int)
+    external fun nativeSetSlot2Gba(gbaPath: String)
+    external fun nativeSetMiiNickname(nick: String)
+    external fun nativeSetCameraMode(mode: Int)
     external fun nativeLoadGame(corePath: String, romPath: String, sysDir: String, saveDir: String): Boolean
     external fun nativeStepFrame()
     external fun nativeSetButton(retroId: Int, pressed: Boolean)

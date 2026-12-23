@@ -1383,3 +1383,23 @@ Java_com_prettads_emu_PrettaCoreBridge_nativeSetCpuClockPercent(JNIEnv*, jobject
     g_cpuClockPercent = (pct < 50) ? 50 : ((pct > 150) ? 150 : (int)pct);
     g_varsDirty = true;
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetSlot2Gba(JNIEnv* env, jobject, jstring jPath) {
+    if (!jPath) { g_slot2GbaPath.clear(); return; }
+    const char* s = env->GetStringUTFChars(jPath, nullptr);
+    if (s) { g_slot2GbaPath = s; env->ReleaseStringUTFChars(jPath, s); }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetMiiNickname(JNIEnv* env, jobject, jstring jNick) {
+    if (!jNick) return;
+    const char* s = env->GetStringUTFChars(jNick, nullptr);
+    if (s) { snprintf(g_miiNick, sizeof(g_miiNick), "%s", s); env->ReleaseStringUTFChars(jNick, s); }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetCameraMode(JNIEnv*, jobject, jint mode) {
+    g_camMode = (int)mode;
+    g_varsDirty = true;
+}

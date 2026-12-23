@@ -183,6 +183,58 @@ class GamePlayActivity : AppCompatActivity() {
                 marginEnd = 170
             }
             (window.decorView as? android.view.ViewGroup)?.addView(bRew, lpRew)
+                            val bHub = android.widget.Button(this).apply {
+                text = "MENU+"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(android.graphics.Color.parseColor("#885E35B1"))
+                setOnClickListener {
+                    val opts = arrayOf(
+                        "Intercambiar Pantallas (Swap)",
+                        "Guardar Estado (Ranura 1)",
+                        "Cargar Estado (Ranura 1)",
+                        "Guardar Estado (Ranura 2)",
+                        "Cargar Estado (Ranura 2)",
+                        "Activar Truco / Cheat rapido",
+                        "Cargar Amiibo / NFC activo",
+                        "Rebobinar (Rewind)"
+                    )
+                    android.app.AlertDialog.Builder(this@GamePlayActivity)
+                        .setTitle("PrettaDS Control Rapido")
+                        .setItems(opts) { _, which ->
+                            when (which) {
+                                0 -> {
+                                    val curS = gpCfg.getBoolean("${gKey}_swap", false)
+                                    gpCfg.edit().putBoolean("${gKey}_swap", !curS).apply()
+                                    PrettaCoreBridge.nativeSetScreenLayout(gpCfg.getInt("${gKey}_layout", 0), !curS)
+                                }
+                                1 -> PrettaCoreBridge.nativeSaveState(1)
+                                2 -> PrettaCoreBridge.nativeLoadState(1)
+                                3 -> PrettaCoreBridge.nativeSaveState(2)
+                                4 -> PrettaCoreBridge.nativeLoadState(2)
+                                5 -> {
+                                    val et = android.widget.EditText(this@GamePlayActivity).apply { hint = "Codigo ActionReplay / GameShark" }
+                                    android.app.AlertDialog.Builder(this@GamePlayActivity)
+                                        .setTitle("Aplicar Truco (Cheat)")
+                                        .setView(et)
+                                        .setPositiveButton("Activar") { _, _ ->
+                                            val code = et.text.toString().trim()
+                                            if (code.isNotEmpty()) PrettaCoreBridge.nativeApplyCheat(0, true, code)
+                                        }.show()
+                                }
+                                6 -> {
+                                    val am = java.io.File(PrettaBiosManager.getSystemDir(this@GamePlayActivity), "Citra/amiibo_active.bin")
+                                    if (am.exists()) PrettaCoreBridge.nativeLoadAmiibo(am.absolutePath)
+                                }
+                                7 -> PrettaCoreBridge.nativePopRewindSnapshot()
+                            }
+                        }.show()
+                }
+            }
+            val lpHub = android.widget.FrameLayout.LayoutParams(-2, -2).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.END
+                topMargin = 140
+                marginEnd = 310
+            }
+            (window.decorView as? android.view.ViewGroup)?.addView(bHub, lpHub)
                 showGameScreen(title, tag) }.start()
                 }
             }, 30L)
