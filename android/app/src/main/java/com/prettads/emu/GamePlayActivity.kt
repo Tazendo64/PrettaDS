@@ -183,7 +183,9 @@ class GamePlayActivity : AppCompatActivity() {
                 marginEnd = 170
             }
             (window.decorView as? android.view.ViewGroup)?.addView(bRew, lpRew)
-                            val bHub = android.widget.Button(this).apply {
+                                        val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
+            val gKey = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
+            val bHub = android.widget.Button(this).apply {
                 text = "MENU+"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
                 setBackgroundColor(android.graphics.Color.parseColor("#885E35B1"))
                 setOnClickListener {
