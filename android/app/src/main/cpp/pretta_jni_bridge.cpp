@@ -375,8 +375,10 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (var && var->key) {
                 std::string k(var->key);
                 if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
+                if (k == "melonds_opengl_renderer") { var->value = "disabled"; return true; }
                 if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
                 if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
+                if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
                 if (k == "citra_use_hw_shader") { var->value = "disabled"; return true; }
                 if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
             }
