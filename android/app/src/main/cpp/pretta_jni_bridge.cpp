@@ -819,6 +819,22 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         else { for (const char* f : need) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
         if (!missing.empty()) g_lastError = std::string("Faltan en system/: ") + missing;
     }
+    auto fileExists = [](const std::string& p) -> bool {
+        struct stat st{};
+        return !p.empty() && stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+    };
+    auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        if (sz <= 0 || (size_t)sz > maxBytes) { fclose(f); return false; }
+        fseek(f, 0, SEEK_SET);
+        out.resize((size_t)sz);
+        size_t rd = fread(out.data(), 1, (size_t)sz, f);
+        fclose(f);
+        return rd == (size_t)sz;
+    };
     if (g_bootBiosOnly) {
         std::vector<uint8_t> nLogo(156, 0), gBios;
         if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
