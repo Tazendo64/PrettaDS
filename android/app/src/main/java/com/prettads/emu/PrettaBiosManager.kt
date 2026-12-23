@@ -196,24 +196,29 @@ object PrettaBiosManager {
     fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
         val low = origName.lowercase()
         return when {
-            (low == "nand.bin" || low.contains("nand") || sizeBytes > 100_000_000L) -> "dsi_nand.bin"
+            low.contains("00000000.app") || low.contains("homemenu") || (sizeBytes > 15_000_000L && sizeBytes < 60_000_000L && (low.endsWith(".app") || low.endsWith(".cxi") || low.contains("romfs"))) -> "sysdata/3ds_homemenu.cxi"
+            low.startsWith("movable") && low.contains(".sed") -> "nand/private/movable.sed"
+            low.startsWith("localfriendcodeseed_b") -> "nand/rw/sys/LocalFriendCodeSeed_B"
+            low.startsWith("cfl_db") -> "nand/data/00000000000000000000000000000000/sysdata/00010017/00000000/CFL_DB.dat"
+            low.startsWith("gamecoin") -> "nand/data/00000000000000000000000000000000/extdata/00048000/f000000b/user/gamecoin.dat"
+            low == "config" || (low.startsWith("config_") && sizeBytes == 32768L) -> "nand/data/00000000000000000000000000000000/sysdata/00010017/00000000/config"
+            (low == "nand.bin" || low.contains("dsi_nand") || (low.contains("nand") && sizeBytes > 100_000_000L)) -> "dsi_nand.bin"
             low.contains("arm9") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot9.bin"
             low.contains("arm11") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot11.bin"
-            low.contains("boot9") -> "sysdata/boot9.bin"
-            low.contains("boot11") -> "sysdata/boot11.bin"
+            low.startsWith("boot9") -> "sysdata/boot9.bin"
+            low.startsWith("boot11") -> "sysdata/boot11.bin"
             low.contains("dsi") && low.contains("bios7") -> "dsi_bios7.bin"
             low.contains("dsi") && low.contains("bios9") -> "dsi_bios9.bin"
             low.contains("dsi") && low.contains("firmware") -> "dsi_firmware.bin"
-            low.contains("bios7") || (sizeBytes == 16384L && low.contains("7")) -> "bios7.bin"
-            low.contains("bios9") || sizeBytes == 4096L -> "bios9.bin"
+            low.startsWith("bios7") || (sizeBytes == 16384L && low.contains("7")) -> "bios7.bin"
+            low.startsWith("bios9") || sizeBytes == 4096L -> "bios9.bin"
             low.contains("gba") || (sizeBytes == 16384L && !low.contains("7")) -> "gba_bios.bin"
-            low.contains("firmware") || sizeBytes == 262144L || sizeBytes == 524288L -> "firmware.bin"
+            low.startsWith("firmware") || sizeBytes == 262144L || sizeBytes == 524288L -> "firmware.bin"
             low.contains("aes_keys") -> "sysdata/aes_keys.txt"
             low.contains("seeddb") -> "sysdata/seeddb.bin"
             else -> null
         }
     }
-
 
     fun normalizeExistingFiles(ctx: Context) {
         try {
