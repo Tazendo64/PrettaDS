@@ -79,6 +79,11 @@ object PrettaBiosManager {
             }
             java.io.File(sysDir, "Citra/sdmc").mkdirs()
             java.io.File(sysDir, "Citra/sysdata").mkdirs()
+            listOf("dsi_nand.bin", "dsi_firmware.bin", "firmware.bin", "dldi_sd_card.bin", "dsi_sd_card.bin").forEach { fn ->
+                val f = java.io.File(sysDir, fn)
+                if (f.exists()) { f.setReadable(true, false); f.setWritable(true, false) }
+            }
+
         } catch (_: Exception) {}
 
             val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms")
