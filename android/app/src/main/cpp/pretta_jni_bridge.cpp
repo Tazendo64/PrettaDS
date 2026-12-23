@@ -370,6 +370,11 @@ static int g_solarLevel = 5;
 static bool g_micBlowActive = false;
 static bool g_sdCardEnabled = true;
 
+static int g_cpuClockPercent = 100;
+static std::string g_slot2GbaPath;
+static char g_miiNick[32] = "Pretta";
+static int g_camMode = 0;
+
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
