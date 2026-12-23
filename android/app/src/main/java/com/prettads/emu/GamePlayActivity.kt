@@ -123,6 +123,9 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
             PrettaCoreBridge.nativeSetRunAhead(PrettaStore.getInt(this, "run_ahead_frames", 0))
             PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
+            val dnsIps = arrayOf("95.217.77.181", "178.62.43.212", "104.248.0.110", "149.28.124.181", "")
+            val dnsIdx = PrettaStore.getInt(this, "dns_srv", 0).coerceIn(0, dnsIps.lastIndex)
+            PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[dnsIdx])
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
             val rPath = if (intentRomUri.startsWith("BIOS_BOOT_")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
@@ -492,10 +495,10 @@ class GamePlayActivity : AppCompatActivity() {
             val prev = PrettaStore.getInt(this, "playtime_$romFileName", 0)
             PrettaStore.setInt(this, "playtime_$romFileName", prev + addedMins)
         }
-        PrettaSaveManager.saveSlot(this, currentRomTitle, 5)
+        try { PrettaSaveManager.saveSlot(this, currentRomTitle, 5) } catch (_: Exception) {}
         try { emuThread?.join(1500L) } catch (_: Exception) {}
         PrettaCoreBridge.nativeUnload()
-        Thread { PrettaCoreBridge.syncSavesToDrive(this) }.start()
+        Thread { try { PrettaCoreBridge.syncSavesToDrive(this) } catch (_: Exception) {} }.start()
         finish()
     }
 

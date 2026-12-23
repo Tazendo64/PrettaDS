@@ -251,6 +251,17 @@ class SettingsActivity : AppCompatActivity() {
 
         // 4. RESPALDO, NUBE Y SERVIDOR HOST
         list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_4"), PrettaLocale.t(this@SettingsActivity, "SEC_4_SUB")))
+        val dnsNames = arrayOf("Wiimmfi (DS/DSi)", "Kaeru WFC (DS)", "Sudomemo (DSi)", "Pretendo (3DS)", "Sin DNS personalizado")
+        val dnsIps = arrayOf("95.217.77.181", "178.62.43.212", "104.248.0.110", "149.28.124.181", "")
+        val dnsIdx = PrettaStore.getInt(this, "dns_srv", 0).coerceIn(0, dnsNames.lastIndex)
+        actionRow("HOST", "DNS / Red Online", "PRESET PARA WFC/DSi/3DS: ${dnsNames[dnsIdx]}", "ELEGIR") {
+            AlertDialog.Builder(this).setTitle("DNS / Red Online").setItems(dnsNames) { _, idx ->
+                PrettaStore.setInt(this, "dns_srv", idx)
+                PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[idx])
+                Toast.makeText(this, "DNS configurado: ${dnsNames[idx]}", Toast.LENGTH_SHORT).show()
+                buildSettingsUi()
+            }.show()
+        }
         actionRow("HOST", "EXPLORAR CATALOGO WEB (JSON)", "DESCARGA HOMEBREW O COPIAS DESDE TU SERVIDOR", "ABRIR") { PrettaCatalogClient.openCatalogBrowser(this) }
         actionRow("HOST", PrettaLocale.t(this@SettingsActivity, "WIFI_HOST"), "USA TU TABLET COMO SERVIDOR PRINCIPAL DE PARTIDAS", "INICIAR HOST") {
             PrettaProTools.startWifiTransferServer(this)
