@@ -219,7 +219,7 @@ class GamePlayActivity : AppCompatActivity() {
                                         .setView(et)
                                         .setPositiveButton("Activar") { _, _ ->
                                             val code = et.text.toString().trim()
-                                            if (code.isNotEmpty()) PrettaCoreBridge.nativeApplyCheat(0, true, code)
+                                            if (code.isNotEmpty()) PrettaCoreBridge.nativeApplyCheat(code)
                                         }.show()
                                 }
                                 6 -> {

@@ -32,6 +32,8 @@ object PrettaCoreBridge {
     external fun nativeSetSlot2Gba(gbaPath: String)
     external fun nativeSetMiiNickname(nick: String)
     external fun nativeSetCameraMode(mode: Int)
+    external fun nativeLoadAmiibo(binPath: String): Boolean
+    external fun nativeSetWfcDns(dns: String)
     external fun nativeLoadGame(corePath: String, romPath: String, sysDir: String, saveDir: String): Boolean
     external fun nativeStepFrame()
     external fun nativeSetButton(retroId: Int, pressed: Boolean)
