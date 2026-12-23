@@ -1,0 +1,38 @@
+name: Build melonDS DS core (Android arm64)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar NDK y CMake
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+      - name: Clonar melonDS DS
+        run: |
+          git clone --recursive --depth 1 https://github.com melonds_src
+      - name: Compilar
+        run: |
+          NDK="$ANDROID_HOME/ndk/26.1.10909125"
+          cmake -S melonds_src -B build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF
+          cmake --build build -j"$(nproc)"
+      - name: Publicar en cores-arm64
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SO=$(find build -name "*melondsds*libretro*.so" | head -1)
+          test -n "$SO" || { echo "::error::No se genero melondsds .so"; exit 1; }
+          cp "$SO" libmelondsds_libretro_android.so
+          gh release upload cores-arm64 libmelondsds_libretro_android.so --clobber --repo "$GITHUB_REPOSITORY"

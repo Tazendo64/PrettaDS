@@ -31,7 +31,7 @@ jobs:
       - name: Clonar Citra
         run: |
           git clone --recursive --depth 1 --branch "${{ inputs.citra_ref }}" "${{ inputs.citra_repo }}" citra_src
-          sed -i "s/#if defined(__GLIBC__)/#if 0/g" citra_src/src/common/error.cpp
+          python3 -c 'from pathlib import Path; p=Path("citra_src/src/common/error.cpp"); p.write_text(p.read_text().replace("int second_err = strerror_r(e, err_str, sizeof(err_str));", "auto second_err = strerror_r(e, err_str, sizeof(err_str)); (void)second_err;"))'
       - name: Compilar
         run: |
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
