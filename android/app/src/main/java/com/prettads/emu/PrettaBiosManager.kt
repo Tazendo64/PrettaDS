@@ -283,4 +283,47 @@ object PrettaBiosManager {
         } catch (_: Exception) {}
     }
 
+
+    fun extractUnencryptedCiaToCci(ciaFile: java.io.File, outCci: java.io.File): Boolean {
+        return try {
+            java.io.RandomAccessFile(ciaFile, "r").use { raf ->
+                if (raf.length() < 0x2040) return false
+                fun readLe32(off: Long): Long {
+                    raf.seek(off)
+                    val b0 = raf.read().toLong() and 0xFF
+                    val b1 = raf.read().toLong() and 0xFF
+                    val b2 = raf.read().toLong() and 0xFF
+                    val b3 = raf.read().toLong() and 0xFF
+                    return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+                }
+                fun align64(v: Long): Long = (v + 63L) and 63L.inv()
+                val hdrSize = align64(readLe32(0x00))
+                val certSize = align64(readLe32(0x08))
+                val tikSize = align64(readLe32(0x0C))
+                val tmdSize = align64(readLe32(0x10))
+                val metaSize = align64(readLe32(0x14))
+                val contentSize = readLe32(0x18)
+                val contentOff = hdrSize + certSize + tikSize + tmdSize
+                if (contentSize <= 0x200 || contentOff + contentSize > raf.length()) return false
+                raf.seek(contentOff + 0x100)
+                val magic = ByteArray(4)
+                raf.readFully(magic)
+                if (String(magic) != "NCCH") return false
+                outCci.parentFile?.mkdirs()
+                raf.seek(contentOff)
+                outCci.outputStream().use { out ->
+                    val buf = ByteArray(65536)
+                    var rem = contentSize
+                    while (rem > 0) {
+                        val toRead = minOf(buf.size.toLong(), rem).toInt()
+                        val r = raf.read(buf, 0, toRead)
+                        if (r <= 0) break
+                        out.write(buf, 0, r)
+                        rem -= r
+                    }
+                }
+                true
+            }
+        } catch (_: Exception) { false }
+    }
 }
