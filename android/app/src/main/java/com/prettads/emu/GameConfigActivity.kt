@@ -86,7 +86,7 @@ class GameConfigActivity : AppCompatActivity() {
         val lblRes = android.widget.TextView(this).apply { text = "RESOLUCION INTERNA 3D (3DS / DS)"; setTextColor(android.graphics.Color.parseColor("#FFB300")); textSize = 12f; setPadding(0, 24, 0, 8) }
         val spRes = android.widget.Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@GameConfigActivity, android.R.layout.simple_spinner_dropdown_item, listOf("1x (Nativa)", "2x (HD)", "3x (Full HD)"))
-            setSelection((prefs.getInt("${kp}_res3d", 2) - 1).coerceIn(0, 2))
+            setSelection((prefs.getInt("${kp}_res3d", 1) - 1).coerceIn(0, 2))
         }
         val curS = prefs.getInt("${kp}_solar", 5)
         val lblSolar = android.widget.TextView(this).apply { text = "SENSOR SOLAR GBA (BOKTAI): $curS / 10"; setTextColor(android.graphics.Color.parseColor("#80CBC4")); textSize = 12f; setPadding(0, 24, 0, 8) }

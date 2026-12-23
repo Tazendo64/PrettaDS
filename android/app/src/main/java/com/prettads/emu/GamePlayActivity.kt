@@ -132,7 +132,7 @@ class GamePlayActivity : AppCompatActivity() {
             // Perfil individual por juego (escala 3D, nivel solar, SD) antes de cargar el nucleo
             val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
             val gKey = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
-            PrettaCoreBridge.nativeSet3dScale(gpCfg.getInt("${gKey}_res3d", 2))
+            PrettaCoreBridge.nativeSet3dScale(gpCfg.getInt("${gKey}_res3d", 1))
             PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
             PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
             PrettaCoreBridge.nativeSetMicBlow(false)

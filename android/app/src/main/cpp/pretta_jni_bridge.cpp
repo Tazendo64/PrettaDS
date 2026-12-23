@@ -365,7 +365,7 @@ static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
 }
 
 static std::atomic<bool> g_varsDirty{false};
-static int g_res3dScale = 2;
+static int g_res3dScale = 1;
 static int g_solarLevel = 5;
 static bool g_micBlowActive = false;
 static bool g_sdCardEnabled = true;
