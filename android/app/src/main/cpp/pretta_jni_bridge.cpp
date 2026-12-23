@@ -117,7 +117,6 @@ static int16_t g_touchX = 0, g_touchY = 0;
 static bool g_touchPressed = false;
 static int16_t g_analogX = 0, g_analogY = 0;
 static bool g_lidClosed = false, g_micBlow = false;
-static int g_solarLevel = 5;
 static volatile uint16_t g_rumbleStrength = 0;
 static unsigned g_pixelFormat = 2;
 static double g_sampleRate = 32768.0;
@@ -338,6 +337,12 @@ static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
     }
     return found;
 }
+
+static std::atomic<bool> g_varsDirty{false};
+static int g_res3dScale = 2;
+static int g_solarLevel = 5;
+static bool g_micBlowActive = false;
+static bool g_sdCardEnabled = true;
 
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
