@@ -290,7 +290,7 @@ object PrettaBiosManager {
     }
 
 fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
-        val bySizeFirst = classifyBiosBySizeAndName(fileName, sizeBytes)
+        val bySizeFirst = classifyBiosBySizeAndName(name, sizeBytes)
         if (bySizeFirst != null) return bySizeFirst
 
         val low = origName.lowercase()
