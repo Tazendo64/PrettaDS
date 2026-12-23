@@ -812,13 +812,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     };
     if (g_bootBiosOnly && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
         const bool wantDsi = (romStr == "BIOS_BOOT_DSI");
-        const char* need[] = {"bios7.bin", "bios9.bin", "firmware.bin"};
-        const char* needDsi[] = {"dsi_bios7.bin", "dsi_bios9.bin", "dsi_firmware.bin", "dsi_nand.bin"};
-        std::string missing;
-        if (wantDsi) { for (const char* f : needDsi) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
-        else { for (const char* f : need) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
-        if (!missing.empty()) g_lastError = std::string("Faltan en system/: ") + missing;
-    }
     if (g_bootBiosOnly) {
         std::vector<uint8_t> nLogo(156, 0), gBios;
         if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
