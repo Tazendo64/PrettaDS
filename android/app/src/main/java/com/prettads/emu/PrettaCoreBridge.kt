@@ -44,9 +44,7 @@ object PrettaCoreBridge {
     external fun nativeSetScreenLayout(layout: String)
     external fun nativeSetConsoleMode(mode: String)
     external fun nativeSetLidClosed(closed: Boolean)
-    external fun nativeSetMicBlow(blowing: Boolean)
     external fun nativeSetMicLevel(amp: Int)
-    external fun nativeSetSolarLevel(level: Int)
     external fun nativeSetDualSlotGba(gbaPath: String)
     external fun nativeJoin3dsRoom(host: String, port: Int, nick: String, roomId: String): String
     external fun nativeLeave3dsRoom()

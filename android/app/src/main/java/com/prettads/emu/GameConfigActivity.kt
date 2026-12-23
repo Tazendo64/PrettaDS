@@ -120,7 +120,7 @@ class GameConfigActivity : AppCompatActivity() {
 
         topBar.addView(btnBack)
         topBar.addView(titleCol)
-        topBar.addView(lblRes); addView(spRes); addView(lblSolar); addView(sbSolar); addView(swSd); addView(btnPlay)
+        topBar.addView(btnPlay); (btnPlay.parent as? android.view.ViewGroup)?.let { p -> val idx = p.indexOfChild(btnPlay); p.addView(lblRes, idx); p.addView(spRes, idx + 1); p.addView(lblSolar, idx + 2); p.addView(sbSolar, idx + 3); p.addView(swSd, idx + 4) }
         root.addView(topBar)
 
         val tabBar = LinearLayout(this).apply {
