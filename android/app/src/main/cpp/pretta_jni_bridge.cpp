@@ -102,33 +102,6 @@ static void destroyHwContext() {
     g_eglSurf = EGL_NO_SURFACE; g_eglCtx = EGL_NO_CONTEXT; g_hwEnabled = false;
 }
 
-static void clearCorePointers() {
-    p_retro_init = nullptr; p_retro_deinit = nullptr;
-    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
-    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
-    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
-    p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
-    p_retro_unload_game = nullptr; p_retro_run = nullptr;
-    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
-    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
-    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
-}
-
-static void unloadCoreLocked() {
-    g_gameLoaded = false;
-    g_builtinFallback = false;
-    slMuted = true;
-    g_rewindRing.clear();
-    { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
-    destroyHwContext();
-    if (g_coreHandle) {
-        if (p_retro_unload_game) p_retro_unload_game();
-        if (p_retro_deinit) p_retro_deinit();
-        dlclose(g_coreHandle);
-        g_coreHandle = nullptr;
-    }
-    clearCorePointers();
-}
 static std::vector<uint32_t> g_frameRgba;
 static unsigned g_frameW = 0, g_frameH = 0;
 static bool g_frameDirty = false;
@@ -315,6 +288,35 @@ static bool(*p_retro_unserialize)(const void*, size_t) = nullptr;
 static void(*p_retro_cheat_reset)(void) = nullptr;
 static void(*p_retro_cheat_set)(unsigned, bool, const char*) = nullptr;
 
+
+
+static void clearCorePointers() {
+    p_retro_init = nullptr; p_retro_deinit = nullptr;
+    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
+    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
+    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
+    p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
+    p_retro_unload_game = nullptr; p_retro_run = nullptr;
+    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
+    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
+    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
+}
+
+static void unloadCoreLocked() {
+    g_gameLoaded = false;
+    g_builtinFallback = false;
+    slMuted = true;
+    g_rewindRing.clear();
+    { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
+    destroyHwContext();
+    if (g_coreHandle) {
+        if (p_retro_unload_game) p_retro_unload_game();
+        if (p_retro_deinit) p_retro_deinit();
+        dlclose(g_coreHandle);
+        g_coreHandle = nullptr;
+    }
+    clearCorePointers();
+}
 
 typedef void (*retro_log_printf_t)(int level, const char *fmt, ...);
 struct retro_log_callback { retro_log_printf_t log; };
