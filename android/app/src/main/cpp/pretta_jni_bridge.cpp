@@ -1122,8 +1122,15 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return ok ? JNI_TRUE : JNI_FALSE;
     }
+    // El nucleo no tiene retro_init/retro_load_game/retro_run (el .so no es un nucleo libretro valido)
+    if (g_lastError.empty()) g_lastError = "El nucleo no exporta retro_init/retro_load_game/retro_run";
+    }
+    // dlopen fallo o no hay nucleo: g_lastError ya tiene el motivo. Sin este return la funcion terminaba sin valor (comportamiento indefinido).
+    if (g_lastError.empty()) g_lastError = "No se pudo abrir el nucleo";
+    if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
+    env->ReleaseStringUTFChars(jSysDir, sysDir);
+    env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return JNI_FALSE;
-}
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
