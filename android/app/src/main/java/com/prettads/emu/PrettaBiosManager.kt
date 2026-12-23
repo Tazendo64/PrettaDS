@@ -51,23 +51,41 @@ object PrettaBiosManager {
     }
 
         fun ensureCitraSystemFiles(ctx: Context) {
-        val citraDir = getCitraSysdataDir(ctx)
-        val dsp = File(citraDir, "dspfirm.cdc")
-        if (!dsp.exists() || dsp.length() == 0L) {
-            try { dsp.writeBytes(ByteArray(0x4000)) } catch (_: Exception) {}
-        }
-        val font = File(citraDir, "shared_font.bin")
-        if (!font.exists() || font.length() == 0L) {
-            try { font.writeBytes(ByteArray(0x10000)) } catch (_: Exception) {}
-        }
+        // No crear placeholders de dspfirm.cdc/shared_font.bin: Citra exige archivos reales;
+        // un placeholder de ceros provoca fallos de arranque del Home Menu/3DS.
+        getCitraSysdataDir(ctx)
     }
 
     fun syncFromCommonFolders(ctx: Context) {
         ensureCitraSystemFiles(ctx)
         val sysDir = getSystemDir(ctx)
+        try {
+            val dldi = java.io.File(sysDir, "dldi_sd_card.bin")
+            val dsisd = java.io.File(sysDir, "dsi_sd_card.bin")
+            if (!dldi.exists() || !dsisd.exists()) {
+                ctx.assets.open("system_defaults.zip").use { inp ->
+                    java.util.zip.ZipInputStream(inp).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            val outFile = java.io.File(sysDir, entry.name)
+                            if (!outFile.exists()) {
+                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+            }
+            java.io.File(sysDir, "Citra/sdmc").mkdirs()
+            java.io.File(sysDir, "Citra/sysdata").mkdirs()
+        } catch (_: Exception) {}
+
             val romsDir = java.io.File(ctx.getExternalFilesDir(null), "roms")
             romsDir.listFiles()?.forEach { rf ->
                 if (rf.isFile) {
+                    val low = rf.name.lowercase()
+                    if (low.endsWith(".gba") || low.endsWith(".nds") || low.endsWith(".3ds") || low.endsWith(".sav")) return@forEach
                     val rel = resolveTargetRelativePath(rf.name, rf.length())
                     if (rel != null) {
                         val dest = java.io.File(sysDir, rel).apply { parentFile?.mkdirs() }
@@ -87,19 +105,19 @@ object PrettaBiosManager {
             File(ext, "melonDS"),
             File(ext, "Citra/sysdata")
         )
-        val knownNames = REQUIRED_FILES.map { it.first.lowercase() }.toSet() + setOf("boot9.bin", "boot11.bin")
         for (folder in candidates) {
             if (!folder.exists() || !folder.isDirectory) continue
             folder.listFiles()?.forEach { f ->
-                val low = f.name.lowercase()
-                if (f.isFile && low in knownNames) {
-                    val dst = File(sysDir, low)
-                    if (!dst.exists() || dst.length() != f.length()) {
-                        f.copyTo(dst, overwrite = true)
-                    }
-                    if (low == "aes_keys.txt") {
-                        f.copyTo(File(citraDir, "aes_keys.txt"), overwrite = true)
-                    }
+                if (!f.isFile) return@forEach
+                val rel = resolveTargetRelativePath(f.name, f.length()) ?: return@forEach
+                val dst = File(sysDir, rel)
+                if (!dst.exists() || dst.length() != f.length()) {
+                    dst.parentFile?.mkdirs()
+                    f.copyTo(dst, overwrite = true)
+                }
+                if (rel.startsWith("sysdata/")) {
+                    val citraDst = File(citraDir, dst.name)
+                    if (!citraDst.exists() || citraDst.length() != f.length()) f.copyTo(citraDst, overwrite = true)
                 }
             }
         }
@@ -108,37 +126,23 @@ object PrettaBiosManager {
     fun importFromTreeUri(ctx: Context, treeUri: Uri): Int {
         val sysDir = getSystemDir(ctx)
         val citraDir = getCitraSysdataDir(ctx)
-        val knownNames = REQUIRED_FILES.map { it.first.lowercase() }.toSet()
         var importedCount = 0
         try {
             val rootDoc = DocumentFile.fromTreeUri(ctx, treeUri) ?: return 0
             fun scanDoc(dir: DocumentFile, depth: Int) {
-                if (depth > 2) return
+                if (depth > 3) return
                 for (child in dir.listFiles()) {
                     if (child.isDirectory) {
                         scanDoc(child, depth + 1)
                     } else {
-                        val name = child.name?.lowercase() ?: continue
-                        if (name !in knownNames && isKnownSystemFileName(name)) {
-                            // Archivos de sistema de 3DS (movable.sed, LocalFriendCodeSeed_B, CFL_DB, config, gamecoin, Home Menu, boot9/11...)
-                            val rel = resolveTargetRelativePath(child.name ?: name, child.length())
-                            if (rel != null) {
-                                val out = File(sysDir, rel).apply { parentFile?.mkdirs() }
-                                ctx.contentResolver.openInputStream(child.uri)?.use { inp ->
-                                    FileOutputStream(out).use { fos -> inp.copyTo(fos) }
-                                }
-                                importedCount++
-                            }
-                        } else if (name in knownNames) {
-                            val out = File(sysDir, name)
-                            ctx.contentResolver.openInputStream(child.uri)?.use { inp ->
-                                FileOutputStream(out).use { fos -> inp.copyTo(fos) }
-                            }
-                            if (name == "aes_keys.txt") {
-                                out.copyTo(File(citraDir, "aes_keys.txt"), overwrite = true)
-                            }
-                            importedCount++
+                        val orig = child.name ?: continue
+                        val rel = resolveTargetRelativePath(orig, child.length()) ?: continue
+                        val out = File(sysDir, rel).apply { parentFile?.mkdirs() }
+                        ctx.contentResolver.openInputStream(child.uri)?.use { inp ->
+                            FileOutputStream(out).use { fos -> inp.copyTo(fos) }
                         }
+                        if (rel.startsWith("sysdata/")) out.copyTo(File(citraDir, out.name), overwrite = true)
+                        importedCount++
                     }
                 }
             }
@@ -169,22 +173,33 @@ object PrettaBiosManager {
         }
     }
 
+    private fun systemFilePresent(sysDir: File, fileName: String): Boolean {
+        if (File(sysDir, fileName).let { it.exists() && it.length() > 0L }) return true
+        if (fileName.startsWith("boot") || fileName.startsWith("aes") || fileName.startsWith("seed")) {
+            return File(sysDir, "sysdata/$fileName").let { it.exists() && it.length() > 0L }
+        }
+        return false
+    }
+
     fun getStatusSummary(ctx: Context): String {
         syncFromCommonFolders(ctx)
         val sysDir = getSystemDir(ctx)
-        val found = REQUIRED_FILES.count { File(sysDir, it.first).exists() }
+        val found = REQUIRED_FILES.count { (fileName, _) -> systemFilePresent(sysDir, fileName) }
         return "$found / ${REQUIRED_FILES.size} archivos instalados"
     }
 
     fun getDetailedReport(ctx: Context): String {
         syncFromCommonFolders(ctx)
         val sysDir = getSystemDir(ctx)
+        val citraDir = getCitraSysdataDir(ctx)
         val sb = StringBuilder("Ruta interna activa:\n${sysDir.absolutePath}\n\n")
         for ((fileName, desc) in REQUIRED_FILES) {
-            val f = File(sysDir, fileName)
-            val mark = if (f.exists() && f.length() > 0L) "[OK]" else "[Falta]"
+            val mark = if (systemFilePresent(sysDir, fileName)) "[OK]" else "[Falta]"
             sb.append("$mark $fileName ($desc)\n")
         }
+        val hm = File(citraDir, "3ds_homemenu.cxi")
+        sb.append("\n3DS Home Menu: ${if (hm.exists() && hm.length() > 0L) "[OK] sysdata/3ds_homemenu.cxi" else "[Falta] sysdata/3ds_homemenu.cxi (necesario para arrancar BIOS/menu 3DS)"}\n")
+        sb.append("Nota: Citra lee system/../saves/Citra/ como su carpeta de usuario; los archivos 3DS se sincronizan automaticamente al cargar.\n")
         return sb.toString()
     }
 
@@ -222,20 +237,31 @@ object PrettaBiosManager {
             low.startsWith("cfl_db") -> "nand/data/00000000000000000000000000000000/sysdata/00010017/00000000/CFL_DB.dat"
             low.startsWith("gamecoin") -> "nand/data/00000000000000000000000000000000/extdata/00048000/f000000b/user/gamecoin.dat"
             low == "config" || (low.startsWith("config_") && sizeBytes == 32768L) -> "nand/data/00000000000000000000000000000000/sysdata/00010017/00000000/config"
-            (low == "nand.bin" || low.contains("dsi_nand") || (low.contains("nand") && sizeBytes > 100_000_000L)) -> "dsi_nand.bin"
+
+            // DSi NAND (generic nand.bin is ambiguous; only map when name clearly indicates DSi/NAND dump used by melonDS)
+            (low.contains("dsi") && low.contains("nand")) || (low == "nand.bin" && sizeBytes >= 200_000_000L) || (low.contains("nand") && sizeBytes > 100_000_000L && !low.contains("3ds")) -> "dsi_nand.bin"
+
+            // 3DS bootroms/keys
             low.contains("arm9") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot9.bin"
             low.contains("arm11") && (low.contains("3ds") || sizeBytes == 65536L) -> "sysdata/boot11.bin"
             low.startsWith("boot9") -> "sysdata/boot9.bin"
             low.startsWith("boot11") -> "sysdata/boot11.bin"
-            low.contains("dsi") && low.contains("bios7") -> "dsi_bios7.bin"
-            low.contains("dsi") && low.contains("bios9") -> "dsi_bios9.bin"
+
+            // DSi BIOS/firmware (support names like NDS_Bios7i.bin / NDS_Bios9i.bin)
+            (low.contains("dsi") && low.contains("bios7")) || (low.contains("bios7i") && sizeBytes == 65536L) -> "dsi_bios7.bin"
+            (low.contains("dsi") && low.contains("bios9")) || (low.contains("bios9i") && sizeBytes == 65536L) -> "dsi_bios9.bin"
             low.contains("dsi") && low.contains("firmware") -> "dsi_firmware.bin"
-            low.startsWith("bios7") || (sizeBytes == 16384L && low.contains("7")) -> "bios7.bin"
-            low.startsWith("bios9") || sizeBytes == 4096L -> "bios9.bin"
-            low.contains("gba") || (sizeBytes == 16384L && !low.contains("7")) -> "gba_bios.bin"
-            low.startsWith("firmware") || sizeBytes == 262144L || sizeBytes == 524288L -> "firmware.bin"
-            low.contains("aes_keys") -> "sysdata/aes_keys.txt"
+
+            // NDS/GBA BIOS/firmware
+            low.startsWith("bios7") || low == "nds_bios7.bin" || low == "nds7.bin" || low == "biosnds7.rom" || (sizeBytes == 16384L && low.contains("7") && !low.contains("gba")) -> "bios7.bin"
+            low.startsWith("bios9") || low == "nds_bios9.bin" || low == "nds9.bin" || low == "biosnds9.rom" || (sizeBytes == 4096L && low.contains("9")) -> "bios9.bin"
+            low.contains("gba") || (sizeBytes == 16384L && !low.contains("7") && !low.contains("dsi")) -> "gba_bios.bin"
+            low.startsWith("firmware") || low.startsWith("nds_firmware") || low.contains("firmware") || sizeBytes == 262144L || sizeBytes == 524288L -> "firmware.bin"
+
+            low == "keys.txt" || low.contains("aes_keys") -> "sysdata/aes_keys.txt"
             low.contains("seeddb") -> "sysdata/seeddb.bin"
+            low == "shared_font.bin" && sizeBytes >= 65536L -> "sysdata/shared_font.bin"
+            low == "dspfirm.cdc" && sizeBytes >= 16384L -> "sysdata/dspfirm.cdc"
             else -> null
         }
     }

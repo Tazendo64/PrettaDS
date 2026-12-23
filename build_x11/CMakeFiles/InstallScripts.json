@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/data/data/com.termux/files/home/PrettaDS/build_x11/cmake_install.cmake"
+	],
+	"Parallel" : false
+}
