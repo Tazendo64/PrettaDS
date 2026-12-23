@@ -126,53 +126,14 @@ class GamePlayActivity : AppCompatActivity() {
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
             val rPath = if (intentRomUri.startsWith("BIOS_BOOT_")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
-            var ok =         val gp = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
-        val gk = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
-        PrettaCoreBridge.nativeSet3dScale(gp.getInt("${gk}_res3d", 2))
-        PrettaCoreBridge.nativeSetSolarLevel(gp.getInt("${gk}_solar", 5))
-        PrettaCoreBridge.nativeSetSdCardEnabled(gp.getBoolean("${gk}_sdcard", true))
-        PrettaCoreBridge.nativeSetMicBlow(false)
-                val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
-        val gKey = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
-        PrettaCoreBridge.nativeSet3dScale(gpCfg.getInt("${gKey}_res3d", 2))
-        PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
-        PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
-        PrettaCoreBridge.nativeSetMicBlow(false)
-        val rTag = intent.getStringExtra("rom_tag") ?: ""
-        if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
-            val bMic = android.widget.Button(this).apply {
-                text = "MIC"
-                textSize = 11f
-                setTextColor(android.graphics.Color.WHITE)
-                setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
-                setOnTouchListener { v, touchEv ->
-                    when (touchEv.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252")); true }
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5")); true }
-                        else -> false
-                    }
-                }
-            }
-            val lpMic = android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; topMargin = 140; marginEnd = 24 }
-            (window.decorView as? android.view.ViewGroup)?.addView(bMic, lpMic)
-        }
-        PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
-        val rTag = intent.getStringExtra("rom_tag") ?: ""
-        if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
-            val bMic = android.widget.Button(this).apply {
-                text = "MIC"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
-                setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
-                setOnTouchListener { v, ev ->
-                    when (ev.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252")); true }
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5")); true }
-                        else -> false
-                    }
-                }
-            }
-            val lp = android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; topMargin = 140; marginEnd = 24 }
-            (window.decorView as? android.view.ViewGroup)?.addView(bMic, lp)
-        }
+            // Perfil individual por juego (escala 3D, nivel solar, SD) antes de cargar el nucleo
+            val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
+            val gKey = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
+            PrettaCoreBridge.nativeSet3dScale(gpCfg.getInt("${gKey}_res3d", 2))
+            PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
+            PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
+            PrettaCoreBridge.nativeSetMicBlow(false)
+            var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
                 val alt = File(applicationInfo.nativeLibraryDir, "libdesmume_libretro_android.so").absolutePath
                 if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
@@ -189,6 +150,22 @@ class GamePlayActivity : AppCompatActivity() {
                     Toast.makeText(this, "Error al cargar ROM (${PrettaCoreBridge.nativeGetLastError()})", Toast.LENGTH_LONG).show()
                     finish()
                 } else {
+                    val rTag = intent.getStringExtra("rom_tag") ?: tag
+                    if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
+                        val bMic = android.widget.Button(this).apply {
+                            text = "MIC"; textSize = 11f; setTextColor(Color.WHITE)
+                            setBackgroundColor(Color.parseColor("#661E88E5"))
+                            setOnTouchListener { v, ev ->
+                                when (ev.action) {
+                                    MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(Color.parseColor("#CCFF5252")); true }
+                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(Color.parseColor("#661E88E5")); true }
+                                    else -> false
+                                }
+                            }
+                        }
+                        val lpMic = FrameLayout.LayoutParams(-2, -2).apply { gravity = Gravity.TOP or Gravity.END; topMargin = 140; marginEnd = 24 }
+                        (window.decorView as? ViewGroup)?.addView(bMic, lpMic)
+                    }
                     bannerBox.animate().translationX(120f).alpha(0f).setDuration(200L).withEndAction { showGameScreen(title, tag) }.start()
                 }
             }, 30L)
