@@ -564,6 +564,29 @@ static bool cb_environment(unsigned cmd, void* data) {
 
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data || width == 0 || height == 0) return;
+    if (data == (const void*)-1) {
+        if (g_hwRenderOk && width > 0 && height > 0) {
+            if (g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurface != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisplay, g_eglSurface, g_eglSurface, g_eglContext);
+            }
+            if (g_hwFbo != 0) glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
+            std::vector<uint8_t> raw(width * height * 4);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            std::lock_guard<std::mutex> lk(g_frameMtx);
+            g_frameW = (int)width;
+            g_frameH = (int)height;
+            g_frameRgba.resize(width * height);
+            for (unsigned y = 0; y < height; ++y) {
+                unsigned srcY = g_hwRender.bottom_left_origin ? (height - 1 - y) : y;
+                memcpy(&g_frameRgba[y * width], &raw[srcY * width * 4], width * 4);
+            }
+        }
+        return;
+    }
+
+    if (!data || width == 0 || height == 0) return;
     if (data == (const void*)(intptr_t)-1 && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
         if (g_skipVideo) return;
         eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
@@ -1003,6 +1026,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 FILE* f = fopen(sp.c_str(), "wb");
                 if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
                 retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                ok = p_retro_load_game(nullptr);
                 if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
                     std::vector<uint8_t> gbaBuf;
                     if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
@@ -1050,7 +1074,13 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
             }
         }
-        if (!ok) {
+        if (ok && g_hwRenderOk && g_hwRender.context_reset) {
+        if (g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurface != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisplay, g_eglSurface, g_eglSurface, g_eglContext);
+        }
+        g_hwRender.context_reset();
+    }
+    if (!ok) {
             std::vector<uint8_t> romBuf;
             std::string rStr = romPath ? romPath : "";
             readFileBytes(rStr, romBuf, 512L * 1024L * 1024L);
