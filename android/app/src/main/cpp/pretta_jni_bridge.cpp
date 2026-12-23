@@ -941,6 +941,26 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     mkdir((g_saveDir + "/sdmc").c_str(), 0777);
     mkdir((g_saveDir + "/nand").c_str(), 0777);
     sync3dsSystemFiles();
+    // Pre-init DSi detection
+    g_consoleMode = tagStr;
+    for (auto& ch : g_consoleMode) ch = (char)toupper((unsigned char)ch);
+    if (g_consoleMode == "NDSI") g_consoleMode = "DSI";
+    if (romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT") g_consoleMode = "DS";
+    if (romStr == "BIOS_BOOT_DSI") g_consoleMode = "DSI";
+    if (romPath && !g_bootBiosOnly) {
+        if (romStr.size() >= 4 && (romStr.substr(romStr.size() - 4) == ".dsi" || romStr.substr(romStr.size() - 4) == ".DSI")) {
+            g_consoleMode = "DSI";
+        } else {
+            FILE* rf = fopen(romPath, "rb");
+            if (rf) {
+                uint8_t hdr[0x20] = {0};
+                if (fread(hdr, 1, sizeof(hdr), rf) == sizeof(hdr) && (hdr[0x12] == 0x02 || hdr[0x12] == 0x03)) {
+                    g_consoleMode = "DSI";
+                }
+                fclose(rf);
+            }
+        }
+    }
     p_retro_init();
             auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
         if (p.empty()) return false;
