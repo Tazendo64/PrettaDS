@@ -31,6 +31,7 @@ jobs:
       - name: Clonar Citra
         run: |
           git clone --recursive --depth 1 --branch "${{ inputs.citra_ref }}" "${{ inputs.citra_repo }}" citra_src
+          sed -i "s/#if defined(__GLIBC__)/#if 0/g" citra_src/src/common/error.cpp
       - name: Compilar
         run: |
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
