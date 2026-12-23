@@ -1,36 +1,48 @@
-# PrettaDS (`v3.0.1`)
-
-Emulador multiplataforma de código abierto para **Nintendo DS, Nintendo DSi, Nintendo 3DS y Game Boy Advance (GBA)** disponible para **Android, Windows y Linux**, diseñado con estética pixel-art **Carbón & Miel**.
-
-- **Portal Web Oficial:** [https://prettads.is-a.dev](https://prettads.is-a.dev)
-- **Descargas (APK / Windows / Linux):** [GitHub Releases](https://github.com/Tazendo64/PrettaDS/releases)
-
----
-
-## Características Principales
-
-### Núcleos y Rendimiento
-- **Consolas soportadas:** Nintendo DS (`melonDS`), Nintendo DSi (`melonDS`), Nintendo 3DS (`Citra` / `Azahar`) y Game Boy Advance (`mGBA`).
-- **Gráficos y Audio:** Renderizado acelerado por hardware con shaders **OpenGL ES 3.0 / OpenGL** y audio de baja latencia (**OpenSL ES** en Android / **SDL2** en escritorio).
-- **Gestión de BIOS y Núcleos:** Importador integrado de archivos BIOS/firmware (`bios7.bin`, `bios9.bin`, `firmware.bin`, `aes_keys.txt`) y soporte para núcleos `.so` externos.
-
-### Portal Web Integrado y Biblioteca Local
-- **Portal Web (`CATALOGO WEB`):** Navegador **Carbón & Miel** integrado dentro de la app conectado a **`https://prettads.is-a.dev`** con descarga e importación automática en un toque.
-- **ROMs Locales (`+ AGREGAR ROMS`):** Importación de archivos sueltos o carpetas completas (`.nds`, `.dsi`, `.3ds`, `.cci`, `.cia`, `.gba`) con descompresión automática de `.zip`.
-- **Parcheador de ROM Hacks:** Soporte nativo para parches **IPS, UPS y BPS**.
-- **Guardado y Herramientas:** 5 ranuras de *Save States* con miniaturas, rebobinado (*Rewind*), base de datos de trucos (`.cht`), carátulas 2D/3D y contador de tiempo de juego.
-- **Controles:** Soporte para mandos Bluetooth/USB (incluyendo sticks analógicos de 3DS), vibración háptica y editor táctil arrastrable en pantalla.
-
-### Conectividad, Respaldos y Actualizaciones
-- **Servidor Host Wi-Fi y Multijugador:** Servidor local integrado (puerto `8080`) con servicio en primer plano y soporte para multijugador LAN / Cable Link.
-- **Sincronización y Respaldo:** Sincronización con Google Drive, respaldo/restauración completa en `.zip` y actualizador **OTA** integrado.
+<div align="center">
+  <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="PrettaDS Logo" width="140" />
+  <h1>PrettaDS</h1>
+  <p><strong>Emulador híbrido multi-sistema para Nintendo DS, Nintendo DSi, Nintendo 3DS y Game Boy Advance</strong></p>
+</div>
 
 ---
 
-## Instalación Rápida
+## Acerca del Proyecto
 
-1. Descarga el instalador para tu sistema desde **[Tazendo64/PrettaDS Releases](https://github.com/Tazendo64/PrettaDS/releases)**:
-   - **Android:** `PrettaDS-v3.0.1-Android.apk`
-   - **Windows:** `PrettaDS-v3.0.1-Windows-x64.zip`
-   - **Linux:** `PrettaDS-v3.0.1-Linux-x64.zip`
-2. Abre la app y añade tus juegos locales con **`+ AGREGAR ROMS`** o explora el portal desde **`CATALOGO WEB`**.
+**PrettaDS** es una plataforma de emulación híbrida desarrollada para reunir en una sola interfaz fluida a toda la familia portátil de doble pantalla y su predecesora directa (**Nintendo DS**, **Nintendo DSi**, **Nintendo 3DS** y **Game Boy Advance**), permitiendo tanto el juego directo como la interacción auténtica entre consolas y firmwares oficiales.
+
+---
+
+## Funciones Reales e Híbridas
+
+### 1. Arquitectura Híbrida Multi-Consola
+* **Soporte unificado:** Ejecuta títulos de **Nintendo DS (`.nds`)**, **Nintendo DSi (`.dsi` / DSiWare)**, **Nintendo 3DS (`.3ds`, `.cci`, `.cxi`)** y **Game Boy Advance (`.gba`)** desde una misma biblioteca con detección automática de consola.
+* **Cartucho GBA en 2.ª Ranura (Slot-2) Híbrido:** Permite acoplar un cartucho `.gba` simultáneamente en la ranura inferior de **Nintendo DS** (ideal para transferencia de Pokémon en *Pal Park*, desbloqueo de contenido dual-slot y arranque desde el Menú Nativo de DS).
+* **Arranque con BIOS y Firmwares Oficiales:** Soporte nativo para ejecutar las secuencias y menús del sistema utilizando dumps reales (`bios7.bin`, `bios9.bin`, `firmware.bin`, `dsi_bios7/9/firmware/nand.bin`, `boot9.bin`, `boot11.bin`, `3ds_homemenu.cxi` y `gba_bios.bin`) o arranque directo sin BIOS.
+
+### 2. Interfaz y Configuración por Juego
+* **Ajustes individuales por ROM:** Personalización independiente para cada título (modo de arranque con o sin BIOS, acoplamiento de cartucho GBA Slot-2, fuente de micrófono y disposición de pantallas).
+* **Disposición flexible de pantallas:** Modos vertical (arriba/abajo), horizontal (lado a lado), pantalla única y controles táctiles responsivos.
+* **Gestor inteligente de archivos de sistema:** Identificación y organización automática de BIOS, firmwares y archivos de NAND en sus directorios correspondientes.
+
+### 3. Audio, Rendimiento e Integraciones
+* **Motor de audio OpenSL ES remuestreado a 48 kHz:** Mezcla y remuestreo lineal en tiempo real para mantener sonido nítido y sin cortes al alternar entre consolas con distintas frecuencias nativas (`32.7 kHz` / `48 kHz`).
+* **Estados de guardado y rebobinado:** Guardado rápido en memoria y soporte de retroceso en tiempo real.
+* **RetroAchievements:** Integración de perfil para seguimiento de logros en títulos compatibles.
+
+---
+
+## Agradecimientos e Inspiración
+
+**PrettaDS** existe gracias al trabajo abierto, la investigación técnica y la dedicación de las comunidades que hicieron posible la preservación de estas consolas:
+
+* **Equipo de melonDS (Arisotura y colaboradores) & melonDS DS (JesseTG):** Por su extraordinaria precisión en la emulación de Nintendo DS, Nintendo DSi y la conectividad de doble ranura (Slot-1 + Slot-2).
+* **Equipo de Citra y comunidad de preservación 3DS:** Por sentar las bases de la emulación de Nintendo 3DS, el descifrado de títulos y la arquitectura gráfica portátil moderna.
+* **Equipo de mGBA (endrift y colaboradores):** Por el estándar de oro en precisión y rendimiento para Game Boy Advance.
+* **Libretro / RetroArch:** Por la interfaz estándar de núcleos multiplataforma que permite integrar estos motores de forma modular en Android.
+
+---
+
+<div align="center">
+  <img src="docs/assets/thanks.gif" alt="Gracias por descargar PrettaDS" width="180" />
+  <h3>¡GRACIAS POR DESCARGAR PRETTADS!</h3>
+</div>
