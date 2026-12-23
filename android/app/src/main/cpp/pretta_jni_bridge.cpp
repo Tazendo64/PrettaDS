@@ -850,6 +850,41 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 ok = p_retro_load_game(&gi);
             } else { g_lastError = "Falta gba_bios.bin en system/"; }
         } else if (romStr == "BIOS_BOOT_3DS") {
+            std::string hm = g_sysDir + "/sysdata/3ds_homemenu.cxi";
+            if (!fileExists(hm)) hm = g_sysDir + "/nand/0000000000000000/title/00040030/00008f02/content/00000000.app";
+            if (fileExists(hm)) {
+                std::vector<uint8_t> hmBuf;
+                readFileBytes(hm, hmBuf, 128L * 1024L * 1024L);
+                retro_game_info hi{hm.c_str(), hmBuf.empty() ? nullptr : hmBuf.data(), hmBuf.size(), nullptr};
+                ok = p_retro_load_game(&hi);
+                if (!ok) g_lastError = "Citra no pudo iniciar 3ds_homemenu.cxi";
+            } else { g_lastError = "Falta 3ds_homemenu.cxi en system/sysdata/"; }
+        } else {
+            bool isDsi = (romStr == "BIOS_BOOT_DSI");
+            bool ready = isDsi
+                ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
+                : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
+            if (ready) {
+                std::vector<uint8_t> stub(0x4000, 0);
+                memcpy(stub.data(), "PRETTADS", 8);
+                stub[0x12] = isDsi ? 0x02 : 0x00;
+                stub[0x14] = 0x09;
+                for (int i = 0; i < 156; i++) stub[0xC0 + i] = nLogo[i];
+                uint16_t lc = ndsCrc16(stub.data() + 0xC0, 156);
+                stub[0x15C] = lc & 0xFF; stub[0x15D] = (lc >> 8) & 0xFF;
+                uint16_t hc = ndsCrc16(stub.data(), 0x15E);
+                stub[0x15E] = hc & 0xFF; stub[0x15F] = (hc >> 8) & 0xFF;
+                std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
+                FILE* f = fopen(sp.c_str(), "wb");
+                if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
+                retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                ok = p_retro_load_game(&di);
+            } else {
+                g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
+            }
+        }
+    } else { g_lastError = "Falta gba_bios.bin en system/"; }
+        } else if (romStr == "BIOS_BOOT_3DS") {
             std::string hm;
             const char* roots[] = {"/nand", "/Citra/nand", "/citra/nand"};
             const char* tids[] = {"00008f02", "00009802", "00008202", "0000a102", "0000a902", "0000b102"};
