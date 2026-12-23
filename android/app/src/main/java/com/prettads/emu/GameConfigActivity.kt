@@ -105,6 +105,13 @@ class GameConfigActivity : AppCompatActivity() {
         }
         swSd.setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean("${kp}_sdcard", c).apply(); PrettaCoreBridge.nativeSetSdCardEnabled(c) }
 
+        val btnProSuite = android.widget.Button(this).apply {
+            text = "PANEL PRETTADS PRO (ONLINE / RED / AMIIBO / MII)"
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(android.graphics.Color.parseColor("#3949AB"))
+            setOnClickListener { PrettaProSuite.showSuiteDialog(this@GameConfigActivity) }
+        }
+
         val btnPlay = TextView(this).apply {
             text = "JUGAR"
             textSize = 13f
