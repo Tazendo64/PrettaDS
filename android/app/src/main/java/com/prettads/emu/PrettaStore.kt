@@ -19,7 +19,9 @@ data class GameRom(
 )
 
 object PrettaStore {
-    val games = mutableListOf<GameRom>()
+    // CopyOnWrite: la biblioteca se modifica desde hilos de importacion mientras la UI la recorre
+    // (antes: ConcurrentModificationException en filteredGames al importar/escanear ROMs).
+    val games: MutableList<GameRom> = java.util.concurrent.CopyOnWriteArrayList<GameRom>()
 
     fun getPrefs(ctx: Context) = ctx.getSharedPreferences("prettads_prefs", Context.MODE_PRIVATE)
 

@@ -1004,7 +1004,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             if (gBios.empty()) readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536);
             if (!gBios.empty()) {
                 // Carga directa sin cartucho: mGBA usa skip_bios según opción env (la dejamos en OFF si hay BIOS).
-                ok = p_retro_load_game(nullptr);
+                    mkdir((g_saveDir + "/Citra").c_str(), 0777);
+    mkdir((g_saveDir + "/Citra/sdmc").c_str(), 0777);
+    mkdir((g_saveDir + "/melonDS").c_str(), 0777);
+    mkdir((g_saveDir + "/mGBA").c_str(), 0777);
+            ok = p_retro_load_game(nullptr);
                 if (!ok) {
                     g_lastError = "mGBA no pudo arrancar la BIOS de GBA (verifica gba_bios.bin en system/)";
                 }
