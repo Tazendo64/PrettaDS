@@ -206,12 +206,12 @@ class GamePlayActivity : AppCompatActivity() {
                                 0 -> {
                                     val curS = gpCfg.getBoolean("${gKey}_swap", false)
                                     gpCfg.edit().putBoolean("${gKey}_swap", !curS).apply()
-                                    PrettaCoreBridge.nativeSetScreenLayout(gpCfg.getInt("${gKey}_layout", 0), !curS)
+                                    PrettaCoreBridge.nativeSetScreenLayout(if (!curS) "swap" else gpCfg.getInt("${gKey}_layout", 0).toString())
                                 }
-                                1 -> PrettaCoreBridge.nativeSaveState(1)
-                                2 -> PrettaCoreBridge.nativeLoadState(1)
-                                3 -> PrettaCoreBridge.nativeSaveState(2)
-                                4 -> PrettaCoreBridge.nativeLoadState(2)
+                                1 -> PrettaCoreBridge.nativeSaveState("1")
+                                2 -> PrettaCoreBridge.nativeLoadState("1")
+                                3 -> PrettaCoreBridge.nativeSaveState("2")
+                                4 -> PrettaCoreBridge.nativeLoadState("2")
                                 5 -> {
                                     val et = android.widget.EditText(this@GamePlayActivity).apply { hint = "Codigo ActionReplay / GameShark" }
                                     android.app.AlertDialog.Builder(this@GamePlayActivity)
