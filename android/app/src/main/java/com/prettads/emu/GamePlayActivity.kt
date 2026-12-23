@@ -136,17 +136,29 @@ class GamePlayActivity : AppCompatActivity() {
         val rTag = intent.getStringExtra("rom_tag") ?: ""
         if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
             val bMic = android.widget.Button(this).apply {
-                text = "MIC"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
+                text = "MIC"
+                textSize = 11f
+                setTextColor(android.graphics.Color.WHITE)
                 setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
                 setOnTouchListener { v, ev ->
-                    when (ev.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252")); true }
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5")); true }
-                        else -> false
+                    if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+                        PrettaCoreBridge.nativeSetMicBlow(true)
+                        v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252"))
+                        true
+                    } else if (ev.action == android.view.MotionEvent.ACTION_UP || ev.action == android.view.MotionEvent.ACTION_CANCEL) {
+                        PrettaCoreBridge.nativeSetMicBlow(false)
+                        v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
+                        true
+                    } else {
+                        false
                     }
                 }
             }
-            val lp = android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; topMargin = 140; marginEnd = 24 }
+            val lp = android.widget.FrameLayout.LayoutParams(-2, -2).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.END
+                topMargin = 140
+                marginEnd = 24
+            }
             (window.decorView as? android.view.ViewGroup)?.addView(bMic, lp)
         }
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
