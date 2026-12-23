@@ -1,3 +1,4 @@
+#include <atomic>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -369,6 +370,7 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 40: if (data) *(bool*)data = true; return true;
         case 53: if (data) *(unsigned*)data = 2; return true;
         case 67: case 68: case 69: return true;
+        case 16: { if (data) *(bool*)data = g_varsDirty.exchange(false); return true; }
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
@@ -389,7 +391,12 @@ static bool cb_environment(unsigned cmd, void* data) {
                 if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
                 if (k == "citra_resolution_factor") { var->value = (g_res3dScale == 1) ? "1x (Native)" : ((g_res3dScale >= 3) ? "3x" : "2x"); return true; }
                 // --- melonDS DS (DS / DSi): Mejor poligonos 3D, MAC fija, WFC Kaeru, DLDI/DSi SD, Mic ---
-                if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
+                if (k == "melonds_console_mode") {
+                    auto hasF = [](const std::string& p) { struct stat s{}; return stat(p.c_str(), &s) == 0 && s.st_size > 0; };
+                    bool dsiReady = hasF(g_sysDir + "/dsi_bios7.bin") && hasF(g_sysDir + "/dsi_bios9.bin") && hasF(g_sysDir + "/dsi_firmware.bin") && hasF(g_sysDir + "/dsi_nand.bin");
+                    var->value = (g_consoleMode == "DSI" && dsiReady) ? "dsi" : "ds";
+                    return true;
+                }
                 if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
                 if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
                 if (k == "melonds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
@@ -1053,6 +1060,9 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 info.data = romBuf.data();
                 info.size = romBuf.size();
             }
+            if (g_hwRenderOk && g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurface != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisplay, g_eglSurface, g_eglSurface, g_eglContext);
+            }
             ok = p_retro_load_game(&info);
         }
     }
@@ -1185,9 +1195,9 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetButton(JN
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetAnalog(JNIEnv*, jobject, jint x, jint y) { g_analogX = (int16_t)x; g_analogY = (int16_t)y; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetTouch(JNIEnv*, jobject, jint x, jint y, jboolean p) { g_touchX = (int16_t)x; g_touchY = (int16_t)y; g_touchPressed = p; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetLidClosed(JNIEnv*, jobject, jboolean c) { g_lidClosed = c; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b;  g_varsDirty = true; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicLevel(JNIEnv*, jobject, jint amp) { g_micBlow = (amp > 1800); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl;  g_varsDirty = true; }
 JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) { jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) { const char* p = env->GetStringUTFChars(jD, nullptr); if (p && strlen(p) > 0) g_dnsPrimary = p; env->ReleaseStringUTFChars(jD, p); }
@@ -1262,7 +1272,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
     return env->NewStringUTF(out.c_str());
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s < 1 ? 1 : (s > 3 ? 3 : (int)s);  }
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s < 1 ? 1 : (s > 3 ? 3 : (int)s);   g_varsDirty = true; }
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint l) { g_solarLevel = l < 0 ? 0 : (l > 10 ? 10 : (int)l);  }
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean a) { g_micBlowActive = (a == JNI_TRUE);  }
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE);  }
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE);   g_varsDirty = true; }
