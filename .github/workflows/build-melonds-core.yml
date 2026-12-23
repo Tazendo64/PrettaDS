@@ -18,7 +18,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
       - name: Clonar melonDS DS
         run: |
-          git clone --recursive --depth 1 https://github.com melonds_src
+          git clone --recursive --depth 1 https://github.com/JesseTG/melonds-ds.git melonds_src
       - name: Compilar
         run: |
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
