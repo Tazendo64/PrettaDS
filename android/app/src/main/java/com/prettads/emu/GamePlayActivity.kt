@@ -169,7 +169,21 @@ class GamePlayActivity : AppCompatActivity() {
                         val lpMic = FrameLayout.LayoutParams(-2, -2).apply { gravity = Gravity.TOP or Gravity.END; topMargin = 140; marginEnd = 24 }
                         (window.decorView as? ViewGroup)?.addView(bMic, lpMic)
                     }
-                    bannerBox.animate().translationX(120f).alpha(0f).setDuration(200L).withEndAction { showGameScreen(title, tag) }.start()
+                    bannerBox.animate().translationX(120f).alpha(0f).setDuration(200L).withEndAction {             val bRew = android.widget.Button(this).apply {
+                text = "REW"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(android.graphics.Color.parseColor("#6600897B"))
+                setOnClickListener {
+                    val okRew = PrettaCoreBridge.nativePopRewindSnapshot()
+                    android.widget.Toast.makeText(this@GamePlayActivity, if (okRew) "Rebobinado 1 paso" else "Sin historial Rewind", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            val lpRew = android.widget.FrameLayout.LayoutParams(-2, -2).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.END
+                topMargin = 140
+                marginEnd = 170
+            }
+            (window.decorView as? android.view.ViewGroup)?.addView(bRew, lpRew)
+                showGameScreen(title, tag) }.start()
                 }
             }, 30L)
         }.start()

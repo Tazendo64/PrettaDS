@@ -517,6 +517,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_use_acc_geo_shaders") { var->value = "disabled"; return true; }
             if (k == "citra_use_acc_mul") { var->value = "enabled"; return true; }
             if (k == "citra_use_disk_shader_cache") { var->value = "enabled"; return true; }
+                if (k == "citra_cpu_clock_percentage") { static char clkBuf[16]; snprintf(clkBuf, sizeof(clkBuf), "%d%%", g_cpuClockPercent); var->value = clkBuf; return true; }
+                if (k == "citra_custom_textures") { var->value = "enabled"; return true; }
+                if (k == "citra_async_custom_loading") { var->value = "enabled"; return true; }
             if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
             if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
@@ -1352,3 +1355,31 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeS
 
 
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE);   g_varsDirty = true; }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativePushRewindSnapshot(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lk(g_coreMtx);
+    if (!p_retro_serialize_size || !p_retro_serialize) return;
+    size_t sz = p_retro_serialize_size();
+    if (sz == 0 || sz > 16 * 1024 * 1024) return;
+    std::vector<uint8_t> snap(sz);
+    if (p_retro_serialize(snap.data(), sz)) {
+        if (g_rewindRing.size() >= 30) g_rewindRing.pop_front();
+        g_rewindRing.push_back(std::move(snap));
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativePopRewindSnapshot(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lk(g_coreMtx);
+    if (!p_retro_unserialize || g_rewindRing.empty()) return JNI_FALSE;
+    auto snap = std::move(g_rewindRing.back());
+    g_rewindRing.pop_back();
+    return p_retro_unserialize(snap.data(), snap.size()) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetCpuClockPercent(JNIEnv*, jobject, jint pct) {
+    g_cpuClockPercent = (pct < 50) ? 50 : ((pct > 150) ? 150 : (int)pct);
+    g_varsDirty = true;
+}
