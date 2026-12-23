@@ -54,6 +54,7 @@ struct retro_hw_render_callback {
 };
 static retro_hw_render_callback g_hwCb{};
 static bool g_hwEnabled = false;
+static bool g_hwRenderOk = false;
 static bool g_skipVideo = false;
 static EGLDisplay g_eglDisp = EGL_NO_DISPLAY;
 static EGLContext g_eglCtx = EGL_NO_CONTEXT;
@@ -64,34 +65,57 @@ static int g_hwW = 400, g_hwH = 480;
 static uintptr_t hw_get_fbo(void) { return (uintptr_t)g_hwFbo; }
 static void* hw_get_proc(const char* sym) { return (void*)eglGetProcAddress(sym); }
 
-static void initHwContext(int w, int h) {
-    if (g_eglCtx != EGL_NO_CONTEXT) return;
-    g_hwW = w > 0 ? w : 800; g_hwH = h > 0 ? h : 480;
-    g_eglDisp = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    eglInitialize(g_eglDisp, nullptr, nullptr);
-    const EGLint cfgAttr[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
-    EGLConfig cfg; EGLint nCfg = 0;
-    eglChooseConfig(g_eglDisp, cfgAttr, &cfg, 1, &nCfg);
-    const EGLint ctxAttr[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
-    g_eglCtx = eglCreateContext(g_eglDisp, cfg, EGL_NO_CONTEXT, ctxAttr);
-    const EGLint pbufAttr[] = { EGL_WIDTH, g_hwW, EGL_HEIGHT, g_hwH, EGL_NONE };
-    g_eglSurf = eglCreatePbufferSurface(g_eglDisp, cfg, pbufAttr);
-    eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
-    glGenFramebuffers(1, &g_hwFbo);
+static bool ensureHwFboSize(int w, int h) {
+    if (w <= 0 || h <= 0) return false;
+    if (g_hwFbo != 0 && g_hwW == w && g_hwH == h) return true;
+    if (g_eglDisp != EGL_NO_DISPLAY && g_eglSurf != EGL_NO_SURFACE && g_eglCtx != EGL_NO_CONTEXT) {
+        eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+    }
+    if (g_hwFbo == 0) glGenFramebuffers(1, &g_hwFbo);
+    if (g_hwTex == 0) glGenTextures(1, &g_hwTex);
+    if (g_hwRbo == 0) glGenRenderbuffers(1, &g_hwRbo);
     glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
-    glGenTextures(1, &g_hwTex);
     glBindTexture(GL_TEXTURE_2D, g_hwTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_hwW, g_hwH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_hwTex, 0);
-    glGenRenderbuffers(1, &g_hwRbo);
     glBindRenderbuffer(GL_RENDERBUFFER, g_hwRbo);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, g_hwW, g_hwH);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, g_hwRbo);
+    g_hwW = w; g_hwH = h;
+    bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return complete;
+}
+
+static bool initHwContext(int w, int h) {
+    if (g_eglCtx != EGL_NO_CONTEXT) return ensureHwFboSize(w, h);
+    g_hwW = w > 0 ? w : 800; g_hwH = h > 0 ? h : 480;
+    g_eglDisp = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    if (g_eglDisp == EGL_NO_DISPLAY) return false;
+    if (!eglInitialize(g_eglDisp, nullptr, nullptr)) return false;
+    const EGLint cfgAttr[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
+    EGLConfig cfg{}; EGLint nCfg = 0;
+    if (!eglChooseConfig(g_eglDisp, cfgAttr, &cfg, 1, &nCfg) || nCfg < 1) return false;
+    const EGLint ctxAttr[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
+    g_eglCtx = eglCreateContext(g_eglDisp, cfg, EGL_NO_CONTEXT, ctxAttr);
+    if (g_eglCtx == EGL_NO_CONTEXT) return false;
+    const EGLint pbufAttr[] = { EGL_WIDTH, g_hwW, EGL_HEIGHT, g_hwH, EGL_NONE };
+    g_eglSurf = eglCreatePbufferSurface(g_eglDisp, cfg, pbufAttr);
+    if (g_eglSurf == EGL_NO_SURFACE) return false;
+    if (!eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx)) return false;
+    bool ok = ensureHwFboSize(g_hwW, g_hwH);
+    // El contexto se usara desde el hilo de renderizado; no lo dejamos ligado a este hilo.
+    eglMakeCurrent(g_eglDisp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    return ok;
 }
 
 static void destroyHwContext() {
+    if (g_hwCb.context_destroy && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
+        if (g_eglDisp != EGL_NO_DISPLAY && g_eglSurf != EGL_NO_SURFACE) eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        g_hwCb.context_destroy();
+    }
     if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT) {
         eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         if (g_hwFbo) { glDeleteFramebuffers(1, &g_hwFbo); g_hwFbo = 0; }
@@ -101,7 +125,8 @@ static void destroyHwContext() {
         eglDestroySurface(g_eglDisp, g_eglSurf);
         eglDestroyContext(g_eglDisp, g_eglCtx);
     }
-    g_eglSurf = EGL_NO_SURFACE; g_eglCtx = EGL_NO_CONTEXT; g_hwEnabled = false;
+    g_eglDisp = EGL_NO_DISPLAY;
+    g_eglSurf = EGL_NO_SURFACE; g_eglCtx = EGL_NO_CONTEXT; g_hwEnabled = false; g_hwRenderOk = false;
 }
 static std::vector<uint32_t> g_videoBuf;
 static unsigned g_frameW = 0, g_frameH = 0;
@@ -345,18 +370,29 @@ static int g_solarLevel = 5;
 static bool g_micBlowActive = false;
 static bool g_sdCardEnabled = true;
 
-static bool g_hwRenderOk = false;
 static bool cb_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 10: if (data) g_pixelFormat = *(unsigned*)data; return true;
         case 14: {
             if (!data) return false;
             auto* hw = (retro_hw_render_callback*)data;
+            // Citra exige OpenGL ES 3 (RETRO_HW_CONTEXT_OPENGLES3 = 4); solo podemos
+            // ofrecer un contexto EGL ES3 propio si el core lo solicita.
+            if (hw->context_type != 3 && hw->context_type != 4) {
+                g_lastError = "El nucleo solicita un contexto HW no soportado (context_type=" + std::to_string(hw->context_type) + ")";
+                __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str());
+                return false;
+            }
             hw->get_current_framebuffer = hw_get_fbo;
             hw->get_proc_address = hw_get_proc;
             g_hwCb = *hw;
             g_hwEnabled = true;
-            return true;
+            g_hwRenderOk = initHwContext(800, 480);
+            if (!g_hwRenderOk) {
+                g_lastError = "No se pudo crear el contexto OpenGL ES 3 para el nucleo (EGL)";
+                __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str());
+            }
+            return g_hwRenderOk;
         }
         case 9:  if (data) *(const char**)data = g_sysDir.c_str(); return true;
         case 31: if (data) *(const char**)data = g_saveDir.c_str(); return true;
@@ -407,17 +443,38 @@ static bool cb_environment(unsigned cmd, void* data) {
                 return true;
             }
             if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
-            if (k == "melonds_firmware_nds_path") { static std::string fw; fw = findFirmwareName(g_sysDir, false); if (!fw.empty()) { var->value = fw.c_str(); return true; } return false; }
-            if (k == "melonds_firmware_dsi_path") { static std::string fw; fw = findFirmwareName(g_sysDir, true); if (!fw.empty()) { var->value = fw.c_str(); return true; } return false; }
+            if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
+                static std::string fw; fw = findFirmwareName(g_sysDir, false);
+                if (!fw.empty()) { var->value = fw.c_str(); return true; }
+                return false;
+            }
+            if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
+                static std::string fw; fw = findFirmwareName(g_sysDir, true);
+                if (!fw.empty()) { var->value = fw.c_str(); return true; }
+                return false;
+            }
             if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
                 static std::string nandName; nandName.clear();
                 if (hasF(g_sysDir + "/dsi_nand.bin")) nandName = "dsi_nand.bin";
                 else if (DIR* d = opendir(g_sysDir.c_str())) {
                     while (struct dirent* e = readdir(d)) {
                         std::string nm = e->d_name;
-                        if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && nm.find("nand") != std::string::npos) { nandName = nm; break; }
+                        std::string lowNm = nm;
+                        for (auto &c : lowNm) c = (char)tolower((unsigned char)c);
+                        if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && lowNm.find("nand") != std::string::npos && lowNm.find("dsi") != std::string::npos) { nandName = nm; break; }
                     }
                     closedir(d);
+                }
+                if (nandName.empty()) {
+                    if (DIR* d = opendir(g_sysDir.c_str())) {
+                        while (struct dirent* e = readdir(d)) {
+                            std::string nm = e->d_name;
+                            std::string lowNm = nm;
+                            for (auto &c : lowNm) c = (char)tolower((unsigned char)c);
+                            if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && lowNm.find("nand") != std::string::npos) { nandName = nm; break; }
+                        }
+                        closedir(d);
+                    }
                 }
                 if (!nandName.empty()) { var->value = nandName.c_str(); return true; }
                 return false;
@@ -496,67 +553,23 @@ static bool cb_environment(unsigned cmd, void* data) {
 
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data || width == 0 || height == 0) return;
-    if (data == (const void*)-1) {
-        if (g_hwRenderOk && width > 0 && height > 0) {
-            if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
-            }
-            if (g_hwFbo != 0) glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
-            std::vector<uint8_t> raw(width * height * 4);
+    if (data == (const void*)(intptr_t)-1) {
+        if (g_hwRenderOk && !g_skipVideo && ensureHwFboSize((int)width, (int)height)) {
+            glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
+            std::vector<uint8_t> raw((size_t)width * height * 4);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             std::lock_guard<std::mutex> lk(g_vidMtx);
             g_frameW = (int)width;
             g_frameH = (int)height;
-            g_videoBuf.resize(width * height);
+            g_videoBuf.resize((size_t)width * height);
             for (unsigned y = 0; y < height; ++y) {
                 unsigned srcY = g_hwCb.bottom_left_origin ? (height - 1 - y) : y;
-                memcpy(&g_videoBuf[y * width], &raw[srcY * width * 4], width * 4);
+                memcpy(&g_videoBuf[(size_t)y * width], &raw[(size_t)srcY * width * 4], (size_t)width * 4);
             }
+            g_frameDirty = true;
         }
-        return;
-    }
-
-    if (!data || width == 0 || height == 0) return;
-    if (data == (const void*)(intptr_t)-1 && g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
-        if (g_skipVideo) return;
-        eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
-        glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);
-        static GLuint pbo[2] = {0, 0};
-        static size_t pboCap = 0;
-        static int pboIdx = 0;
-        size_t needBytes = (size_t)width * (size_t)height * sizeof(uint32_t);
-        if (pbo[0] == 0) glGenBuffers(2, pbo);
-        if (pboCap != needBytes) {
-            for (int i = 0; i < 2; ++i) {
-                glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[i]);
-                glBufferData(GL_PIXEL_PACK_BUFFER, needBytes, nullptr, GL_STREAM_READ);
-            }
-            pboCap = needBytes;
-            pboIdx = 0;
-        }
-        int writeIdx = pboIdx & 1;
-        int readIdx = (pboIdx + 1) & 1;
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[writeIdx]);
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, 0);
-        if (pboIdx > 0) {
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[readIdx]);
-            const uint32_t* mapped = (const uint32_t*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, needBytes, GL_MAP_READ_BIT);
-            if (mapped) {
-                std::lock_guard<std::mutex> lk(g_vidMtx);
-                g_frameW = width; g_frameH = height;
-                g_videoBuf.resize((size_t)width * (size_t)height);
-                size_t rowBytes = (size_t)width * sizeof(uint32_t);
-                for (unsigned y = 0; y < height; ++y) {
-                    memcpy(g_videoBuf.data() + (size_t)y * width, mapped + (size_t)(height - 1 - y) * width, rowBytes);
-                }
-                g_frameDirty = true;
-                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-            }
-        }
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-        pboIdx++;
         return;
     }
     std::lock_guard<std::mutex> lk(g_vidMtx);
@@ -644,6 +657,76 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
     if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
 
+}
+
+// Citra libretro usa <saveDir>/Citra/ como directorio de usuario (UserPath), no system/.
+// Sincronizamos los datos 3DS importados por PrettaBiosManager a esa ubicacion sin sobrescribir datos del usuario.
+static void copyFileIfMissing(const std::string& src, const std::string& dst) {
+    struct stat st{};
+    if (stat(src.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) return;
+    struct stat dstSt{};
+    if (stat(dst.c_str(), &dstSt) == 0 && dstSt.st_size > 0) return;
+    size_t slash = dst.find_last_of('/');
+    if (slash != std::string::npos) {
+        std::string parent = dst.substr(0, slash);
+        mkdir(parent.c_str(), 0777);
+    }
+    FILE* in = fopen(src.c_str(), "rb");
+    if (!in) return;
+    FILE* out = fopen(dst.c_str(), "wb");
+    if (!out) { fclose(in); return; }
+    char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+    fclose(out);
+    fclose(in);
+}
+
+static void copyTreeIfMissing(const std::string& srcDir, const std::string& dstDir, int depth) {
+    if (depth > 6) return;
+    DIR* d = opendir(srcDir.c_str());
+    if (!d) return;
+    mkdir(dstDir.c_str(), 0777);
+    while (struct dirent* e = readdir(d)) {
+        if (e->d_name[0] == '.') continue;
+        std::string src = srcDir + "/" + e->d_name;
+        std::string dst = dstDir + "/" + e->d_name;
+        struct stat st{};
+        if (stat(src.c_str(), &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) copyTreeIfMissing(src, dst, depth + 1);
+        else if (S_ISREG(st.st_mode)) copyFileIfMissing(src, dst);
+    }
+    closedir(d);
+}
+
+static void sync3dsSystemFiles() {
+    if (g_sysDir.empty() || g_saveDir.empty()) return;
+    const std::string citraDir = g_saveDir + "/Citra";
+    mkdir(citraDir.c_str(), 0777);
+    for (const char* sub : {"sysdata", "nand", "sdmc", "config"}) {
+        std::string p = citraDir + "/" + sub;
+        mkdir(p.c_str(), 0777);
+    }
+    copyTreeIfMissing(g_sysDir + "/sysdata", citraDir + "/sysdata", 0);
+    copyTreeIfMissing(g_sysDir + "/nand", citraDir + "/nand", 0);
+    copyTreeIfMissing(g_sysDir + "/sdmc", citraDir + "/sdmc", 0);
+    auto hasNonZeroByte = [](const std::string& p) -> bool {
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        bool any = false;
+        unsigned char buf[4096];
+        size_t n;
+        while (!any && (n = fread(buf, 1, sizeof(buf), f)) > 0) {
+            for (size_t i = 0; i < n; ++i) if (buf[i] != 0) { any = true; break; }
+        }
+        fclose(f);
+        return any;
+    };
+    const char* flat[] = {"aes_keys.txt", "boot9.bin", "boot11.bin", "seeddb.bin", "3ds_homemenu.cxi", "3ds_homemenu.app", "shared_font.bin", "dspfirm.cdc"};
+    for (const char* f : flat) {
+        std::string src = g_sysDir + "/" + f;
+        if (hasNonZeroByte(src)) copyFileIfMissing(src, citraDir + "/sysdata/" + f);
+    }
 }
 
 extern "C" {
@@ -849,6 +932,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     mkdir((g_sysDir + "/sysdata").c_str(), 0777);
     mkdir((g_saveDir + "/sdmc").c_str(), 0777);
     mkdir((g_saveDir + "/nand").c_str(), 0777);
+    sync3dsSystemFiles();
     p_retro_init();
             auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
         if (p.empty()) return false;
@@ -919,32 +1003,38 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             } else { g_lastError = "Falta gba_bios.bin en system/"; }
         } else if (romStr == "BIOS_BOOT_3DS") {
             std::string hm;
+            const std::string bases[] = {g_sysDir, g_saveDir + "/Citra"};
             const char* roots[] = {"/nand", "/Citra/nand", "/citra/nand"};
             const char* tids[] = {"00008f02", "00009802", "00008202", "0000a102", "0000a902", "0000b102"};
-            for (const char* root : roots) {
-                if (!hm.empty()) break;
-                DIR* dn = opendir((g_sysDir + root).c_str());
-                if (!dn) continue;
-                while (struct dirent* e = readdir(dn)) {
-                    if (e->d_name[0] == '.') continue;
-                    for (const char* tid : tids) {
-                        std::string cdir = g_sysDir + root + "/" + e->d_name + "/title/00040030/" + tid + "/content";
-                        DIR* dc = opendir(cdir.c_str());
-                        if (!dc) continue;
-                        std::string best;
-                        while (struct dirent* c = readdir(dc)) {
-                            std::string nm = c->d_name;
-                            if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".app" && nm > best) best = nm;
-                        }
-                        closedir(dc);
-                        if (!best.empty()) { hm = cdir + "/" + best; break; }
-                    }
+            for (const std::string& base : bases) {
+                for (const char* root : roots) {
                     if (!hm.empty()) break;
+                    DIR* dn = opendir((base + root).c_str());
+                    if (!dn) continue;
+                    while (struct dirent* e = readdir(dn)) {
+                        if (e->d_name[0] == '.') continue;
+                        for (const char* tid : tids) {
+                            std::string cdir = base + root + "/" + e->d_name + "/title/00040030/" + tid + "/content";
+                            DIR* dc = opendir(cdir.c_str());
+                            if (!dc) continue;
+                            std::string best;
+                            while (struct dirent* c = readdir(dc)) {
+                                std::string nm = c->d_name;
+                                if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".app" && nm > best) best = nm;
+                            }
+                            closedir(dc);
+                            if (!best.empty()) { hm = cdir + "/" + best; break; }
+                        }
+                        if (!hm.empty()) break;
+                    }
+                    closedir(dn);
                 }
-                closedir(dn);
             }
             const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app"};
-            if (hm.empty()) for (const char* r : cands) { if (fileExists(g_sysDir + r)) { hm = g_sysDir + r; break; } }
+            if (hm.empty()) for (const std::string& base : bases) {
+                for (const char* r : cands) { if (fileExists(base + r)) { hm = base + r; break; } }
+                if (!hm.empty()) break;
+            }
             if (!hm.empty()) {
                 std::vector<uint8_t> hmBuf;
                 readFileBytes(hm, hmBuf, 256L * 1024L * 1024L);
@@ -1018,13 +1108,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
             }
         }
-        if (ok && g_hwRenderOk && g_hwCb.context_reset) {
-        if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
-            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
-        }
-        g_hwCb.context_reset();
-    }
-    if (!ok) {
+        if (!ok) {
             std::vector<uint8_t> romBuf;
             std::string rStr = romPath ? romPath : "";
             readFileBytes(rStr, romBuf, 512L * 1024L * 1024L);
@@ -1050,6 +1134,14 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         return JNI_FALSE;
     }
 
+    // Inicializar el renderizador HW despues de cargar el juego (Citra lo exige para crear GL renderer).
+    if (g_hwRenderOk && g_hwCb.context_reset) {
+        if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        }
+        g_hwCb.context_reset();
+        if (g_eglDisp != EGL_NO_DISPLAY) eglMakeCurrent(g_eglDisp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
     g_gameLoaded = ok;
     if (p_retro_get_system_av_info) {
         retro_system_av_info av{}; p_retro_get_system_av_info(&av);
