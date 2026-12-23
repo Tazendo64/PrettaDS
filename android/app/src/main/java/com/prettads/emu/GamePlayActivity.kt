@@ -132,7 +132,12 @@ class GamePlayActivity : AppCompatActivity() {
         PrettaCoreBridge.nativeSetSolarLevel(gp.getInt("${gk}_solar", 5))
         PrettaCoreBridge.nativeSetSdCardEnabled(gp.getBoolean("${gk}_sdcard", true))
         PrettaCoreBridge.nativeSetMicBlow(false)
-        PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+                val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
+        val gKey = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
+        PrettaCoreBridge.nativeSet3dScale(gpCfg.getInt("${gKey}_res3d", 2))
+        PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
+        PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
+        PrettaCoreBridge.nativeSetMicBlow(false)
         val rTag = intent.getStringExtra("rom_tag") ?: ""
         if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
             val bMic = android.widget.Button(this).apply {
@@ -141,24 +146,31 @@ class GamePlayActivity : AppCompatActivity() {
                 setTextColor(android.graphics.Color.WHITE)
                 setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
                 setOnTouchListener { v, touchEv ->
-                    if (touchEv.action == android.view.MotionEvent.ACTION_DOWN) {
-                        PrettaCoreBridge.nativeSetMicBlow(true)
-                        v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252"))
-                        true
-                    } else if (touchEv.action == android.view.MotionEvent.ACTION_UP || touchEv.action == android.view.MotionEvent.ACTION_CANCEL) {
-                        PrettaCoreBridge.nativeSetMicBlow(false)
-                        v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
-                        true
-                    } else {
-                        false
+                    when (touchEv.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252")); true }
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5")); true }
+                        else -> false
                     }
                 }
             }
-            val lp = android.widget.FrameLayout.LayoutParams(-2, -2).apply {
-                gravity = android.view.Gravity.TOP or android.view.Gravity.END
-                topMargin = 140
-                marginEnd = 24
+            val lpMic = android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; topMargin = 140; marginEnd = 24 }
+            (window.decorView as? android.view.ViewGroup)?.addView(bMic, lpMic)
+        }
+        PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+        val rTag = intent.getStringExtra("rom_tag") ?: ""
+        if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
+            val bMic = android.widget.Button(this).apply {
+                text = "MIC"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
+                setOnTouchListener { v, ev ->
+                    when (ev.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252")); true }
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5")); true }
+                        else -> false
+                    }
+                }
             }
+            val lp = android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; topMargin = 140; marginEnd = 24 }
             (window.decorView as? android.view.ViewGroup)?.addView(bMic, lp)
         }
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
@@ -207,11 +219,11 @@ class GamePlayActivity : AppCompatActivity() {
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             var gestureStartY = 0f
-            setOnTouchListener { v, touchEv ->
+            setOnTouchListener { v, ev ->
                 val edgeZone = v.width * 0.08f
-                if (touchEv.action == MotionEvent.ACTION_DOWN) gestureStartY = ev.y
+                if (ev.action == MotionEvent.ACTION_DOWN) gestureStartY = ev.y
 
-                if (ev.x > v.width - edgeZone && touchEv.action == MotionEvent.ACTION_MOVE) {
+                if (ev.x > v.width - edgeZone && ev.action == MotionEvent.ACTION_MOVE) {
                     val dy = gestureStartY - ev.y
                     if (kotlin.math.abs(dy) > 35f) {
                         gestureStartY = ev.y
@@ -219,7 +231,7 @@ class GamePlayActivity : AppCompatActivity() {
                     }
                     return@setOnTouchListener true
                 }
-                val down = (touchEv.action == MotionEvent.ACTION_DOWN || touchEv.action == MotionEvent.ACTION_MOVE)
+                val down = (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE)
                 if (!down) { PrettaCoreBridge.nativeSetTouch(0, 0, false); return@setOnTouchListener true }
                 val w = v.width.coerceAtLeast(1).toFloat(); val h = v.height.coerceAtLeast(1).toFloat()
                 var rx = ev.x / w; var ry = ev.y / h
@@ -398,7 +410,7 @@ class GamePlayActivity : AppCompatActivity() {
             var dX = 0f; var dY = 0f
             v.setOnTouchListener { view, ev ->
                 if (!editLayoutMode) return@setOnTouchListener false
-                when (touchEv.action) {
+                when (ev.action) {
                     MotionEvent.ACTION_DOWN -> { dX = view.x - ev.rawX; dY = view.y - ev.rawY }
                     MotionEvent.ACTION_MOVE -> { view.x = ev.rawX + dX; view.y = ev.rawY + dY }
                     MotionEvent.ACTION_UP -> {
@@ -413,9 +425,9 @@ class GamePlayActivity : AppCompatActivity() {
             text = label; textSize = 17f; setPadding(0, 0, 0, 0); includeFontPadding = false; setTypeface(Typeface.MONOSPACE, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = GradientDrawable().apply { shape = if (circle) GradientDrawable.OVAL else GradientDrawable.RECTANGLE; if (!circle) cornerRadius = 22f; setColor(Color.parseColor(btnFill)); setStroke(3, Color.parseColor(btnStroke)) }
             layoutParams = FrameLayout.LayoutParams(size, size)
-            setOnTouchListener { v, touchEv ->
+            setOnTouchListener { v, ev ->
                 if (editLayoutMode) return@setOnTouchListener false
-                when (touchEv.action) {
+                when (ev.action) {
                     MotionEvent.ACTION_DOWN -> { v.alpha = 0.55f; PrettaCoreBridge.nativeSetButton(retroId, true) }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.alpha = 1.0f; PrettaCoreBridge.nativeSetButton(retroId, false) }
                 }; true
