@@ -81,6 +81,30 @@ class GameConfigActivity : AppCompatActivity() {
         titleCol.addView(tvTitle)
         titleCol.addView(tvSub)
 
+        val prefs = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
+        val kp = (romUri ?: romTitle ?: "default").hashCode().toString()
+        val lblRes = android.widget.TextView(this).apply { text = "RESOLUCION INTERNA 3D (3DS / DS)"; setTextColor(android.graphics.Color.parseColor("#FFB300")); textSize = 12f; setPadding(0, 24, 0, 8) }
+        val spRes = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@GameConfigActivity, android.R.layout.simple_spinner_dropdown_item, listOf("1x (Nativa)", "2x (HD)", "3x (Full HD)"))
+            setSelection((prefs.getInt("${kp}_res3d", 2) - 1).coerceIn(0, 2))
+        }
+        val curS = prefs.getInt("${kp}_solar", 5)
+        val lblSolar = android.widget.TextView(this).apply { text = "SENSOR SOLAR GBA (BOKTAI): $curS / 10"; setTextColor(android.graphics.Color.parseColor("#80CBC4")); textSize = 12f; setPadding(0, 24, 0, 8) }
+        val sbSolar = android.widget.SeekBar(this).apply {
+            max = 10; progress = curS
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, f: Boolean) { lblSolar.text = "SENSOR SOLAR GBA (BOKTAI): $p / 10"; prefs.edit().putInt("${kp}_solar", p).apply(); PrettaCoreBridge.nativeSetSolarLevel(p) }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+            })
+        }
+        val swSd = androidx.appcompat.widget.SwitchCompat(this).apply { text = "Tarjeta SD Virtual DLDI / DSiWare"; setTextColor(android.graphics.Color.WHITE); isChecked = prefs.getBoolean("${kp}_sdcard", true); setPadding(0, 20, 0, 12) }
+        spRes.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { val sc = pos + 1; prefs.edit().putInt("${kp}_res3d", sc).apply(); PrettaCoreBridge.nativeSet3dScale(sc) }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        swSd.setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean("${kp}_sdcard", c).apply(); PrettaCoreBridge.nativeSetSdCardEnabled(c) }
+
         val btnPlay = TextView(this).apply {
             text = "JUGAR"
             textSize = 13f
@@ -96,7 +120,7 @@ class GameConfigActivity : AppCompatActivity() {
 
         topBar.addView(btnBack)
         topBar.addView(titleCol)
-        topBar.addView(btnPlay)
+        topBar.addView(lblRes); addView(spRes); addView(lblSolar); addView(sbSolar); addView(swSd); addView(btnPlay)
         root.addView(topBar)
 
         val tabBar = LinearLayout(this).apply {

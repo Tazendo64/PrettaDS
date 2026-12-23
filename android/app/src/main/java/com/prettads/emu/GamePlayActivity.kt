@@ -126,7 +126,28 @@ class GamePlayActivity : AppCompatActivity() {
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
             val rPath = if (intentRomUri.startsWith("BIOS_BOOT_")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
-            var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+            var ok =         val gp = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
+        val gk = (romUri ?: romTitle ?: "default").hashCode().toString()
+        PrettaCoreBridge.nativeSet3dScale(gp.getInt("${gk}_res3d", 2))
+        PrettaCoreBridge.nativeSetSolarLevel(gp.getInt("${gk}_solar", 5))
+        PrettaCoreBridge.nativeSetSdCardEnabled(gp.getBoolean("${gk}_sdcard", true))
+        PrettaCoreBridge.nativeSetMicBlow(false)
+        PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+        if (romTag.equals("NDS", true) || romTag.equals("DS", true) || romTag.equals("DSI", true)) {
+            val bMic = android.widget.Button(this).apply {
+                text = "MIC"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))
+                setOnTouchListener { v, ev ->
+                    when (ev.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> { PrettaCoreBridge.nativeSetMicBlow(true); v.setBackgroundColor(android.graphics.Color.parseColor("#CCFF5252")); true }
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { PrettaCoreBridge.nativeSetMicBlow(false); v.setBackgroundColor(android.graphics.Color.parseColor("#661E88E5")); true }
+                        else -> false
+                    }
+                }
+            }
+            val lp = android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; topMargin = 140; marginEnd = 24 }
+            (window.decorView as? android.view.ViewGroup)?.addView(bMic, lp)
+        }
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
                 val alt = File(applicationInfo.nativeLibraryDir, "libdesmume_libretro_android.so").absolutePath
                 if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
