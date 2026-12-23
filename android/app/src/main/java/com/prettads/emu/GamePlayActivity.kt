@@ -127,13 +127,14 @@ class GamePlayActivity : AppCompatActivity() {
             val rPath = if (intentRomUri.startsWith("BIOS_BOOT_")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
             var ok =         val gp = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
-        val gk = (romUri ?: romTitle ?: "default").hashCode().toString()
+        val gk = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
         PrettaCoreBridge.nativeSet3dScale(gp.getInt("${gk}_res3d", 2))
         PrettaCoreBridge.nativeSetSolarLevel(gp.getInt("${gk}_solar", 5))
         PrettaCoreBridge.nativeSetSdCardEnabled(gp.getBoolean("${gk}_sdcard", true))
         PrettaCoreBridge.nativeSetMicBlow(false)
         PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
-        if (romTag.equals("NDS", true) || romTag.equals("DS", true) || romTag.equals("DSI", true)) {
+        val rTag = intent.getStringExtra("rom_tag") ?: ""
+        if (rTag.equals("NDS", true) || rTag.equals("DS", true) || rTag.equals("DSI", true)) {
             val bMic = android.widget.Button(this).apply {
                 text = "MIC"; textSize = 11f; setTextColor(android.graphics.Color.WHITE)
                 setBackgroundColor(android.graphics.Color.parseColor("#661E88E5"))

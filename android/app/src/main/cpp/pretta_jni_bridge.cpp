@@ -374,6 +374,46 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto* var = (retro_variable*)data;
             if (var && var->key) {
                 std::string k(var->key);
+                // --- Citra 3DS: HD 1x-3x, Cache Shaders en disco, HW Shaders sin JIT W^X, Accurate Mul ---
+                if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
+                if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
+                if (k == "citra_hw_shaders") { var->value = "Full"; return true; }
+                if (k == "citra_use_disk_shader_cache") { var->value = "enabled"; return true; }
+                if (k == "citra_use_accurate_mul") { var->value = "enabled"; return true; }
+                if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
+                if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
+                if (k == "citra_region_value") { var->value = "Auto"; return true; }
+                if (k == "citra_language") { var->value = "Spanish"; return true; }
+                if (k == "citra_layout_option") { var->value = "Default Top-Bottom Screen"; return true; }
+                if (k == "citra_touch_touchscreen") { var->value = "enabled"; return true; }
+                if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
+                if (k == "citra_resolution_factor") { var->value = (g_res3dScale == 1) ? "1x (Native)" : ((g_res3dScale >= 3) ? "3x" : "2x"); return true; }
+                // --- melonDS DS (DS / DSi): Mejor poligonos 3D, MAC fija, WFC Kaeru, DLDI/DSi SD, Mic ---
+                if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
+                if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
+                if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
+                if (k == "melonds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
+                if (k == "melonds_opengl_better_polygons") { var->value = "enabled"; return true; }
+                if (k == "melonds_opengl_resolution") { static char mb[8]; snprintf(mb, sizeof(mb), "%d", g_res3dScale < 1 ? 1 : (g_res3dScale > 3 ? 3 : g_res3dScale)); var->value = mb; return true; }
+                if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
+                if (k == "melonds_randomize_mac_address") { var->value = "disabled"; return true; }
+                if (k == "melonds_number_of_screen_layouts") { var->value = "1"; return true; }
+                if (k == "melonds_screen_layout1") { var->value = "top-bottom"; return true; }
+                if (k == "melonds_touch_mode") { var->value = "touch"; return true; }
+                if (k == "melonds_mic_input") { var->value = g_micBlowActive ? "blow" : "microphone"; return true; }
+                if (k == "melonds_dldi_sd_card") { var->value = g_sdCardEnabled ? "enabled" : "disabled"; return true; }
+                if (k == "melonds_dsi_sd_card") { var->value = g_sdCardEnabled ? "enabled" : "disabled"; return true; }
+                // --- mGBA (GBA): BIOS oficial, Color LCD real, Sensor Solar Boktai, Ahorro CPU ---
+                if (k == "mgba_use_bios") { var->value = "ON"; return true; }
+                if (k == "mgba_skip_bios") { var->value = "OFF"; return true; }
+                if (k == "mgba_color_correction") { var->value = "GBA"; return true; }
+                if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
+                if (k == "mgba_allow_opposing_directions") { var->value = "OFF"; return true; }
+                if (k == "mgba_sgb_borders") { var->value = "ON"; return true; }
+                if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
+            }
+            if (var && var->key) {
+                std::string k(var->key);
                 // melonDS DS (opciones oficiales Libretro)
                 if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
                 if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
@@ -1222,7 +1262,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
     return env->NewStringUTF(out.c_str());
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s < 1 ? 1 : (s > 3 ? 3 : (int)s); g_varsDirty = true; }
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint l) { g_solarLevel = l < 0 ? 0 : (l > 10 ? 10 : (int)l); g_varsDirty = true; }
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean a) { g_micBlowActive = (a == JNI_TRUE); g_varsDirty = true; }
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE); g_varsDirty = true; }
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s < 1 ? 1 : (s > 3 ? 3 : (int)s);  }
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint l) { g_solarLevel = l < 0 ? 0 : (l > 10 ? 10 : (int)l);  }
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean a) { g_micBlowActive = (a == JNI_TRUE);  }
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE);  }

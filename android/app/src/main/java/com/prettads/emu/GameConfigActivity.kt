@@ -82,7 +82,7 @@ class GameConfigActivity : AppCompatActivity() {
         titleCol.addView(tvSub)
 
         val prefs = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
-        val kp = (romUri ?: romTitle ?: "default").hashCode().toString()
+        val kp = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
         val lblRes = android.widget.TextView(this).apply { text = "RESOLUCION INTERNA 3D (3DS / DS)"; setTextColor(android.graphics.Color.parseColor("#FFB300")); textSize = 12f; setPadding(0, 24, 0, 8) }
         val spRes = android.widget.Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@GameConfigActivity, android.R.layout.simple_spinner_dropdown_item, listOf("1x (Nativa)", "2x (HD)", "3x (Full HD)"))
