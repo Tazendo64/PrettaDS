@@ -101,7 +101,6 @@ static void destroyHwContext() {
     }
     g_eglSurf = EGL_NO_SURFACE; g_eglCtx = EGL_NO_CONTEXT; g_hwEnabled = false;
 }
-
 static std::vector<uint32_t> g_frameRgba;
 static unsigned g_frameW = 0, g_frameH = 0;
 static bool g_frameDirty = false;
@@ -288,35 +287,6 @@ static bool(*p_retro_unserialize)(const void*, size_t) = nullptr;
 static void(*p_retro_cheat_reset)(void) = nullptr;
 static void(*p_retro_cheat_set)(unsigned, bool, const char*) = nullptr;
 
-
-
-static void clearCorePointers() {
-    p_retro_init = nullptr; p_retro_deinit = nullptr;
-    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
-    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
-    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
-    p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
-    p_retro_unload_game = nullptr; p_retro_run = nullptr;
-    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
-    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
-    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
-}
-
-static void unloadCoreLocked() {
-    g_gameLoaded = false;
-    g_builtinFallback = false;
-    slMuted = true;
-    g_rewindRing.clear();
-    { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
-    destroyHwContext();
-    if (g_coreHandle) {
-        if (p_retro_unload_game) p_retro_unload_game();
-        if (p_retro_deinit) p_retro_deinit();
-        dlclose(g_coreHandle);
-        g_coreHandle = nullptr;
-    }
-    clearCorePointers();
-}
 
 typedef void (*retro_log_printf_t)(int level, const char *fmt, ...);
 struct retro_log_callback { retro_log_printf_t log; };
@@ -772,8 +742,19 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         size_t sl = cp.find_last_of('/');
         if (sl != std::string::npos) g_mgbaCorePath = cp.substr(0, sl + 1) + "libmgba_libretro_android.so";
     }
-    // Safe console/core switch: stop audio, detach and unload previous core before loading another.
-    unloadCoreLocked();
+    destroyHwContext();
+    if (g_gameLoaded && p_retro_unload_game) { p_retro_unload_game(); }
+    g_gameLoaded = false;
+    if (p_retro_deinit) { p_retro_deinit(); }
+    if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    p_retro_init = nullptr; p_retro_deinit = nullptr;
+    p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
+    p_retro_unload_game = nullptr; p_retro_run = nullptr;
+    if (g_coreHandle) {
+        if (p_retro_unload_game) p_retro_unload_game();
+        if (p_retro_deinit) p_retro_deinit();
+        dlclose(g_coreHandle); g_coreHandle = nullptr;
+    }
 
     if (corePath && strlen(corePath) > 0) {
         g_coreHandle = dlopen(corePath, RTLD_LAZY);
@@ -990,11 +971,9 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 
     if (!ok) {
         if (g_lastError.empty()) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
-        unloadCoreLocked(); // leave no half-loaded core behind
         if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
         env->ReleaseStringUTFChars(jSysDir, sysDir);
         env->ReleaseStringUTFChars(jSaveDir, saveDir);
-        env->ReleaseStringUTFChars(jCorePath, corePath);
         return JNI_FALSE;
     }
 
@@ -1005,17 +984,18 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     slMuted = false;
     initOpenSL((int)g_sampleRate);
-    env->ReleaseStringUTFChars(jCorePath, corePath);
     if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
     env->ReleaseStringUTFChars(jSysDir, sysDir);
     env->ReleaseStringUTFChars(jSaveDir, saveDir);
-    return JNI_TRUE;
+    return ok ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
 }
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> coreLk(g_coreMtx);
-    if (!g_gameLoaded || !p_retro_run) return;
+    if (!g_gameLoaded) return;
     EGLDisplay prevDisp = EGL_NO_DISPLAY;
     EGLSurface prevDraw = EGL_NO_SURFACE, prevRead = EGL_NO_SURFACE;
     EGLContext prevCtx = EGL_NO_CONTEXT;
@@ -1061,8 +1041,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             g_consoleMode = "GBA";
             if (p_retro_unload_game) p_retro_unload_game();
             if (p_retro_deinit) p_retro_deinit();
-            if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
-            clearCorePointers();
+            dlclose(g_coreHandle);
             g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_LAZY);
             if (g_coreHandle) {
                 p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
@@ -1122,7 +1101,6 @@ JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumbl
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) { const char* p = env->GetStringUTFChars(jD, nullptr); if (p && strlen(p) > 0) g_dnsPrimary = p; env->ReleaseStringUTFChars(jD, p); }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveState(JNIEnv* env, jobject, jstring jP) {
-    std::lock_guard<std::mutex> coreLk(g_coreMtx);
     if (!g_gameLoaded || g_builtinFallback || !p_retro_serialize_size || !p_retro_serialize) return JNI_FALSE;
     size_t sz = p_retro_serialize_size(); if (sz == 0) return JNI_FALSE;
     std::vector<uint8_t> buf(sz); if (!p_retro_serialize(buf.data(), sz)) return JNI_FALSE;
@@ -1131,21 +1109,19 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveStat
     env->ReleaseStringUTFChars(jP, p); return ok ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadState(JNIEnv* env, jobject, jstring jP) {
-    std::lock_guard<std::mutex> coreLk(g_coreMtx);
     if (!g_gameLoaded || g_builtinFallback || !p_retro_unserialize) return JNI_FALSE;
     const char* p = env->GetStringUTFChars(jP, nullptr); FILE* f = fopen(p, "rb"); bool ok = false;
     if (f) { fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); if (sz > 0) { std::vector<uint8_t> buf((size_t)sz); if (fread(buf.data(), 1, (size_t)sz, f) == (size_t)sz) ok = p_retro_unserialize(buf.data(), (size_t)sz); } fclose(f); }
     env->ReleaseStringUTFChars(jP, p); return ok ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(JNIEnv* env, jobject, jstring jC) {
-    std::lock_guard<std::mutex> coreLk(g_coreMtx);
     if (!g_gameLoaded || g_builtinFallback || !p_retro_cheat_set) return;
     if (p_retro_cheat_reset) p_retro_cheat_reset();
     const char* c = env->GetStringUTFChars(jC, nullptr); p_retro_cheat_set(0, true, c); env->ReleaseStringUTFChars(jC, c);
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> coreLk(g_coreMtx);
-    unloadCoreLocked();
+    g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
+    if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
