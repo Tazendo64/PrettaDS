@@ -1063,7 +1063,10 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             if (rsz > 0 && rsz < 4 * 1024 * 1024) {
                 static std::vector<uint8_t> raBuf;
                 raBuf.resize(rsz);
-                p_retro_run();
+                if (g_hwRenderOk && g_eglDisplay != EGL_NO_DISPLAY && g_eglContext != EGL_NO_CONTEXT && g_eglSurface != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisplay, g_eglSurface, g_eglSurface, g_eglContext);
+        }
+        p_retro_run();
                 if (p_retro_serialize(raBuf.data(), rsz)) {
                     for (int i = 0; i < g_runAheadFrames; ++i) p_retro_run();
                     p_retro_unserialize(raBuf.data(), rsz);
