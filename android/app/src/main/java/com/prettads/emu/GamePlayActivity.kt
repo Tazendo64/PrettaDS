@@ -203,7 +203,7 @@ class GamePlayActivity : AppCompatActivity() {
                     val dy = gestureStartY - ev.y
                     if (kotlin.math.abs(dy) > 35f) {
                         gestureStartY = ev.y
-                        audioMgr.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+        // [Desactivado] Gesto de volumen lateral eliminado
                     }
                     return@setOnTouchListener true
                 }
