@@ -52,7 +52,7 @@ jobs:
             KS_ALIAS="$KS_ALIAS_SECRET"; KS_PASS="$KS_PASS_SECRET"
           else
             echo "::warning::Sin secrets de firma: clave NUEVA, la app no podra actualizarse sobre versiones anteriores."
-            keytool -genkeypair -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=PrettaDS,O=PrettaDS,C=US"
+            if [ -n "${{ secrets.PRETTADS_KEYSTORE_B64 }}" ]; then echo "${{ secrets.PRETTADS_KEYSTORE_B64 }}" | base64 -d > prettads.jks; else keytool -genkeypair -keystore prettads.jks -alias prettads -keyalg RSA -keysize 2048 -validity 10000 -storepass prettads123 -keypass prettads123 -dname "CN=PrettaDS,O=PrettaDS,C=US"; fi
             KS_ALIAS=prettads; KS_PASS=prettads123
           fi
           "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_IN" aligned.apk
