@@ -867,6 +867,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
     if (g_coreHandle) {
+        flushCoreSram();
         if (p_retro_unload_game) p_retro_unload_game();
         if (p_retro_deinit) p_retro_deinit();
         dlclose(g_coreHandle); g_coreHandle = nullptr;
@@ -1170,7 +1171,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
             g_slot2Swapped = true;
             g_bootBiosOnly = false;
             g_consoleMode = "GBA";
-            if (p_retro_unload_game) p_retro_unload_game();
+            flushCoreSram();
+        if (p_retro_unload_game) p_retro_unload_game();
             if (p_retro_deinit) p_retro_deinit();
             dlclose(g_coreHandle);
             g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_LAZY);
@@ -1252,7 +1254,8 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
-    if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    if (g_coreHandle) { flushCoreSram();
+        if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
