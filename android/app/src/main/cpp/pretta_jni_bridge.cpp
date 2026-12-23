@@ -24,6 +24,7 @@
 #include <string>
 #include <mutex>
 #include <cstdio>
+#include <cctype>
 
 struct retro_game_info { const char* path; const void* data; size_t size; const char* meta; };
 struct retro_variable { const char* key; const char* value; };
@@ -379,179 +380,105 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
-            if (var && var->key) {
-                std::string k(var->key);
-                // --- Citra 3DS: HD 1x-3x, Cache Shaders en disco, HW Shaders sin JIT W^X, Accurate Mul ---
-                if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
-                if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
-                if (k == "citra_hw_shaders") { var->value = "Full"; return true; }
-                if (k == "citra_use_disk_shader_cache") { var->value = "enabled"; return true; }
-                if (k == "citra_use_accurate_mul") { var->value = "enabled"; return true; }
-                if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
-                if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
-                if (k == "citra_region_value") { var->value = "Auto"; return true; }
-                if (k == "citra_language") { var->value = "Spanish"; return true; }
-                if (k == "citra_layout_option") { var->value = "Default Top-Bottom Screen"; return true; }
-                if (k == "citra_touch_touchscreen") { var->value = "enabled"; return true; }
-                if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
-                if (k == "citra_resolution_factor") { var->value = (g_res3dScale == 1) ? "1x (Native)" : ((g_res3dScale >= 3) ? "3x" : "2x"); return true; }
-                // --- melonDS DS (DS / DSi): Mejor poligonos 3D, MAC fija, WFC Kaeru, DLDI/DSi SD, Mic ---
-                if (k == "melonds_console_mode") {
-                    auto hasF = [](const std::string& p) { struct stat s{}; return stat(p.c_str(), &s) == 0 && s.st_size > 0; };
-                    bool dsiReady = hasF(g_sysDir + "/dsi_bios7.bin") && hasF(g_sysDir + "/dsi_bios9.bin") && hasF(g_sysDir + "/dsi_firmware.bin") && hasF(g_sysDir + "/dsi_nand.bin");
-                    var->value = (g_consoleMode == "DSI" && dsiReady) ? "dsi" : "ds";
-                    return true;
-                }
-                if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
-                if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
-                if (k == "melonds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
-                if (k == "melonds_opengl_better_polygons") { var->value = "enabled"; return true; }
-                if (k == "melonds_opengl_resolution") { static char mb[8]; snprintf(mb, sizeof(mb), "%d", g_res3dScale < 1 ? 1 : (g_res3dScale > 3 ? 3 : g_res3dScale)); var->value = mb; return true; }
-                if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
-                if (k == "melonds_randomize_mac_address") { var->value = "disabled"; return true; }
-                if (k == "melonds_number_of_screen_layouts") { var->value = "1"; return true; }
-                if (k == "melonds_screen_layout1") { var->value = "top-bottom"; return true; }
-                if (k == "melonds_touch_mode") { var->value = "touch"; return true; }
-                if (k == "melonds_mic_input") { var->value = g_micBlowActive ? "blow" : "microphone"; return true; }
-                if (k == "melonds_dldi_sd_card") { var->value = g_sdCardEnabled ? "enabled" : "disabled"; return true; }
-                if (k == "melonds_dsi_sd_card") { var->value = g_sdCardEnabled ? "enabled" : "disabled"; return true; }
-                // --- mGBA (GBA): BIOS oficial, Color LCD real, Sensor Solar Boktai, Ahorro CPU ---
-                if (k == "mgba_use_bios") { var->value = "ON"; return true; }
-                if (k == "mgba_skip_bios") { var->value = "OFF"; return true; }
-                if (k == "mgba_color_correction") { var->value = "GBA"; return true; }
-                if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
-                if (k == "mgba_allow_opposing_directions") { var->value = "OFF"; return true; }
-                if (k == "mgba_sgb_borders") { var->value = "ON"; return true; }
-                if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
-            }
-            if (var && var->key) {
-                std::string k(var->key);
-                // melonDS DS (opciones oficiales Libretro)
-                if (k == "melonds_console_mode") { var->value = (g_consoleMode == "DSI") ? "dsi" : "ds"; return true; }
-                if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
-                if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
-                if (k == "melonds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
-                if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
-                if (k == "melonds_touch_mode") { var->value = "touch"; return true; }
-                // Citra 3DS (opciones oficiales Libretro)
-                if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
-                if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
-                if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
-                if (k == "citra_region_value") { var->value = "Auto"; return true; }
-                if (k == "citra_language") { var->value = "Spanish"; return true; }
-                if (k == "citra_touch_touchscreen") { var->value = "enabled"; return true; }
-                if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
-                // mGBA (opciones oficiales Libretro)
-                if (k == "mgba_use_bios") { var->value = "ON"; return true; }
-                if (k == "mgba_skip_bios") { var->value = "OFF"; return true; }
-                if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
-            }
-            if (var && var->key) {
-                std::string k(var->key);
-                if (k == "melonds_jit_enable") { var->value = "disabled"; return true; }
-                if (k == "melonds_opengl_renderer") { var->value = "disabled"; return true; }
-                if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
-                if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; }
-                if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
-                if (k == "citra_use_hw_shader") { var->value = "disabled"; return true; }
-                if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
-            }
-            if (!var->key) return false;
+            if (!var || !var->key) return false;
             std::string k(var->key);
-            if (k == "melonds_threaded_renderer") { var->value = "disabled"; return true; }
-            if (k == "melonds_boot_mode") {
-                FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
-                FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
-                FILE* ff = fopen((g_sysDir + "/firmware.bin").c_str(), "rb");
-                bool hasDs = (f7 && f9 && ff);
-                if (f7) fclose(f7);
-                if (f9) fclose(f9);
-                if (ff) fclose(ff);
-                var->value = (g_bootBiosOnly || hasDs) ? "native" : "direct";
+            auto hasF = [](const std::string& p) -> bool {
+                struct stat st{}; return stat(p.c_str(), &st) == 0 && st.st_size > 0;
+            };
+            const bool hasDsBios = hasF(g_sysDir + "/bios7.bin") && hasF(g_sysDir + "/bios9.bin") && hasF(g_sysDir + "/firmware.bin");
+            const bool hasDsiBios = hasF(g_sysDir + "/dsi_bios7.bin") && hasF(g_sysDir + "/dsi_bios9.bin") && hasF(g_sysDir + "/dsi_firmware.bin") && hasF(g_sysDir + "/dsi_nand.bin");
+            const bool hasGbaBios = hasF(g_sysDir + "/gba_bios.bin");
+            std::string cm = g_consoleMode;
+            for (auto &c : cm) c = (char)tolower((unsigned char)c);
+            const bool wantDsi = (cm == "dsi");
+
+            // --- melonDS / melonDS DS (NDS/DSi) ---
+            if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "dsi" : "ds"; return true; }
+            if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = "native"; return true; }
+            if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
+                // Boot firmware/BIOS when requested or when DS system files are present.
+                var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "native" : "direct";
                 return true;
             }
-            if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
-            if (k == "melonds_firmware_nds_path" || k == "melonds_firmware_dsi_path") {
-                static std::string fwName;
-                fwName = findFirmwareName(g_sysDir, k == "melonds_firmware_dsi_path");
-                if (!fwName.empty()) { var->value = fwName.c_str(); return true; }
+            if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
+                // "disabled" means go through firmware/menu (needed for BIOS boot).
+                bool hasRequired = wantDsi ? hasDsiBios : hasDsBios;
+                var->value = (g_bootBiosOnly || hasRequired) ? "disabled" : "enabled";
+                return true;
             }
-            if (k == "melonds_dsi_nand_path") {
-                static std::string nandName;
-                nandName.clear();
-                if (DIR* d = opendir(g_sysDir.c_str())) {
+            if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
+            if (k == "melonds_firmware_nds_path") { static std::string fw; fw = findFirmwareName(g_sysDir, false); if (!fw.empty()) { var->value = fw.c_str(); return true; } return false; }
+            if (k == "melonds_firmware_dsi_path") { static std::string fw; fw = findFirmwareName(g_sysDir, true); if (!fw.empty()) { var->value = fw.c_str(); return true; } return false; }
+            if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
+                static std::string nandName; nandName.clear();
+                if (hasF(g_sysDir + "/dsi_nand.bin")) nandName = "dsi_nand.bin";
+                else if (DIR* d = opendir(g_sysDir.c_str())) {
                     while (struct dirent* e = readdir(d)) {
                         std::string nm = e->d_name;
-                        if (nm == "dsi_nand.bin") { nandName = nm; break; }
-                        if (nandName.empty() && nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && nm.find("nand") != std::string::npos) nandName = nm;
+                        if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && nm.find("nand") != std::string::npos) { nandName = nm; break; }
                     }
                     closedir(d);
                 }
                 if (!nandName.empty()) { var->value = nandName.c_str(); return true; }
+                return false;
             }
-            if (k == "melonds_boot_directly") {
-                FILE* f7 = fopen((g_sysDir + "/bios7.bin").c_str(), "rb");
-                FILE* f9 = fopen((g_sysDir + "/bios9.bin").c_str(), "rb");
-                FILE* ff = fopen((g_sysDir + "/firmware.bin").c_str(), "rb");
-                bool hasDsBios = (f7 && f9 && ff);
-                if (f7) fclose(f7);
-                if (f9) fclose(f9);
-                if (ff) fclose(ff);
-                var->value = (g_bootBiosOnly || hasDsBios) ? "disabled" : "enabled";
-                return true;
-            }
-            if (k == "melonds_use_fw_settings" || k == "melonds_jit_enable" ||
-                k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" ||
-                k == "melonds_jit_fast_memory" ||
-                k == "melonds_dsi_sdcard" || k == "citra_use_virtual_sd" || k == "citra_use_linear_filter") {
-                var->value = "enabled"; return true;
-            }
-            if (k == "melonds_console_mode") {
-                bool wantDsi = (g_consoleMode == "DSi" || g_consoleMode == "dsi" || g_consoleMode == "DSI");
-                FILE* db7 = fopen((g_sysDir + "/dsi_bios7.bin").c_str(), "rb");
-                FILE* db9 = fopen((g_sysDir + "/dsi_bios9.bin").c_str(), "rb");
-                FILE* dfw = fopen((g_sysDir + "/dsi_firmware.bin").c_str(), "rb");
-                FILE* dnd = fopen((g_sysDir + "/dsi_nand.bin").c_str(), "rb");
-                bool hasFullDsi = (db7 && db9 && dfw && dnd);
-                if (db7) fclose(db7);
-                if (db9) fclose(db9);
-                if (dfw) fclose(dfw);
-                if (dnd) fclose(dnd);
-                var->value = (wantDsi && hasFullDsi) ? "dsi" : "ds";
-                return true;
-            }
-            if (k == "melonds_screen_layout") {
-                var->value = "Top/Bottom";
-                return true;
-            }
+            if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "disabled"; return true; }
+            if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
-            if (k == "melonds_touch_mode") { var->value = "Touch"; return true; }
-            if (k == "melonds_mic_input") { var->value = g_micBlow ? "Blow noise" : "Microphone"; return true; }
-            if (k == "mgba_use_bios" || k == "mgba_skip_bios") {
-                FILE* fb = fopen((g_sysDir + "/gba_bios.bin").c_str(), "rb");
-                bool hasGbaBios = false;
-                if (fb) { fseek(fb, 0, SEEK_END); hasGbaBios = ftell(fb) >= 16384; fclose(fb); }
-                if (k == "mgba_use_bios") var->value = hasGbaBios ? "ON" : "OFF";
-                else var->value = "OFF";
-                return true;
-            }
-            if (k == "mgba_audio_low_pass_filter") { var->value = "60"; return true; }
-            if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
-            if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
-            if (k == "citra_custom_textures" || k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
-            if (k == "citra_use_hw_renderer" || k == "citra_use_shader_jit" || k == "citra_use_asynchronous_gpu_emulation") { var->value = "enabled"; return true; }
-            if (k == "citra_use_cpu_jit" || k == "citra_use_hw_shader" || k == "citra_use_disk_shader_cache" || k == "citra_use_asynchronous_shaders") { var->value = "enabled"; return true; }
-            if (k == "citra_is_new_3ds") { var->value = "disabled"; return true; }
-            if (k == "citra_resolution_factor") { var->value = "1x (Native)"; return true; }
-            if (k == "citra_texture_filter") { var->value = "none"; return true; }
-            if (k == "citra_accurate_mul" || k == "citra_use_vsync_new" || k == "citra_enable_audio_stretching") { var->value = "disabled"; return true; }
-            if (k == "citra_layout_option") {
-                var->value = "Default Top-Bottom";
-                return true;
-            }
-            if (k == "citra_region_value") { var->value = "Auto"; return true; }
-            if (k == "citra_cpu_clock_percentage") { var->value = "50%"; return true; }
+            if (k == "melonds_threaded_renderer" || k == "melondsds_threaded_renderer") { var->value = "disabled"; return true; }
+            if (k == "melonds_opengl_renderer" || k == "melondsds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
+            if (k == "melonds_opengl_better_polygons") { var->value = "enabled"; return true; }
+            if (k == "melonds_opengl_resolution") { static char mb[8]; snprintf(mb, sizeof(mb), "%d", g_res3dScale < 1 ? 1 : (g_res3dScale > 3 ? 3 : g_res3dScale)); var->value = mb; return true; }
+            if (k == "melonds_touch_mode" || k == "melondsds_touch_mode") { var->value = "Touch"; return true; }
+            if (k == "melonds_screen_layout" || k == "melondsds_screen_layout") { var->value = "Top/Bottom"; return true; }
+            if (k == "melonds_screen_layout1") { var->value = "top-bottom"; return true; }
+            if (k == "melonds_number_of_screen_layouts") { var->value = "1"; return true; }
+            if (k == "melonds_randomize_mac_address") { var->value = "disabled"; return true; }
+            if (k == "melonds_mic_input" || k == "melondsds_mic_input") { var->value = g_micBlowActive ? "blow" : "microphone"; return true; }
+            if (k == "melonds_dldi_sd_card" || k == "melonds_dsi_sd_card" || k == "melonds_dsi_sdcard" || k == "melondsds_dldi_sdcard" || k == "melondsds_dsi_sdcard") { var->value = g_sdCardEnabled ? "enabled" : "disabled"; return true; }
+            if (k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
 
+            // --- mGBA (GBA) ---
+            if (k == "mgba_use_bios") { var->value = hasGbaBios ? "ON" : "OFF"; return true; }
+            if (k == "mgba_skip_bios") { var->value = hasGbaBios ? "OFF" : "ON"; return true; }
+            if (k == "mgba_gb_model") { var->value = "Autodetect"; return true; }
+            if (k == "mgba_sgb_borders") { var->value = "ON"; return true; }
+            if (k == "mgba_color_correction") { var->value = "GBA"; return true; }
+            if (k == "mgba_audio_low_pass_filter") { var->value = "60"; return true; }
+            if (k == "mgba_audio_low_pass_range") { var->value = "60"; return true; }
+            if (k == "mgba_idle_optimization") { var->value = "Remove Known"; return true; }
+            if (k == "mgba_force_gbp") { var->value = "OFF"; return true; }
+            if (k == "mgba_allow_opposing_directions") { var->value = "OFF"; return true; }
+            if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
+            if (k == "mgba_frameskip") { var->value = "disabled"; return true; }
+
+            // --- Citra (3DS) ---
+            if (k == "citra_use_cpu_jit") { var->value = "disabled"; return true; } // avoid W^X/JIT issues on Android
+            if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
+            if (k == "citra_use_shader_jit") { var->value = "disabled"; return true; }
+            if (k == "citra_use_hw_shaders") { var->value = "disabled"; return true; }
+            if (k == "citra_use_acc_geo_shaders") { var->value = "disabled"; return true; }
+            if (k == "citra_use_acc_mul") { var->value = "enabled"; return true; }
+            if (k == "citra_use_disk_shader_cache") { var->value = "enabled"; return true; }
+            if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
+            if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
+            if (k == "citra_region_value") { var->value = "Auto"; return true; }
+            if (k == "citra_language") { var->value = "Spanish"; return true; }
+            if (k == "citra_layout_option") { var->value = "Default Top-Bottom Screen"; return true; }
+            if (k == "citra_touch_touchscreen") { var->value = "enabled"; return true; }
+            if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
+            if (k == "citra_resolution_factor") { var->value = (g_res3dScale <= 1) ? "1x (Native)" : ((g_res3dScale >= 3) ? "3x" : "2x"); return true; }
+            if (k == "citra_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
+            if (k == "citra_texture_filter") { var->value = "none"; return true; }
+            if (k == "citra_analog_function") { var->value = "C-Stick and Touchscreen Pointer"; return true; }
+            if (k == "citra_deadzone") { var->value = "15"; return true; }
+            if (k == "citra_cpu_scale") { var->value = "100%"; return true; }
+            if (k == "citra_swap_screen") { var->value = "Top"; return true; }
+            if (k == "citra_mouse_touchscreen") { var->value = "enabled"; return true; }
+
+            // --- generic ---
+            if (k.find("boot_mode") != std::string::npos) { var->value = (g_bootBiosOnly || hasDsBios) ? "native" : "direct"; return true; }
+            if (k.find("skip_bios") != std::string::npos) { var->value = g_bootBiosOnly ? "OFF" : "ON"; return true; }
             return false;
         }
         case 16: return true; // SET_VARIABLES: 'data' es entrada del core, jamas escribir en ella
@@ -845,12 +772,22 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     const char* sysDir = env->GetStringUTFChars(jSysDir, nullptr);
     const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
 
-    g_sysDir = sysDir;
+    g_sysDir = sysDir ? sysDir : "";
     g_bootLogPath = g_sysDir + "/../last_boot.log";
     struct sigaction sa{}; sa.sa_handler = pretta_sig_handler; sigemptyset(&sa.sa_mask); sa.sa_flags = SA_RESETHAND;
-    sigaction(SIGSEGV, &sa, nullptr); sigaction(SIGABRT, &sa, nullptr); g_saveDir = saveDir; g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
+    sigaction(SIGSEGV, &sa, nullptr); sigaction(SIGABRT, &sa, nullptr);
+    g_saveDir = saveDir ? saveDir : "";
+    g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
     std::string romStr = romPath ? romPath : "";
     g_bootBiosOnly = (romStr.rfind("BIOS_BOOT_", 0) == 0);
+    if (g_bootBiosOnly) {
+        if (romStr == "BIOS_BOOT_GBA") g_consoleMode = "GBA";
+        else if (romStr == "BIOS_BOOT_DSI") g_consoleMode = "DSi";
+        else if (romStr == "BIOS_BOOT_3DS") g_consoleMode = "3DS";
+        else if (romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT") {
+            // keep current console mode (DS/DSi selected by UI)
+        }
+    }
     g_sampleRate = 32768.0;
     g_rewindRing.clear(); g_rewindTick = 0;
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
@@ -871,11 +808,12 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     p_retro_init = nullptr; p_retro_deinit = nullptr;
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
-    if (g_coreHandle) {
-        if (p_retro_unload_game) p_retro_unload_game();
-        if (p_retro_deinit) p_retro_deinit();
-        dlclose(g_coreHandle); g_coreHandle = nullptr;
-    }
+    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
+    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
+    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
+    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
+    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
+    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
 
     if (corePath && strlen(corePath) > 0) {
         loadShimGlobal();
@@ -958,22 +896,26 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
             return crc;
         };
+        auto makeDsStub = [&](bool isDsi) -> std::vector<uint8_t> {
+            std::vector<uint8_t> stub(0x4000, 0);
+            memcpy(stub.data(), "PRETTADS", 8);
+            stub[0x12] = isDsi ? 0x02 : 0x00;
+            stub[0x14] = 0x09;
+            for (int i = 0; i < 156; i++) stub[0xC0 + i] = nLogo[i];
+            uint16_t lc = ndsCrc16(stub.data() + 0xC0, 156);
+            stub[0x15C] = lc & 0xFF; stub[0x15D] = (lc >> 8) & 0xFF;
+            uint16_t hc = ndsCrc16(stub.data(), 0x15E);
+            stub[0x15E] = hc & 0xFF; stub[0x15F] = (hc >> 8) & 0xFF;
+            return stub;
+        };
         if (romStr == "BIOS_BOOT_GBA") {
             if (gBios.empty()) readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536);
             if (!gBios.empty()) {
-                std::vector<uint8_t> stub(256, 0);
-                stub[0] = 0x2E; stub[3] = 0xEA;
-                for (int i = 0; i < 156; i++) stub[4 + i] = nLogo[i];
-                stub[0xB2] = 0x96;
-                stub[0xC0] = 0xFE; stub[0xC1] = 0xFF; stub[0xC2] = 0xFF; stub[0xC3] = 0xEA;
-                uint8_t chk = 0;
-                for (int i = 0xA0; i <= 0xBC; i++) chk -= stub[i];
-                stub[0xBD] = (uint8_t)(chk - 0x19);
-                std::string sp = g_saveDir + "/_boot_gba.gba";
-                FILE* f = fopen(sp.c_str(), "wb");
-                if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
-                retro_game_info gi{sp.c_str(), stub.data(), stub.size(), nullptr};
-                ok = p_retro_load_game(&gi);
+                // Carga directa sin cartucho: mGBA usa skip_bios según opción env (la dejamos en OFF si hay BIOS).
+                ok = p_retro_load_game(nullptr);
+                if (!ok) {
+                    g_lastError = "mGBA no pudo arrancar la BIOS de GBA (verifica gba_bios.bin en system/)";
+                }
             } else { g_lastError = "Falta gba_bios.bin en system/"; }
         } else if (romStr == "BIOS_BOOT_3DS") {
             std::string hm;
@@ -1001,16 +943,18 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 }
                 closedir(dn);
             }
-            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app"};
+            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app"};
             if (hm.empty()) for (const char* r : cands) { if (fileExists(g_sysDir + r)) { hm = g_sysDir + r; break; } }
             if (!hm.empty()) {
                 std::vector<uint8_t> hmBuf;
-                readFileBytes(hm, hmBuf, 128L * 1024L * 1024L);
+                readFileBytes(hm, hmBuf, 256L * 1024L * 1024L);
                 retro_game_info hi{hm.c_str(), hmBuf.empty() ? nullptr : hmBuf.data(), hmBuf.size(), nullptr};
                 ok = p_retro_load_game(&hi);
-                if (!ok) g_lastError = "Citra no pudo iniciar el Home Menu (" + hm + "). Necesita un volcado de NAND descifrado y aes_keys.txt";
+                if (!ok) g_lastError = "Citra no pudo iniciar Home Menu/firmware (" + hm + "). Requiere NAND descifrada, aes_keys.txt y sysdata reales (no placeholders).";
             } else {
-                g_lastError = "No se encontro el Home Menu 3DS en system/nand/<id>/title/00040030/. Citra no puede arrancar sin un titulo: hace falta un volcado de NAND";
+                // Citra libretro no tiene boot firmware real sin titulo; requiere Home Menu.
+                ok = false;
+                g_lastError = "3DS: Citra no puede arrancar BIOS/menu sin Home Menu. Coloca 3ds_homemenu.cxi en system/ o un volcado NAND con Home Menu (ademas de boot9/11 y aes_keys).";
             }
         } else {
             bool isDsi = (romStr == "BIOS_BOOT_DSI");
@@ -1018,37 +962,32 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
                 ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
                 : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
             if (ready) {
-                std::vector<uint8_t> stub(0x4000, 0);
-                memcpy(stub.data(), "PRETTADS", 8);
-                stub[0x12] = isDsi ? 0x02 : 0x00;
-                stub[0x14] = 0x09;
-                for (int i = 0; i < 156; i++) stub[0xC0 + i] = nLogo[i];
-                uint16_t lc = ndsCrc16(stub.data() + 0xC0, 156);
-                stub[0x15C] = lc & 0xFF; stub[0x15D] = (lc >> 8) & 0xFF;
-                uint16_t hc = ndsCrc16(stub.data(), 0x15E);
-                stub[0x15E] = hc & 0xFF; stub[0x15F] = (hc >> 8) & 0xFF;
-                std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
-                FILE* f = fopen(sp.c_str(), "wb");
-                if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
-                retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                // Prefer native firmware boot without game (melonDS/DS supports this when boot_directly=disabled + boot_mode=native).
                 ok = p_retro_load_game(nullptr);
-                if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
-                    std::vector<uint8_t> gbaBuf;
-                    if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
-                        unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
-                        unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
-                        if (useCnt < 2) useCnt = 2;
-                        if (useCnt > 3) useCnt = 3;
-                        retro_game_info infos3[3]{};
-                        // Slot-1 vacio para que melonDS DS arranque el Menu DS con el cartucho GBA listo en Slot-2
-                        infos3[1].path = g_gbaSlotPath.c_str();
-                        infos3[1].data = gbaBuf.data();
-                        infos3[1].size = gbaBuf.size();
-                        ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                if (!ok) {
+                    std::vector<uint8_t> stub = makeDsStub(isDsi);
+                    std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
+                    FILE* f = fopen(sp.c_str(), "wb");
+                    if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
+                    retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                    if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
+                        std::vector<uint8_t> gbaBuf;
+                        if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                            unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                            unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                            if (useCnt < 2) useCnt = 2;
+                            if (useCnt > 3) useCnt = 3;
+                            retro_game_info infos3[3]{};
+                            // Slot-1 vacio para que melonDS DS arranque el Menu DS con el cartucho GBA listo en Slot-2
+                            infos3[1].path = g_gbaSlotPath.c_str();
+                            infos3[1].data = gbaBuf.data();
+                            infos3[1].size = gbaBuf.size();
+                            ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                        }
                     }
+                    if (!ok) ok = p_retro_load_game(&di);
                 }
-                if (!ok) ok = p_retro_load_game(&di);
-                if (!ok) g_lastError = "melonDS DS no pudo iniciar el firmware (verifica bios7.bin, bios9.bin y firmware.bin en system/)";
+                if (!ok) g_lastError = isDsi ? "melonDS DS no pudo iniciar el firmware DSi (revisa dsi_bios7/9, dsi_firmware.bin y dsi_nand.bin reales en system/)" : "melonDS DS no pudo iniciar el firmware DS (revisa bios7.bin, bios9.bin y firmware.bin en system/)";
             } else {
                 g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
             }
@@ -1104,9 +1043,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 
     if (!ok) {
         if (g_lastError.empty()) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
+        if (corePath) env->ReleaseStringUTFChars(jCorePath, corePath);
         if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
-        env->ReleaseStringUTFChars(jSysDir, sysDir);
-        env->ReleaseStringUTFChars(jSaveDir, saveDir);
+        if (sysDir) env->ReleaseStringUTFChars(jSysDir, sysDir);
+        if (saveDir) env->ReleaseStringUTFChars(jSaveDir, saveDir);
         return JNI_FALSE;
     }
 
@@ -1117,9 +1057,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     slMuted = false;
     initOpenSL((int)g_sampleRate);
+    if (corePath) env->ReleaseStringUTFChars(jCorePath, corePath);
     if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
-    env->ReleaseStringUTFChars(jSysDir, sysDir);
-    env->ReleaseStringUTFChars(jSaveDir, saveDir);
+    if (sysDir) env->ReleaseStringUTFChars(jSysDir, sysDir);
+    if (saveDir) env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return ok ? JNI_TRUE : JNI_FALSE;
     }
     // El nucleo no tiene retro_init/retro_load_game/retro_run (el .so no es un nucleo libretro valido)
@@ -1127,9 +1068,10 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     // dlopen fallo o no hay nucleo: g_lastError ya tiene el motivo. Sin este return la funcion terminaba sin valor (comportamiento indefinido).
     if (g_lastError.empty()) g_lastError = "No se pudo abrir el nucleo";
+    if (corePath) env->ReleaseStringUTFChars(jCorePath, corePath);
     if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
-    env->ReleaseStringUTFChars(jSysDir, sysDir);
-    env->ReleaseStringUTFChars(jSaveDir, saveDir);
+    if (sysDir) env->ReleaseStringUTFChars(jSysDir, sysDir);
+    if (saveDir) env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return JNI_FALSE;
 }
 
