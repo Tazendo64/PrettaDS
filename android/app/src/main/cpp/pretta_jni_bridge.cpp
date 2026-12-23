@@ -991,7 +991,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         auto makeDsStub = [&](bool isDsi) -> std::vector<uint8_t> {
             std::vector<uint8_t> stub(0x4000, 0);
             memcpy(stub.data(), "PRETTADS", 8);
-            stub[0x12] = isDsi ? 0x02 : 0x00;
+            stub[0x12] = 0x00;
             stub[0x14] = 0x09;
             for (int i = 0; i < 156; i++) stub[0xC0 + i] = nLogo[i];
             uint16_t lc = ndsCrc16(stub.data() + 0xC0, 156);
