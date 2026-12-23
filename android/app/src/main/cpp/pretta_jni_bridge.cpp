@@ -810,8 +810,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
         fclose(f);
         return s > 0;
     };
-    if (g_bootBiosOnly && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
-        const bool wantDsi = (romStr == "BIOS_BOOT_DSI");
     if (g_bootBiosOnly) {
         std::vector<uint8_t> nLogo(156, 0), gBios;
         if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
