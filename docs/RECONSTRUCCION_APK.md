@@ -54,5 +54,10 @@ Procedimiento usado para la reconstrucción publicada en el release
 
 ## Nota sobre la firma
 El workflow de CI genera una clave nueva en cada build cuando no existe el secreto
-`KEYSTORE_B64`. Para actualizaciones sin desinstalar conviene configurar ese secreto con el
-keystore persistente (`~/PrettaDS-release.jks`).
+`KEYSTORE_B64`. Actualmente el repositorio tiene configurados los secretos
+`KEYSTORE_B64`, `KEY_ALIAS=prettads` y `KEY_PASSWORD` con el keystore persistente
+`~/PrettaDS-release.jks` (certificado SHA‑256
+`ab209cd90e345514e2ee12a7174b68a0225696bc3e80b0d152b93b9fbd4c2b82`), verificado con un
+build de `workflow_dispatch` (run `51497279871`). Así los builds futuros y el APK
+reconstruido comparten certificado y permiten actualizar sin desinstalar.
+La clave privada **no** se commitea al repositorio público.
