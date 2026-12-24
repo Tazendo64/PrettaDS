@@ -4,9 +4,12 @@ classes.dex y aplicando alineacion de 4 bytes a entradas STORED (zipalign -p 4).
 import sys, zipfile, struct, zlib
 
 src, dex, out = sys.argv[1], sys.argv[2], sys.argv[3]
+repl = {'classes.dex': open(dex, 'rb').read()}
+for arg in sys.argv[4:]:
+    name, path = arg.split('=', 1)
+    repl[name] = open(path, 'rb').read()
 zin = zipfile.ZipFile(src, 'r')
 raw = open(src, 'rb').read()
-new_dex = open(dex, 'rb').read()
 
 entries = []  # (name, info, header_offset, comp_bytes, crc, file_size)
 
@@ -20,11 +23,13 @@ for info in zin.infolist():
     n, ex = struct.unpack_from('<HH', raw, h + 26)
     local_extra = raw[h + 30 + n:h + 30 + n + ex]
     data_off = h + 30 + n + ex
-    if name == 'classes.dex':
+    if name in repl:
+        assert info.compress_type == zipfile.ZIP_DEFLATED, name
+        data = repl[name]
         co = zlib.compressobj(9, zlib.DEFLATED, -15)
-        comp = co.compress(new_dex) + co.flush()
-        crc = zlib.crc32(new_dex) & 0xffffffff
-        fsize = len(new_dex)
+        comp = co.compress(data) + co.flush()
+        crc = zlib.crc32(data) & 0xffffffff
+        fsize = len(data)
     else:
         comp = raw[data_off:data_off + info.compress_size]
         crc = info.CRC

@@ -32,11 +32,10 @@ object PrettaCoreBridge {
     external fun nativeSetSlot2Gba(gbaPath: String)
     external fun nativeSetMiiNickname(nick: String)
     external fun nativeSetCameraMode(mode: Int)
-    // Sin implementacion JNI en libprettads_core.so: stubs seguros para evitar UnsatisfiedLinkError
-    fun nativeLoadAmiibo(binPath: String): Boolean = false
-    fun nativeSetWfcDns(dns: String) {}
-    fun nativeSetPadMask(mask: Int) {}
-    fun nativeTouch(pressed: Boolean, x: Float, y: Float) {}
+    external fun nativeLoadAmiibo(binPath: String): Boolean
+    external fun nativeSetWfcDns(dns: String)
+    external fun nativeSetPadMask(mask: Int)
+    external fun nativeTouch(pressed: Boolean, x: Float, y: Float)
     external fun nativeLoadGame(corePath: String, romPath: String, sysDir: String, saveDir: String): Boolean
     external fun nativeStepFrame()
     external fun nativeSetButton(retroId: Int, pressed: Boolean)

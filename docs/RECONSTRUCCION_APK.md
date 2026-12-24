@@ -24,9 +24,27 @@ Procedimiento usado para la reconstrucción publicada en el release
    comm -23 <(grep -oP 'external fun \K\w+' .../PrettaCoreBridge.kt | sort -u) \
             <(readelf --dyn-syms -W .../libprettads_core.so | grep -oP 'PrettaCoreBridge_\K\w+' | sort -u)
    ```
-   Las 4 funciones sin implementación (`nativeLoadAmiibo`, `nativeSetWfcDns`,
-   `nativeSetPadMask`, `nativeTouch`) se convirtieron en stubs seguros en `smali` y en Kotlin
-   (commit `ab41cd4`) para evitar `UnsatisfiedLinkError`.
+   Las 4 funciones ausentes (`nativeLoadAmiibo`, `nativeSetWfcDns`,
+   `nativeSetPadMask`, `nativeTouch`) se **implementaron de verdad** en
+   `android/app/src/main/cpp/pretta_jni_bridge.cpp` y se devolvieron a `external fun` en
+   `PrettaCoreBridge.kt`, de modo que las 49 declaraciones JNI tienen símbolo exportado:
+   - `nativeLoadAmiibo`: valida el volcado NFC (≥540 B) y lo monta como
+     `amiibo_active.bin` en `sdmc/amiibo` y `Citra/sdmc/amiibo` (en caliente y en el arranque).
+   - `nativeSetWfcDns`: actualiza `g_dnsPrimary`, la variable `melonds_firmware_wfc_dns`
+     y `PRETTADS_WFC_DNS` (antes `nativeSetNetworkConfig` solo cambiaba `g_dnsPrimary`).
+   - `nativeSetPadMask`: combina la máscara de botones físicos/Wi‑Fi con `g_joypadMask`
+     en `cb_input_state` sin borrar los botones táctiles.
+   - `nativeTouch`: convierte coordenadas normalizadas `[0..1]` al rango de
+     `RETRO_DEVICE_POINTER` (`-32767..32767`) y actualiza `g_touchX/Y/Pressed`.
+
+   Compilación del `.so` en Termux (clang target `aarch64-linux-android24`):
+   ```bash
+   clang -target aarch64-linux-android24 -std=c++17 -O3 -ffast-math -fPIC -shared \
+     -L $PREFIX/opt/ndk-multilib/aarch64-linux-android/lib -L $PREFIX/lib \
+     -llog -landroid -lOpenSLES -lGLESv3 -lEGL -ldl -lm -lc++_shared \
+     -Wl,--no-undefined -o libprettads_core_new.so \
+     android/app/src/main/cpp/pretta_jni_bridge.cpp
+   ```
 
 3. **Reensamblar `classes.dex`**
    ```bash
@@ -36,10 +54,12 @@ Procedimiento usado para la reconstrucción publicada en el release
 
 4. **Reempaquetar alineado a 4 bytes**
    ```bash
-   python3 scripts/repack_apk.py PrettaDS-Android.apk classes_fixed.dex aligned.apk
+   python3 scripts/repack_apk.py PrettaDS-Android.apk classes_fixed.dex aligned.apk \
+     "lib/arm64-v8a/libprettads_core.so=libprettads_core_new.so"
    ```
    Conserva entradas, orden, compresión y metadatos originales; reemplaza `classes.dex` y
-   elimina la firma anterior. Alinea las entradas `STORED` a 4 bytes (equivalente a `zipalign -p 4`).
+   `libprettads_core.so` (pares `nombre=ruta` opcionales) y elimina la firma anterior.
+   Alinea las entradas `STORED` a 4 bytes (equivalente a `zipalign -p 4`).
 
 5. **Firmar y verificar**
    ```bash
