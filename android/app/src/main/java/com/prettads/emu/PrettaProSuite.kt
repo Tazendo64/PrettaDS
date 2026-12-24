@@ -84,7 +84,8 @@ object PrettaProSuite {
             "Puente Slot-2 GBA + Exportar Paquete (.sav + .state)",
             "Generar Amiibo Virtual NFC (.bin 540B)",
             "Editor de Perfil Mii y Region",
-            "Leyes de Trafico (QoS) y Anti-Cheat (Modo Verificado)"
+            "Leyes de Trafico (QoS) y Anti-Cheat (Modo Verificado)",
+            "Mandos Bluetooth/USB, Teclado y Consola Real (3DS/DS/DSi)"
         )
         AlertDialog.Builder(ctx)
             .setTitle("PrettaDS Pro Suite")
@@ -146,6 +147,7 @@ object PrettaProSuite {
                                 Toast.makeText(ctx, "Perfil Mii guardado", Toast.LENGTH_SHORT).show()
                             }.show()
                     }
+                    7 -> PrettaInputManager.showInputConfigDialog(ctx)
                     6 -> {
                         policy.verifiedMode = !policy.verifiedMode
                         Toast.makeText(ctx, "Modo Verificado: ${if (policy.verifiedMode) "ON" else "OFF"}", Toast.LENGTH_LONG).show()

@@ -136,7 +136,9 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
             PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
             PrettaCoreBridge.nativeSetMicBlow(false)
-            var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+            var ok =         val inPrefs = getSharedPreferences("pretta_input_map", MODE_PRIVATE)
+        PrettaInputManager.startConsoleReceivers(this, inPrefs.getBoolean("rx_3ds", false), inPrefs.getBoolean("rx_ds", false))
+        PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
                 val alt = File(applicationInfo.nativeLibraryDir, "libdesmume_libretro_android.so").absolutePath
                 if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
@@ -598,4 +600,14 @@ class GamePlayActivity : AppCompatActivity() {
             .show()
     }
 
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (PrettaInputManager.handleKeyEvent(this, event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (PrettaInputManager.handleGenericMotion(event)) return true
+        return super.onGenericMotionEvent(event)
+    }
 }
