@@ -165,7 +165,14 @@ object PrettaBiosManager {
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
                 FileOutputStream(tmp).use { fos -> inp.copyTo(fos) }
             }
-            val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
+                    if (rawName.endsWith(".cia", ignoreCase = true)) {
+            val tid = installSystemCiaToCitraNand(ctx, tmp)
+            if (tid != null) {
+                tmp.delete()
+                return "Citra NAND Title ($tid)"
+            }
+        }
+        val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
             val out = File(getSystemDir(ctx), relTarget).apply { parentFile?.mkdirs() }
             out.parentFile?.mkdirs()
             out.parentFile?.mkdirs()
@@ -382,5 +389,68 @@ fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
                 true
             }
         } catch (_: Exception) { false }
+    }
+
+    fun installSystemCiaToCitraNand(ctx: Context, ciaFile: java.io.File): String? {
+        return try {
+            java.io.RandomAccessFile(ciaFile, "r").use { raf ->
+                if (raf.length() < 0x2040) return null
+                fun readLe32(off: Long): Long {
+                    raf.seek(off)
+                    val b0 = raf.read().toLong() and 0xFF
+                    val b1 = raf.read().toLong() and 0xFF
+                    val b2 = raf.read().toLong() and 0xFF
+                    val b3 = raf.read().toLong() and 0xFF
+                    return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+                }
+                fun align64(v: Long): Long = (v + 63L) and 63L.inv()
+                val hdrSize = align64(readLe32(0x00))
+                val certSize = align64(readLe32(0x08))
+                val tikSize = align64(readLe32(0x0C))
+                val tmdSize = align64(readLe32(0x10))
+                val contentSize = readLe32(0x18)
+                val tmdOff = hdrSize + certSize + tikSize
+                val contentOff = tmdOff + tmdSize
+                if (contentSize <= 0x200 || contentOff + contentSize > raf.length()) return null
+
+                // Leer Title ID (8 bytes big-endian en TMD + 0x18C)
+                raf.seek(tmdOff + 0x18C)
+                val tidBytes = ByteArray(8)
+                raf.readFully(tidBytes)
+                val tidHex = tidBytes.joinToString("") { "%02x".format(it) }
+                val tidHigh = tidHex.substring(0, 8)
+                val tidLow = tidHex.substring(8, 16)
+
+                val sysDir = getSystemDir(ctx)
+                val contentDir = java.io.File(sysDir, "Citra/nand/title/$tidHigh/$tidLow/content").apply { mkdirs() }
+                val appFile = java.io.File(contentDir, "00000000.app")
+                val tmdFile = java.io.File(contentDir, "00000000.tmd")
+
+                raf.seek(tmdOff)
+                val tmdBuf = ByteArray(tmdSize.toInt())
+                raf.readFully(tmdBuf)
+                tmdFile.writeBytes(tmdBuf)
+
+                raf.seek(contentOff)
+                appFile.outputStream().use { out ->
+                    val buf = ByteArray(65536)
+                    var rem = contentSize
+                    while (rem > 0) {
+                        val r = raf.read(buf, 0, minOf(buf.size.toLong(), rem).toInt())
+                        if (r <= 0) break
+                        out.write(buf, 0, r)
+                        rem -= r
+                    }
+                }
+
+                // Si es Home Menu (0004003000008202 / 8F02 / 9802 / A102 / A902 / B102), enlazar tambien como 3ds_homemenu.cxi
+                if (tidHigh == "00040030" && (tidLow.startsWith("00008") || tidLow.startsWith("00009") || tidLow.startsWith("0000a") || tidLow.startsWith("0000b"))) {
+                    val hm = java.io.File(sysDir, "Citra/sysdata/3ds_homemenu.cxi")
+                    hm.parentFile?.mkdirs()
+                    appFile.copyTo(hm, overwrite = true)
+                }
+                tidHex
+            }
+        } catch (_: Exception) { null }
     }
 }
