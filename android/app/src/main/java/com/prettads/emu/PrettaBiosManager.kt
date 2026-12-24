@@ -168,7 +168,12 @@ object PrettaBiosManager {
             val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
             val out = File(getSystemDir(ctx), relTarget).apply { parentFile?.mkdirs() }
             out.parentFile?.mkdirs()
+            out.parentFile?.mkdirs()
             tmp.copyTo(out, overwrite = true)
+            if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
+                out.copyTo(java.io.File(sysDir, out.name), overwrite = true)
+                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
+            }
             if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
                 out.copyTo(java.io.File(sysDir, out.name), overwrite = true)
                 if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
@@ -245,12 +250,7 @@ object PrettaBiosManager {
         val low = rawName.lowercase()
         if (sizeBytes >= 200_000_000L && (low.contains("nand") || low.endsWith(".bin") || low.endsWith(".img"))) return "dsi_pack/dsi_nand.bin"
         if (sizeBytes == 131_072L) return "dsi_pack/firmware.bin"
-        if (sizeBytes == 65_536L) {
-            if (low.contains("boot9")) return "Citra/sysdata/boot9.bin"
-            if (low.contains("boot11")) return "Citra/sysdata/boot11.bin"
-            if (low.contains("9")) return "dsi_pack/bios9.bin"
-            return "dsi_pack/bios7.bin"
-        }
+        if (sizeBytes == 65_536L) return if (low.contains("boot9")) "Citra/sysdata/boot9.bin" else if (low.contains("boot11")) "Citra/sysdata/boot11.bin" else if (low.contains("9")) "dsi_pack/bios9.bin" else "dsi_pack/bios7.bin"
         if (sizeBytes == 262_144L || sizeBytes == 524_288L) return "ds_pack/firmware.bin"
         if (sizeBytes == 4_096L) return "ds_pack/bios9.bin"
         if (sizeBytes == 16_384L) return if (low.contains("gba")) "gba_bios.bin" else "ds_pack/bios7.bin"
