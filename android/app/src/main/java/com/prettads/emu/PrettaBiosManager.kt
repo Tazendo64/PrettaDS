@@ -165,9 +165,13 @@ object PrettaBiosManager {
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
                 FileOutputStream(tmp).use { fos -> inp.copyTo(fos) }
             }
-            val relTarget = resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
+            val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
             val out = File(getSystemDir(ctx), relTarget).apply { parentFile?.mkdirs() }
             tmp.copyTo(out, overwrite = true)
+            try {
+                val backupDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PrettaDS/system").apply { mkdirs() }
+                out.copyTo(java.io.File(backupDir, out.name), overwrite = true)
+            } catch (_: Exception) {}
             tmp.delete()
             val name = out.name.lowercase()
             if (name == "aes_keys.txt") {
