@@ -34,6 +34,8 @@ object PrettaCoreBridge {
     external fun nativeSetCameraMode(mode: Int)
     external fun nativeLoadAmiibo(binPath: String): Boolean
     external fun nativeSetWfcDns(dns: String)
+    external fun nativeSetPadMask(mask: Int)
+    external fun nativeTouch(pressed: Boolean, x: Float, y: Float)
     external fun nativeLoadGame(corePath: String, romPath: String, sysDir: String, saveDir: String): Boolean
     external fun nativeStepFrame()
     external fun nativeSetButton(retroId: Int, pressed: Boolean)

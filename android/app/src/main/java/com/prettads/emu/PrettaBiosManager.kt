@@ -165,14 +165,7 @@ object PrettaBiosManager {
             ctx.contentResolver.openInputStream(uri)?.use { inp ->
                 FileOutputStream(tmp).use { fos -> inp.copyTo(fos) }
             }
-                    if (rawName.endsWith(".cia", ignoreCase = true)) {
-            val tid = installSystemCiaToCitraNand(ctx, tmp)
-            if (tid != null) {
-                tmp.delete()
-                return "Citra NAND Title ($tid)"
-            }
-        }
-        val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
+                    val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
             val out = File(getSystemDir(ctx), relTarget).apply { parentFile?.mkdirs() }
             out.parentFile?.mkdirs()
             out.parentFile?.mkdirs()
