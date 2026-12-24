@@ -172,11 +172,11 @@ object PrettaBiosManager {
             tmp.copyTo(out, overwrite = true)
             if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
                 out.copyTo(java.io.File(out.parentFile, out.name), overwrite = true)
-                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
+                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(getSystemDir(ctx), "nand.bin"), overwrite = true)
             }
             if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
                 out.copyTo(java.io.File(out.parentFile, out.name), overwrite = true)
-                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
+                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(getSystemDir(ctx), "nand.bin"), overwrite = true)
             }
             try {
                 val backupDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PrettaDS/system").apply { mkdirs() }
