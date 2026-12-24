@@ -167,7 +167,12 @@ object PrettaBiosManager {
             }
             val relTarget = classifyBiosBySizeAndName(rawName, tmp.length()) ?: resolveTargetRelativePath(rawName, tmp.length()) ?: rawName.lowercase()
             val out = File(getSystemDir(ctx), relTarget).apply { parentFile?.mkdirs() }
+            out.parentFile?.mkdirs()
             tmp.copyTo(out, overwrite = true)
+            if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
+                out.copyTo(java.io.File(sysDir, out.name), overwrite = true)
+                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
+            }
             try {
                 val backupDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PrettaDS/system").apply { mkdirs() }
                 out.copyTo(java.io.File(backupDir, out.name), overwrite = true)
@@ -238,33 +243,17 @@ object PrettaBiosManager {
 
         fun classifyBiosBySizeAndName(rawName: String, sizeBytes: Long): String? {
         val low = rawName.lowercase()
-        // 1. DSi NAND (~240-260 MB)
-        if (sizeBytes >= 200_000_000L && (low.contains("nand") || low.endsWith(".bin") || low.endsWith(".img"))) {
-            return "dsi_nand.bin"
-        }
-        // 2. DSi Firmware exacto (128 KB = 131072 bytes)
-        if (sizeBytes == 131_072L) {
-            return "dsi_firmware.bin"
-        }
-        // 3. DSi BIOS7 / BIOS9 exactos (64 KB = 65536 bytes)
+        if (sizeBytes >= 200_000_000L && (low.contains("nand") || low.endsWith(".bin") || low.endsWith(".img"))) return "dsi_pack/dsi_nand.bin"
+        if (sizeBytes == 131_072L) return "dsi_pack/firmware.bin"
         if (sizeBytes == 65_536L) {
             if (low.contains("boot9")) return "Citra/sysdata/boot9.bin"
             if (low.contains("boot11")) return "Citra/sysdata/boot11.bin"
-            if (low.contains("9")) return "dsi_bios9.bin"
-            return "dsi_bios7.bin"
+            if (low.contains("9")) return "dsi_pack/bios9.bin"
+            return "dsi_pack/bios7.bin"
         }
-        // 4. DS Firmware (256 KB o 512 KB)
-        if (sizeBytes == 262_144L || sizeBytes == 524_288L) {
-            return "firmware.bin"
-        }
-        // 5. DS BIOS9 exacto (4 KB = 4096 bytes)
-        if (sizeBytes == 4_096L) {
-            return "bios9.bin"
-        }
-        // 6. GBA BIOS vs DS BIOS7 (ambos 16 KB = 16384 bytes)
-        if (sizeBytes == 16_384L) {
-            return if (low.contains("gba")) "gba_bios.bin" else "bios7.bin"
-        }
+        if (sizeBytes == 262_144L || sizeBytes == 524_288L) return "ds_pack/firmware.bin"
+        if (sizeBytes == 4_096L) return "ds_pack/bios9.bin"
+        if (sizeBytes == 16_384L) return if (low.contains("gba")) "gba_bios.bin" else "ds_pack/bios7.bin"
         return null
     }
 

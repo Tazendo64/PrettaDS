@@ -960,6 +960,32 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
             }
         }
     }
+        auto copyPackFile = [](const std::string& src, const std::string& dst) {
+        FILE* in = fopen(src.c_str(), "rb");
+        if (!in) return;
+        FILE* out = fopen(dst.c_str(), "wb");
+        if (out) {
+            char buf[65536];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+            fclose(out);
+        }
+        fclose(in);
+    };
+    if (g_consoleMode == "DSI") {
+        copyPackFile(g_sysDir + "/dsi_pack/bios7.bin", g_sysDir + "/bios7.bin");
+        copyPackFile(g_sysDir + "/dsi_pack/bios9.bin", g_sysDir + "/bios9.bin");
+        copyPackFile(g_sysDir + "/dsi_pack/firmware.bin", g_sysDir + "/firmware.bin");
+        struct stat stN{};
+        if (stat((g_sysDir + "/dsi_pack/dsi_nand.bin").c_str(), &stN) == 0 && stN.st_size > 0) {
+            symlink((g_sysDir + "/dsi_pack/dsi_nand.bin").c_str(), (g_sysDir + "/dsi_nand.bin").c_str());
+            symlink((g_sysDir + "/dsi_pack/dsi_nand.bin").c_str(), (g_sysDir + "/nand.bin").c_str());
+        }
+    } else if (g_consoleMode == "DS" || g_consoleMode == "NDS") {
+        copyPackFile(g_sysDir + "/ds_pack/bios7.bin", g_sysDir + "/bios7.bin");
+        copyPackFile(g_sysDir + "/ds_pack/bios9.bin", g_sysDir + "/bios9.bin");
+        copyPackFile(g_sysDir + "/ds_pack/firmware.bin", g_sysDir + "/firmware.bin");
+    }
     p_retro_init();
             auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
         if (p.empty()) return false;
