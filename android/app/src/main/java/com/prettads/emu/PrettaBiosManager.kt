@@ -171,12 +171,12 @@ object PrettaBiosManager {
             out.parentFile?.mkdirs()
             tmp.copyTo(out, overwrite = true)
             if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
-                out.copyTo(java.io.File(sysDir, out.name), overwrite = true)
-                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
+                out.copyTo(java.io.File(dir, out.name), overwrite = true)
+                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(dir, "nand.bin"), overwrite = true)
             }
             if (out.parentFile?.name == "ds_pack" || out.parentFile?.name == "dsi_pack") {
-                out.copyTo(java.io.File(sysDir, out.name), overwrite = true)
-                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(sysDir, "nand.bin"), overwrite = true)
+                out.copyTo(java.io.File(dir, out.name), overwrite = true)
+                if (out.name == "dsi_nand.bin") out.copyTo(java.io.File(dir, "nand.bin"), overwrite = true)
             }
             try {
                 val backupDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PrettaDS/system").apply { mkdirs() }
@@ -259,7 +259,7 @@ object PrettaBiosManager {
 
     fun repairMisclassifiedBiosInDir(sysDir: java.io.File) {
         try {
-            val nand = java.io.File(sysDir, "nand.bin")
+            val nand = java.io.File(dir, "nand.bin")
             val dsiNand = java.io.File(sysDir, "dsi_nand.bin")
             if (nand.exists() && nand.length() >= 200_000_000L && !dsiNand.exists()) {
                 nand.copyTo(dsiNand, overwrite = true)
