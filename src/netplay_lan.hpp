@@ -40,6 +40,7 @@ public:
     int mySlot = 0;
     int activeProtocol = 0;
     uint32_t frameCounter = 0;
+    uint32_t localRomHash = 0;
     std::string status = "Offline (1 Jugador)";
 
     bool trafficLawEnabled = true;
