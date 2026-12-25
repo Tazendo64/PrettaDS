@@ -6,6 +6,7 @@
 #include <vector>
 #include <iostream>
 #include <filesystem>
+#include <fstream>
 #include "libretro_loader.hpp"
 #include "console_services.hpp"
 #include "netplay_lan.hpp"
@@ -24,6 +25,7 @@ int main(int argc, char** argv) {
     fs::create_directories("test_env/saves");
     fs::create_directories("test_env/amiibo");
     fs::create_directories("test_env/mii");
+    fs::create_directories("test_env/sysdata");
 
     // 1. Test ConsoleServices (BIOS, Amiibo, Mii, Solar)
     ConsoleServices cs;
@@ -61,8 +63,33 @@ int main(int argc, char** argv) {
     }
     CHECK(crashCheck, "Robustness: No crash on invalid inputs");
 
+    // 5. Test Slot-2 GBA Binding
+    core.saveDir = "test_env/saves";
+    bool slot2Success = core.LoadGameSpecial("test.nds", "test.gba");
+    CHECK(core.slot2GbaPath == "test.gba" && !core.slot2SavPath.empty(), "Slot-2 GBA binding verification");
+
+    // 6. Test Save Migration (with .bak creation)
+    std::ofstream("test_env/saves/source.sav") << "data";
+    bool migSuccess = cs.MigrateSaveFile("test_env/saves/source.sav", "test_env/saves/dest.sav");
+    std::ofstream("test_env/saves/source.sav") << "new_data";
+    bool migBackup = cs.MigrateSaveFile("test_env/saves/source.sav", "test_env/saves/dest.sav");
+    CHECK(migSuccess && fs::exists("test_env/saves/dest.sav.bak"), "Save migration and .bak creation");
+
+    // 7. Test ROM/BIOS Validation (HLE vs Real)
+    core.ValidateBios("test_env/sysdata");
+    bool hleActive = (core.config.mode == LibretroCore::BiosMode::HLE);
+    // Create dummy bios to trigger REAL mode
+    for(auto const& [name, size] : core.config.requiredBios) {
+        std::ofstream(fs::path("test_env/sysdata") / name, std::ios::binary).put(0);
+    }
+    core.ValidateBios("test_env/sysdata");
+    bool realActive = (core.config.mode == LibretroCore::BiosMode::REAL);
+    CHECK(hleActive && realActive, "BIOS mode switching (HLE/REAL)");
+
     // Cleanup
     fs::remove_all("test_env");
+    fs::remove("test.nds");
+    fs::remove("test.gba");
 
     std::printf("--- Result: %d passed, %d failed ---\n", pass, fail);
     return fail ? 1 : 0;
