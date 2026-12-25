@@ -82,6 +82,7 @@ public:
     void (*retro_set_input_state)(retro_input_state_t) = nullptr;
     void (*retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
     bool (*retro_load_game)(const struct retro_game_info*) = nullptr;
+    bool (*retro_load_game_special)(unsigned, const struct retro_game_info*, size_t) = nullptr;
     void (*retro_unload_game)(void) = nullptr;
     void (*retro_run)(void) = nullptr;
     void* (*retro_get_memory_data)(unsigned) = nullptr;
@@ -90,9 +91,7 @@ public:
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
 
     static bool EnvironmentCallback(unsigned cmd, void* data) {
-        if (cmd == 1) { // RETRO_ENVIRONMENT_SET_VARIABLES
-            return true;
-        }
+        if (cmd == 1) return true;
         return false;
     }
 
@@ -115,31 +114,15 @@ public:
         return true;
     }
 
-    bool SaveState(int slot) { return false; }
-    bool LoadState(int slot) { return false; }
-    bool RunFrameSafe() { if (retro_run) { retro_run(); return true; } return false; }
-    bool CaptureRawState(std::vector<uint8_t>& st) { return false; }
-
     void ClearCoreSymbols() {
         retro_init = nullptr; retro_deinit = nullptr; retro_set_environment = nullptr;
         retro_set_video_refresh = nullptr; retro_set_audio_sample = nullptr;
         retro_set_audio_sample_batch = nullptr; retro_set_input_poll = nullptr;
         retro_set_input_state = nullptr; retro_get_system_av_info = nullptr;
-        retro_load_game = nullptr; retro_unload_game = nullptr; retro_run = nullptr;
+        retro_load_game = nullptr; retro_load_game_special = nullptr;
+        retro_unload_game = nullptr; retro_run = nullptr;
         retro_get_memory_data = nullptr; retro_get_memory_size = nullptr;
         retro_serialize = nullptr; retro_unserialize = nullptr;
-    }
-
-    bool SaveSRAM() {
-        std::lock_guard<std::recursive_mutex> lock(coreMtx);
-        if (!gameRunning || !retro_get_memory_data || !retro_get_memory_size) return false;
-        void* d = retro_get_memory_data(0);
-        size_t sz = retro_get_memory_size(0);
-        if (!d || sz == 0) return false;
-        try {
-            std::ofstream o(saveDir + "/" + currentRomStem + ".sav", std::ios::binary);
-            return o.is_open() && (o.write((const char*)d, sz), true);
-        } catch (...) { return false; }
     }
 
     bool LoadCoreAndRom(const std::string& corePath, const std::string& romPath, std::string& err) {
@@ -150,16 +133,15 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment" };
-        for(int i=0; i<8; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment" };
+        for(int i=0; i<9; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         
         retro_init();
         if (!romPath.empty()) {
-            if (!fs::exists(romPath)) return false;
             retro_game_info info = { romPath.c_str(), nullptr, 0, nullptr };
             if (!retro_load_game(&info)) return false;
         }
@@ -168,9 +150,20 @@ public:
     }
 
     bool LoadGameSpecial(const std::string& dsRom, const std::string& gbaRom) {
+        std::string err;
+        std::string corePath = coresDir + "/melonDS_libretro.so";
+        if (!fs::exists(corePath)) corePath = "melonDS_libretro.so";
+        
+        if (!LoadCoreAndRom(corePath, dsRom, err)) return false;
+        
         slot2GbaPath = gbaRom;
         slot2SavPath = saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav";
-        return LoadCoreAndRom("melonDS_libretro.so", dsRom, *new std::string());
+        
+        if (retro_load_game_special) {
+            retro_game_info info[2] = { {dsRom.c_str(), nullptr, 0, nullptr}, {gbaRom.c_str(), nullptr, 0, nullptr} };
+            return retro_load_game_special(0x2, info, 2);
+        }
+        return true;
     }
 
     void Unload() {
@@ -185,4 +178,5 @@ public:
     }
 
     static inline std::string saveDir;
+    static inline std::string coresDir;
 };
