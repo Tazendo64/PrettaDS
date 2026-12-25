@@ -121,6 +121,37 @@ public:
         }
     }
 
+    static void VideoRefreshCallback(const void* data, unsigned width, unsigned height, size_t pitch) {
+        if (!data || width == 0 || height == 0) return;
+        texW = width; texH = height;
+        frameBuffer.resize(width * height);
+
+        if (pixelFormat == 2) { // RGB565 to XRGB8888
+            const uint16_t* src = (const uint16_t*)data;
+            for (unsigned i = 0; i < width * height; ++i) {
+                uint16_t p = src[i];
+                uint8_t r = ((p >> 11) & 0x1F) << 3;
+                uint8_t g = ((p >> 5) & 0x3F) << 2;
+                uint8_t b = (p & 0x1F) << 3;
+                frameBuffer[i] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+            }
+        } else {
+            memcpy(frameBuffer.data(), data, width * height * 4);
+        }
+
+        if (videoTex == 0) {
+            glGenTextures(1, &videoTex);
+            glBindTexture(GL_TEXTURE_2D, videoTex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, videoTex);
+        }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
+    }
+
     bool ValidateBios(const std::string& sysDir) {
         fs::create_directories(sysDir);
         bool allPresent = true;
@@ -170,12 +201,13 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment" };
-        for(int i=0; i<9; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh" };
+        for(int i=0; i<10; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
+        if (retro_set_video_refresh) retro_set_video_refresh(VideoRefreshCallback);
         
         retro_init();
         if (!romPath.empty()) {
