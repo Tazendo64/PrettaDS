@@ -11,6 +11,7 @@
 #include <vector>
 #include <fstream>
 #include <filesystem>
+#include <map>
 
 namespace fs = std::filesystem;
 
@@ -33,6 +34,15 @@ public:
     std::recursive_mutex coreMtx;
     std::atomic<bool> transitioning{false};
     
+    struct SystemConfig {
+        std::string biosPath;
+        std::string slot2Path;
+        bool useHLE = true;
+        std::map<std::string, size_t> requiredBios = {
+            {"bios7.bin", 16384}, {"bios9.bin", 4096}, {"firmware.bin", 524288}, {"gba_bios.bin", 16384}
+        };
+    } config;
+
     void (*retro_init)(void) = nullptr;
     void (*retro_deinit)(void) = nullptr;
     void (*retro_set_environment)(retro_environment_t) = nullptr;
@@ -49,6 +59,15 @@ public:
     size_t (*retro_get_memory_size)(unsigned) = nullptr;
     bool (*retro_serialize)(void*, size_t) = nullptr;
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
+
+    bool ValidateBios(const std::string& sysDir) {
+        for (auto const& [name, size] : config.requiredBios) {
+            fs::path p = fs::path(sysDir) / name;
+            if (fs::exists(p) && fs::file_size(p) == size) continue;
+            if (!config.useHLE) return false;
+        }
+        return true;
+    }
 
     void ClearCoreSymbols() {
         retro_init = nullptr; retro_deinit = nullptr; retro_set_environment = nullptr;
@@ -80,17 +99,17 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        #define SYM(n) *(void**)(&n) = DynSym(handle, #n)
-        SYM(retro_init); SYM(retro_load_game); SYM(retro_run); SYM(retro_get_memory_data);
-        // ... (other symbols)
-        #undef SYM
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit" };
+        for(int i=0; i<7; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
         
         retro_init();
         if (!romPath.empty()) {
             if (!fs::exists(romPath)) return false;
-            // ... (load game logic)
+            retro_game_info info = { romPath.c_str(), nullptr, 0, nullptr };
+            if (!retro_load_game(&info)) return false;
         }
         gameRunning = true;
         return true;
