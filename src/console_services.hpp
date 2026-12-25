@@ -1,23 +1,19 @@
 #pragma once
 #include "platform_compat.hpp"
 #include <SDL.h>
-
-
-
-
-
 #include <string>
 #include <vector>
 #include <fstream>
 #include <filesystem>
 #include <cstring>
 #include <cstdlib>
+#include <algorithm>
 
 namespace fs = std::filesystem;
 
 struct ConsoleServices {
-        std::string migrateStatus = "Migracion Wi-Fi lista";
-        std::string transferStatus = "Transferencia local lista (sav/states)";
+    std::string migrateStatus = "Migracion Wi-Fi lista";
+    std::string transferStatus = "Transferencia local lista (sav/states)";
 
     bool ExportTransferPackage(const std::string& baseDir, const std::string& romFileName) {
         if (romFileName.empty()) { transferStatus = "Selecciona una ROM para exportar."; return false; }
@@ -33,9 +29,7 @@ struct ConsoleServices {
             fs::copy_file(src, outDir / src.filename(), fs::copy_options::overwrite_existing, ec);
             if (!ec) copied++;
         };
-        // save RAM
         copyIf(fs::path(baseDir) / "saves" / (stem + ".sav"));
-        // save states and common variants
         fs::path saves = fs::path(baseDir) / "saves";
         if (fs::exists(saves)) {
             for (const auto& e : fs::directory_iterator(saves)) {
@@ -46,7 +40,6 @@ struct ConsoleServices {
                 }
             }
         }
-        // manifest
         std::ofstream m(outDir / "manifest.txt", std::ios::binary);
         m << "prettads_transfer_v1\n";
         m << "rom=" << romFileName << "\n";
@@ -175,7 +168,8 @@ struct ConsoleServices {
     std::vector<std::string> amiiboFiles;
     std::string activeAmiibo = "Ningun Amiibo";
     std::vector<uint8_t> amiiboData;
-        std::string amiiboStatus = "Lector NFC listo";
+    std::string amiiboStatus = "Lector NFC listo";
+
     int ImportFromAndroidDownloads(const std::string& baseDir) {
         fs::create_directories(baseDir + "/amiibo");
         int count = 0;
@@ -203,7 +197,6 @@ struct ConsoleServices {
     }
 
     bool nfcTagPresent = false;
-
     char miiNickname[24] = "Jugador";
     int consoleRegion = 1;
     int birthdayMonth = 1, birthdayDay = 1;
@@ -216,6 +209,12 @@ struct ConsoleServices {
     std::string activeMedia = "Ninguno";
     SDL_AudioDeviceID musicDev = 0;
     bool isPlayingMusic = false;
+
+    void UpdateSolarLevel(int value) {
+        solarLevel = std::clamp(value, 0, 100);
+    }
+
+    int GetSolarLevel() const { return solarLevel; }
 
     void RefreshAll(const std::string& baseDir) {
         amiiboFiles.clear();
@@ -245,12 +244,16 @@ struct ConsoleServices {
         for (char& ch : safeName) if (ch == ' ' || ch == '/') ch = '_';
         std::string fullPath = baseDir + "/amiibo/" + safeName + ".bin";
 
+        // NTAG215 structure: 540 bytes
         std::vector<uint8_t> bin(540, 0x00);
-        bin[0] = 0x04; bin[1] = 0x1A; bin[2] = 0x2B; bin[3] = 0x3C;
-        bin[84] = (uint8_t)std::strtoul(hexId.substr(0, 2).c_str(), nullptr, 16);
-        bin[85] = (uint8_t)std::strtoul(hexId.substr(2, 2).c_str(), nullptr, 16);
-        bin[86] = (uint8_t)std::strtoul(hexId.substr(12, 2).c_str(), nullptr, 16);
-        bin[87] = (uint8_t)std::strtoul(hexId.substr(14, 2).c_str(), nullptr, 16);
+        // Capability Container (CC)
+        bin[12] = 0xE1; bin[13] = 0x10; bin[14] = 0x6D; bin[15] = 0x00;
+        // UID simulation
+        bin[0] = 0x04; bin[1] = (uint8_t)std::strtoul(hexId.substr(0, 2).c_str(), nullptr, 16);
+        bin[2] = (uint8_t)std::strtoul(hexId.substr(2, 2).c_str(), nullptr, 16);
+        bin[3] = 0x00; // BCC
+        bin[4] = (uint8_t)std::strtoul(hexId.substr(12, 2).c_str(), nullptr, 16);
+        bin[5] = (uint8_t)std::strtoul(hexId.substr(14, 2).c_str(), nullptr, 16);
 
         std::ofstream out(fullPath, std::ios::binary);
         if (!out) return false;
@@ -270,6 +273,20 @@ struct ConsoleServices {
             out.write((char*)&birthdayDay, sizeof(int));
             miiStatus = "Mii '" + std::string(miiNickname) + "' guardado en ~/PrettaDS/mii";
         }
+    }
+
+    bool LoadMiiProfile(const std::string& baseDir) {
+        std::ifstream in(baseDir + "/mii/PrettaDS_MiiProfile.dat", std::ios::binary);
+        if (!in) return false;
+        char magic[8];
+        in.read(magic, 8);
+        if (std::string(magic, 8) != "MEMU_MII") return false;
+        in.read(miiNickname, sizeof(miiNickname));
+        in.read((char*)&consoleRegion, sizeof(int));
+        in.read((char*)&birthdayMonth, sizeof(int));
+        in.read((char*)&birthdayDay, sizeof(int));
+        miiStatus = "Mii '" + std::string(miiNickname) + "' cargado.";
+        return true;
     }
 
     void PlayWavMedia(const std::string& fullPath, const std::string& name) {
@@ -318,7 +335,7 @@ struct ConsoleServices {
         return (bodyPos != std::string::npos) ? resp.substr(bodyPos + 4) : "";
     }
 
-        std::string spotpassNews = "SpotPass en espera";
+    std::string spotpassNews = "SpotPass en espera";
     bool SyncSpotPassNews(const char* host, int port = 8080) {
         std::string body = HttpGet(host, port, "/api/spotpass/news");
         if (body.empty()) { spotpassNews = "SpotPass sin conexion al host"; return false; }
