@@ -25,6 +25,7 @@ typedef void (*retro_audio_sample_t)(int16_t left, int16_t right);
 typedef size_t (*retro_audio_sample_batch_t)(const int16_t* data, size_t frames);
 typedef void (*retro_input_poll_t)(void);
 typedef int16_t (*retro_input_state_t)(unsigned port, unsigned device, unsigned index, unsigned id);
+typedef void (*retro_set_audio_sample_batch_t)(retro_audio_sample_batch_t);
 
 class LibretroCore {
 public:
@@ -81,7 +82,7 @@ public:
     void (*retro_set_environment)(retro_environment_t) = nullptr;
     void (*retro_set_video_refresh)(retro_video_refresh_t) = nullptr;
     void (*retro_set_audio_sample)(retro_audio_sample_t) = nullptr;
-    retro_audio_sample_batch_t retro_set_audio_sample_batch = nullptr;
+    retro_set_audio_sample_batch_t retro_set_audio_sample_batch = nullptr;
     void (*retro_set_input_poll)(retro_input_poll_t) = nullptr;
     void (*retro_set_input_state)(retro_input_state_t) = nullptr;
     void (*retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
@@ -234,7 +235,6 @@ public:
         want.channels = 2;
         audioDev = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
         if (audioDev != 0) {
-            SDL_SetAudioDeviceGain(audioDev, 0.75f);
             SDL_PauseAudioDevice(audioDev, 0);
         }
 
