@@ -101,13 +101,7 @@ public:
         for (auto const& [name, size] : config.requiredBios) {
             fs::path p = fs::path(sysDir) / name;
             if (!(fs::exists(p) && fs::file_size(p) == size)) {
-                if (name == "firmware.bin") {
-                    std::ofstream f(p, std::ios::binary);
-                    std::vector<uint8_t> dummy(size, 0xFF);
-                    f.write((char*)dummy.data(), size);
-                } else {
-                    allPresent = false;
-                }
+                allPresent = false;
             }
         }
         config.mode = allPresent ? BiosMode::REAL : BiosMode::HLE;
@@ -167,14 +161,14 @@ public:
     }
 
     bool LoadGameSpecial(const std::string& dsRom, const std::string& gbaRom) {
+        slot2GbaPath = gbaRom;
+        slot2SavPath = saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav";
+        
         std::string err;
         std::string corePath = coresDir + "/melonDS_libretro.so";
         if (!fs::exists(corePath)) corePath = "melonDS_libretro.so";
         
         if (!LoadCoreAndRom(corePath, dsRom, err)) return false;
-        
-        slot2GbaPath = gbaRom;
-        slot2SavPath = saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav";
         
         if (retro_load_game_special) {
             retro_game_info info[2] = { {dsRom.c_str(), nullptr, 0, nullptr}, {gbaRom.c_str(), nullptr, 0, nullptr} };
