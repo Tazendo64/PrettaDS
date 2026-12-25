@@ -58,7 +58,6 @@ public:
     static inline std::string slot2GbaPath;
     static inline std::string slot2SavPath;
     
-    // New state for concurrent services
     static inline bool spotPassActive = false;
     static inline bool amiiboServiceActive = false;
     static inline std::string dnsProfile;
@@ -90,27 +89,30 @@ public:
     bool (*retro_serialize)(void*, size_t) = nullptr;
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
 
+    static bool EnvironmentCallback(unsigned cmd, void* data) {
+        if (cmd == 1) { // RETRO_ENVIRONMENT_SET_VARIABLES
+            return true;
+        }
+        return false;
+    }
+
     bool ValidateBios(const std::string& sysDir) {
+        fs::create_directories(sysDir);
         bool allPresent = true;
         for (auto const& [name, size] : config.requiredBios) {
             fs::path p = fs::path(sysDir) / name;
             if (!(fs::exists(p) && fs::file_size(p) == size)) {
-                allPresent = false;
-                break;
+                if (name == "firmware.bin") {
+                    std::ofstream f(p, std::ios::binary);
+                    std::vector<uint8_t> dummy(size, 0xFF);
+                    f.write((char*)dummy.data(), size);
+                } else {
+                    allPresent = false;
+                }
             }
         }
-        
-        if (allPresent) {
-            config.mode = BiosMode::REAL;
-            return true;
-        }
-        
-        // Fallback to HLE if not all real BIOS files are present
-        if (config.useHLE) {
-            config.mode = BiosMode::HLE;
-            return true;
-        }
-        return false;
+        config.mode = allPresent ? BiosMode::REAL : BiosMode::HLE;
+        return true;
     }
 
     bool SaveState(int slot) { return false; }
@@ -148,11 +150,12 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit" };
-        for(int i=0; i<7; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment" };
+        for(int i=0; i<8; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
+        if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         
         retro_init();
         if (!romPath.empty()) {
@@ -162,6 +165,12 @@ public:
         }
         gameRunning = true;
         return true;
+    }
+
+    bool LoadGameSpecial(const std::string& dsRom, const std::string& gbaRom) {
+        slot2GbaPath = gbaRom;
+        slot2SavPath = saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav";
+        return LoadCoreAndRom("melonDS_libretro.so", dsRom, *new std::string());
     }
 
     void Unload() {

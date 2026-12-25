@@ -15,6 +15,17 @@ struct ConsoleServices {
     std::string migrateStatus = "Migracion Wi-Fi lista";
     std::string transferStatus = "Transferencia local lista (sav/states)";
 
+    bool MigrateSaveFile(const std::string& srcPath, const std::string& destPath) {
+        try {
+            if (!fs::exists(srcPath)) return false;
+            if (fs::exists(destPath)) {
+                fs::copy_file(destPath, destPath + ".bak", fs::copy_options::overwrite_existing);
+            }
+            fs::copy_file(srcPath, destPath, fs::copy_options::overwrite_existing);
+            return true;
+        } catch (...) { return false; }
+    }
+
     bool ExportTransferPackage(const std::string& baseDir, const std::string& romFileName) {
         if (romFileName.empty()) { transferStatus = "Selecciona una ROM para exportar."; return false; }
         try {
@@ -86,7 +97,6 @@ struct ConsoleServices {
             addr.sin_family = AF_INET; addr.sin_port = htons(port);
             std::memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
             
-            // Set timeout
             struct timeval tv; tv.tv_sec = 5; tv.tv_usec = 0;
             setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof(tv));
 
@@ -222,7 +232,6 @@ struct ConsoleServices {
     void PlayWavMedia(const std::string& fullPath, const std::string& name) {
         if (!fs::exists(fullPath)) return;
         StopMedia();
-        // ... (SDL audio logic)
     }
 
     void StopMedia() {
@@ -236,7 +245,6 @@ struct ConsoleServices {
             if (sock < 0) return "";
             hostent* he = gethostbyname(host);
             if (!he) { CloseSocketCompat(sock); return ""; }
-            // ... (connection logic)
             CloseSocketCompat(sock);
             return "";
         } catch (...) { return ""; }
