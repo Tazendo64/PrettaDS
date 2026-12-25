@@ -24,6 +24,8 @@ public:
     int sock = -1;
     NetMode mode = NetMode::Offline;
     bool antiDropEnabled = true;
+    bool verifiedMode = false;
+    uint32_t localRomHash = 0;
     std::chrono::steady_clock::time_point lastPacketTime;
     sockaddr_in hostAddr{};
 
@@ -81,7 +83,6 @@ public:
         if (mode != NetMode::ClientLAN || !antiDropEnabled) return;
         auto now = std::chrono::steady_clock::now();
         if (std::chrono::duration_cast<std::chrono::seconds>(now - lastPacketTime).count() > 5) {
-            // Attempt reconnection logic
             lastPacketTime = now;
         }
     }
@@ -96,7 +97,6 @@ public:
         if (bytes == sizeof(pkt)) {
             if (pkt.magic == 0x4D454D34) {
                 lastPacketTime = std::chrono::steady_clock::now();
-                // Process packet logic here
             }
         }
     }

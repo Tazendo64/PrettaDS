@@ -34,6 +34,14 @@ public:
     std::recursive_mutex coreMtx;
     std::atomic<bool> transitioning{false};
     
+    static inline float hdScaleFactor = 1.0f;
+    static inline std::map<int, int> keyMap;
+    static inline bool virtualButtons[16] = {false};
+    static inline bool touchPressed = false;
+    static inline int16_t touchX = 0, touchY = 0;
+    static inline void* frameBuffer = nullptr;
+    static inline int texW = 0, texH = 0;
+
     struct SystemConfig {
         std::string biosPath;
         std::string slot2Path;
@@ -68,6 +76,9 @@ public:
         }
         return true;
     }
+
+    bool SaveState(int slot) { return false; }
+    bool LoadState(int slot) { return false; }
 
     void ClearCoreSymbols() {
         retro_init = nullptr; retro_deinit = nullptr; retro_set_environment = nullptr;
