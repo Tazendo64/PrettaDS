@@ -136,7 +136,8 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
             PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
             PrettaCoreBridge.nativeSetMicBlow(false)
-        var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
+        val finalRom = if (effectiveRomPath.isNotBlank()) effectiveRomPath else rPath
+            var ok = PrettaCoreBridge.nativeLoadGame(coreSo, finalRom, sysDir, savDir, consoleTag)
             if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
                 val alt = File(applicationInfo.nativeLibraryDir, "libdesmume_libretro_android.so").absolutePath
                 if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)

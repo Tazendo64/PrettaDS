@@ -267,7 +267,7 @@ int main(int argc, char* argv[]) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.FontGlobalScale = 1.35f;
-    ImGui::StyleColorsDark();
+    ImGui::StyleColorsDark(); ImGui::GetIO().FontGlobalScale = 1.85f; ImGui::GetStyle().ScaleAllSizes(1.4f); ImGui::GetIO().FontGlobalScale = 1.85f; ImGui::GetStyle().ScaleAllSizes(1.4f);
     ApplyPrettaModernTheme();
     ApplyPrettaMascotColors();
     SetPrettaWindowIcon(window);
