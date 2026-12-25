@@ -28,6 +28,8 @@ typedef int16_t (*retro_input_state_t)(unsigned port, unsigned device, unsigned 
 
 class LibretroCore {
 public:
+    enum class BiosMode { HLE, REAL, MIXED };
+
     void* handle = nullptr;
     bool loaded = false, gameRunning = false;
     std::string currentRomStem;
@@ -55,11 +57,17 @@ public:
     static inline bool dualSlotMultiplayer = false;
     static inline std::string slot2GbaPath;
     static inline std::string slot2SavPath;
+    
+    // New state for concurrent services
+    static inline bool spotPassActive = false;
+    static inline bool amiiboServiceActive = false;
+    static inline std::string dnsProfile;
 
     struct SystemConfig {
         std::string biosPath;
         std::string slot2Path;
         bool useHLE = true;
+        BiosMode mode = BiosMode::HLE;
         std::map<std::string, size_t> requiredBios = {
             {"bios7.bin", 16384}, {"bios9.bin", 4096}, {"firmware.bin", 524288}, {"gba_bios.bin", 16384}
         };
@@ -83,12 +91,26 @@ public:
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
 
     bool ValidateBios(const std::string& sysDir) {
+        bool allPresent = true;
         for (auto const& [name, size] : config.requiredBios) {
             fs::path p = fs::path(sysDir) / name;
-            if (fs::exists(p) && fs::file_size(p) == size) continue;
-            if (!config.useHLE) return false;
+            if (!(fs::exists(p) && fs::file_size(p) == size)) {
+                allPresent = false;
+                break;
+            }
         }
-        return true;
+        
+        if (allPresent) {
+            config.mode = BiosMode::REAL;
+            return true;
+        }
+        
+        // Fallback to HLE if not all real BIOS files are present
+        if (config.useHLE) {
+            config.mode = BiosMode::HLE;
+            return true;
+        }
+        return false;
     }
 
     bool SaveState(int slot) { return false; }
