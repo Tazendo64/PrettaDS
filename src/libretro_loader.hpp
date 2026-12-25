@@ -39,7 +39,7 @@ public:
     static inline bool virtualButtons[16] = {false};
     static inline bool touchPressed = false;
     static inline int16_t touchX = 0, touchY = 0;
-    static inline void* frameBuffer = nullptr;
+    static inline std::vector<uint32_t> frameBuffer;
     static inline int texW = 0, texH = 0;
 
     struct SystemConfig {

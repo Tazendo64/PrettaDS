@@ -26,6 +26,10 @@ public:
     bool antiDropEnabled = true;
     bool verifiedMode = false;
     uint32_t localRomHash = 0;
+    std::string sessionToken;
+    bool sessionKicked = false;
+    bool sessionVerified = false;
+    std::string securityStatus;
     std::chrono::steady_clock::time_point lastPacketTime;
     sockaddr_in hostAddr{};
 
@@ -71,11 +75,11 @@ public:
         }
     }
 
-    void SendInputs(uint32_t inputs, uint8_t slot) {
+    void SendInputs(uint32_t inputs, int slot) {
         if (mode == NetMode::Offline || sock < 0) return;
         NetPacket pkt;
         pkt.inputs = inputs;
-        pkt.playerSlot = slot;
+        pkt.playerSlot = (uint8_t)slot;
         sendto(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&hostAddr, sizeof(hostAddr));
     }
 
