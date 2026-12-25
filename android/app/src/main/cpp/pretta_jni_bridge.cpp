@@ -511,11 +511,11 @@ static bool cb_environment(unsigned cmd, void* data) {
 
             // --- melonDS / melonDS DS (NDS/DSi) ---
             if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
-            if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "dsi" : "ds"; return true; }
-            if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = "native"; return true; }
+            if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "DSi" : "DS"; return true; }
+            if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "Native" : "Built-in"; return true; }
             if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
                 // Boot firmware/BIOS when requested or when DS system files are present.
-                var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "native" : "direct";
+                var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "Native" : "Direct";
                 return true;
             }
             if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
@@ -1077,7 +1077,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     g_saveDir = saveDir ? saveDir : "";
     setenv("PRETTADS_SAVE_DIR", g_saveDir.c_str(), 1);
     g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
-    g_bootBiosOnly = (romStr.rfind("BIOS_BOOT_", 0) == 0);
+    g_bootBiosOnly = (romStr.rfind("BIOS_BOOT", 0) == 0);
     if (g_bootBiosOnly) {
         if (romStr == "BIOS_BOOT_GBA") g_consoleMode = "GBA";
         else if (romStr == "BIOS_BOOT_DSI") g_consoleMode = "DSi";
@@ -1233,10 +1233,30 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         if (!missing.empty()) g_lastError = std::string("Faltan en system/: ") + missing;
     }
     if (g_bootBiosOnly) {
-        std::vector<uint8_t> nLogo(156, 0), gBios;
-        if (readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536) && gBios.size() >= 0xA0) {
-            for (int i = 0; i < 156; i++) nLogo[i] = gBios[4 + i];
-        }
+        static const uint8_t kNintendoLogo[156] = {
+            0x24,0xFF,0xAE,0x51,0x69,0x9A,0xA2,0x21,0x3D,0x84,0x82,0x0A,0x84,0xE4,0x09,0xAD,0x11,0x24,0x8B,0x98,0xC0,0x81,0x7F,0x21,
+            0xA3,0x52,0xBE,0x19,0x93,0x09,0xCE,0x20,0x10,0x46,0x4A,0x4A,0xF8,0x27,0x31,0xEC,0x58,0xC7,0xE8,0x33,0x82,0xE3,0xCE,0xBF,
+            0x85,0xF4,0xDF,0x94,0xCE,0x4B,0x09,0xC1,0x94,0x56,0x8A,0xC0,0x13,0x72,0xA7,0xFC,0x9F,0x84,0x4D,0x73,0xA3,0xCA,0x9A,0x61,
+            0x58,0x97,0xA3,0x27,0xFC,0x03,0x98,0x76,0x23,0x1D,0xC7,0x61,0x03,0x04,0xAE,0x56,0xBF,0x38,0x84,0x00,0x40,0xA7,0x0E,0xFD,
+            0xFF,0x52,0xFE,0x03,0x6F,0x95,0x30,0xF1,0x97,0xFB,0xC0,0x85,0x60,0xD6,0x80,0x25,0xA9,0x63,0xBE,0x03,0x01,0x4E,0x38,0xE2,
+            0xF9,0xA2,0x34,0xFF,0xBB,0x3E,0x03,0x44,0x78,0x00,0x90,0xCB,0x88,0x11,0x3A,0x94,0x65,0xC0,0x7C,0x63,0x87,0xF0,0x3C,0xAF,
+            0xD6,0x25,0xE4,0x8B,0x38,0x0A,0xAC,0x72,0x21,0xD4,0xF8,0x07 };
+        std::vector<uint8_t> nLogo(kNintendoLogo, kNintendoLogo + 156), gBios;
+        readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536);
+        // Cartucho GBA minimo valido (logo + checksum + bucle infinito): mGBA no admite retro_load_game(NULL)
+        auto makeGbaStub = [&]() -> std::vector<uint8_t> {
+            std::vector<uint8_t> r(0x1000, 0);
+            r[0] = 0x2E; r[1] = 0x00; r[2] = 0x00; r[3] = 0xEA;            // b 0xC0
+            for (int i = 0; i < 156; i++) r[4 + i] = nLogo[i];
+            memcpy(&r[0xA0], "PRETTADS", 8);
+            memcpy(&r[0xAC], "PRTA", 4);
+            memcpy(&r[0xB0], "01", 2);
+            r[0xB2] = 0x96;
+            int sum = 0; for (int i = 0xA0; i <= 0xBC; i++) sum += r[i];
+            r[0xBD] = (uint8_t)(-(sum + 0x19));
+            r[0xC0] = 0xFE; r[0xC1] = 0xFF; r[0xC2] = 0xFF; r[0xC3] = 0xEA; // b .
+            return r;
+        };
         auto ndsCrc16 = [](const uint8_t* d, int len) -> uint16_t {
             uint16_t crc = 0xFFFF;
             const uint16_t val[8] = {0xC0C1, 0xC181, 0xC301, 0xC601, 0xCC01, 0xD801, 0xF001, 0xA001};
@@ -1268,7 +1288,13 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     mkdir((g_saveDir + "/Citra/nand").c_str(), 0777);
     mkdir((g_saveDir + "/melonDS").c_str(), 0777);
     mkdir((g_saveDir + "/mGBA").c_str(), 0777);
-            ok = p_retro_load_game(nullptr);
+            {
+                std::vector<uint8_t> gstub = makeGbaStub();
+                std::string gsp = g_saveDir + "/_boot_gba.gba";
+                if (FILE* gf = fopen(gsp.c_str(), "wb")) { fwrite(gstub.data(), 1, gstub.size(), gf); fclose(gf); }
+                retro_game_info gi{gsp.c_str(), gstub.data(), gstub.size(), nullptr};
+                ok = p_retro_load_game(&gi);
+            }
                 if (!ok) {
                     g_lastError = "mGBA no pudo arrancar la BIOS de GBA (verifica gba_bios.bin en system/)";
                 }
@@ -1351,7 +1377,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                 }
                 if (!ok) g_lastError = isDsi ? "melonDS DS no pudo iniciar el firmware DSi (revisa dsi_bios7/9, dsi_firmware.bin y dsi_nand.bin reales en system/)" : "melonDS DS no pudo iniciar el firmware DS (revisa bios7.bin, bios9.bin y firmware.bin en system/)";
             } else {
-                g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
+                if (g_lastError.empty()) g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
             }
         }
     } else {

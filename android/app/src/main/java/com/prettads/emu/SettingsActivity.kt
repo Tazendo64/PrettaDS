@@ -198,7 +198,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN ORIGINAL DE DS", "ABRIR DS") {
             startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                putExtra("rom_title", "NINTENDO DS BIOS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", "BIOS_BOOT")
+                putExtra("rom_title", "NINTENDO DS BIOS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", "BIOS_BOOT_MODE")
             })
         }
         actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN Y DSIWARE", "ABRIR DSi") {

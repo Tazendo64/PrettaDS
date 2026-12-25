@@ -127,7 +127,7 @@ class GamePlayActivity : AppCompatActivity() {
             val dnsIdx = PrettaStore.getInt(this, "dns_srv", 0).coerceIn(0, dnsIps.lastIndex)
             PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[dnsIdx])
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
-            val rPath = if (intentRomUri.startsWith("BIOS_BOOT_")) intentRomUri else (romFile?.absolutePath ?: "")
+            val rPath = if (intentRomUri.startsWith("BIOS_BOOT")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
             // Perfil individual por juego (escala 3D, nivel solar, SD) antes de cargar el nucleo
             val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)

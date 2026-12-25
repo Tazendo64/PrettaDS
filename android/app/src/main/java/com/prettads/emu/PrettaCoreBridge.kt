@@ -79,7 +79,7 @@ object PrettaCoreBridge {
     }
 
         fun prepareLocalRom(ctx: Context, uriStr: String, consoleTag: String): File? {
-        if (uriStr.startsWith("BIOS_BOOT_")) return File(uriStr)
+        if (uriStr.startsWith("BIOS_BOOT")) return File(uriStr)
         if (uriStr.startsWith("file://")) {
             val f = File(android.net.Uri.parse(uriStr).path ?: "")
             if (f.exists() && f.length() > 0L) return f
