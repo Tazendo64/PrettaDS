@@ -114,6 +114,11 @@ public:
         return true;
     }
 
+    bool SaveState(int slot) { return false; }
+    bool LoadState(int slot) { return false; }
+    bool RunFrameSafe() { if (retro_run) { retro_run(); return true; } return false; }
+    bool CaptureRawState(std::vector<uint8_t>& st) { return false; }
+
     void ClearCoreSymbols() {
         retro_init = nullptr; retro_deinit = nullptr; retro_set_environment = nullptr;
         retro_set_video_refresh = nullptr; retro_set_audio_sample = nullptr;
@@ -123,6 +128,18 @@ public:
         retro_unload_game = nullptr; retro_run = nullptr;
         retro_get_memory_data = nullptr; retro_get_memory_size = nullptr;
         retro_serialize = nullptr; retro_unserialize = nullptr;
+    }
+
+    bool SaveSRAM() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        if (!gameRunning || !retro_get_memory_data || !retro_get_memory_size) return false;
+        void* d = retro_get_memory_data(0);
+        size_t sz = retro_get_memory_size(0);
+        if (!d || sz == 0) return false;
+        try {
+            std::ofstream o(saveDir + "/" + currentRomStem + ".sav", std::ios::binary);
+            return o.is_open() && (o.write((const char*)d, sz), true);
+        } catch (...) { return false; }
     }
 
     bool LoadCoreAndRom(const std::string& corePath, const std::string& romPath, std::string& err) {
