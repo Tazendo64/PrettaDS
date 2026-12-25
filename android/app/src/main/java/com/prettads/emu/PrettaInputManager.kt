@@ -53,6 +53,8 @@ object PrettaInputManager {
         if (ay < -0.4f) m = m or BIT_UP; if (ay > 0.4f) m = m or BIT_DOWN
         hwMask = m; pushMask(); return true
     }
+    @JvmStatic fun getLiveMask(): Int = hwMask or wifiMask
+    @JvmStatic fun resetHwMask() { hwMask = 0; pushMask() }
     private fun pushMask() { try { PrettaCoreBridge.nativeSetPadMask(hwMask or wifiMask) } catch (_: Throwable) {} }
 
     private fun decodeKeys(k: Int): Int {
