@@ -83,6 +83,14 @@ public:
         sendto(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&hostAddr, sizeof(hostAddr));
     }
 
+    void SendInputs(uint16_t inputs, const char* roomCode) {
+        // Overload for specific protocol requirements
+    }
+
+    void ConnectRemote(const std::string& ip, int port, bool verified, const std::string& proto) {
+        // Placeholder for remote connection logic
+    }
+
     void TickAntiDrop() {
         if (mode != NetMode::ClientLAN || !antiDropEnabled) return;
         auto now = std::chrono::steady_clock::now();

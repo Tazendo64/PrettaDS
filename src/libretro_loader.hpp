@@ -42,6 +42,14 @@ public:
     static inline std::vector<uint32_t> frameBuffer;
     static inline int texW = 0, texH = 0;
 
+    static inline bool wifiEnabled = false;
+    static inline std::string g_regionStr;
+    static inline std::string dsProtocol;
+    static inline bool useDsiMode = false;
+    static inline std::string n3dsNetwork;
+    static inline std::string gbaProtocol;
+    static inline bool shutdownRevival = false;
+
     struct SystemConfig {
         std::string biosPath;
         std::string slot2Path;
@@ -79,6 +87,8 @@ public:
 
     bool SaveState(int slot) { return false; }
     bool LoadState(int slot) { return false; }
+    bool RunFrameSafe() { if (retro_run) { retro_run(); return true; } return false; }
+    bool CaptureRawState(std::vector<uint8_t>& st) { return false; }
 
     void ClearCoreSymbols() {
         retro_init = nullptr; retro_deinit = nullptr; retro_set_environment = nullptr;
