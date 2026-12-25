@@ -41,6 +41,7 @@ public:
     static inline int16_t touchX = 0, touchY = 0;
     static inline std::vector<uint32_t> frameBuffer;
     static inline int texW = 0, texH = 0;
+    static inline GLuint videoTex = 0;
 
     static inline bool wifiEnabled = false;
     static inline std::string g_regionStr;

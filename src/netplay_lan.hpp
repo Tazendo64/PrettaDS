@@ -67,6 +67,12 @@ public:
         return true;
     }
 
+    void StartHost(int port, int protoIdx) {
+        if (InitSocket(port)) {
+            mode = NetMode::HostLAN;
+        }
+    }
+
     void StartUniversalAP(int port) {
         if (InitSocket(port)) {
             mode = NetMode::HostLAN;
