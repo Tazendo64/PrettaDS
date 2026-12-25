@@ -46,6 +46,8 @@ public:
     static inline int texW = 0, texH = 0;
     static inline GLuint videoTex = 0;
 
+    static inline SDL_AudioStream* audioStream = nullptr;
+
     static inline bool wifiEnabled = false;
     static inline std::string g_regionStr;
     static inline std::string dsProtocol;
@@ -92,41 +94,37 @@ public:
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
 
     static inline std::string systemDir = "sysdata";
-    static inline unsigned pixelFormat = 0; // 0: 0RGB1555, 1: XRGB8888, 2: RGB565
+    static inline unsigned pixelFormat = 0;
 
     static bool EnvironmentCallback(unsigned cmd, void* data) {
         switch (cmd) {
-            case 3: // RETRO_ENVIRONMENT_GET_CAN_DUPE
-                *(bool*)data = true;
-                return true;
-            case 9: // RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY
-                *(const char**)data = systemDir.c_str();
-                return true;
-            case 10: // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
-                pixelFormat = *(unsigned*)data;
-                return true;
-            case 15: // RETRO_ENVIRONMENT_GET_VARIABLE
-            {
+            case 3: *(bool*)data = true; return true;
+            case 9: *(const char**)data = systemDir.c_str(); return true;
+            case 10: pixelFormat = *(unsigned*)data; return true;
+            case 15: {
                 struct retro_variable* var = (struct retro_variable*)data;
-                if (std::string(var->key) == "melonds_use_hle_bios") var->value = "enabled";
-                else if (std::string(var->key) == "mgba_use_bios") var->value = "OFF";
+                std::string key(var->key);
+                if (key == "melonds_use_hle_bios") var->value = "enabled";
+                else if (key == "melonds_threaded_rendering") var->value = "enabled";
+                else if (key == "citra_use_hw_renderer") var->value = "enabled";
+                else if (key == "citra_use_cpu_jit") var->value = "enabled";
                 else return false;
                 return true;
             }
-            case 31: // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
-                *(const char**)data = saveDir.c_str();
-                return true;
-            default:
-                return false;
+            case 31: *(const char**)data = saveDir.c_str(); return true;
+            default: return false;
         }
     }
 
     static void VideoRefreshCallback(const void* data, unsigned width, unsigned height, size_t pitch) {
         if (!data || width == 0 || height == 0) return;
-        texW = width; texH = height;
-        frameBuffer.resize(width * height);
+        if (width != texW || height != texH) {
+            texW = width; texH = height;
+            frameBuffer.resize(width * height);
+            if (videoTex) { glDeleteTextures(1, &videoTex); videoTex = 0; }
+        }
 
-        if (pixelFormat == 2) { // RGB565 to XRGB8888
+        if (pixelFormat == 2) {
             const uint16_t* src = (const uint16_t*)data;
             for (unsigned i = 0; i < width * height; ++i) {
                 uint16_t p = src[i];
@@ -144,12 +142,18 @@ public:
             glBindTexture(GL_TEXTURE_2D, videoTex);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
         } else {
             glBindTexture(GL_TEXTURE_2D, videoTex);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
         }
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
+    }
+
+    static void AudioSampleBatchCallback(const int16_t* data, size_t frames) {
+        if (!audioStream) return;
+        std::vector<int16_t> attenuated(frames * 2);
+        for(size_t i=0; i<frames*2; ++i) attenuated[i] = (int16_t)(data[i] * 0.75f);
+        if (SDL_GetQueuedAudioSize(1) < 8192) SDL_AudioStreamPut(audioStream, attenuated.data(), frames * 4);
     }
 
     bool ValidateBios(const std::string& sysDir) {
@@ -157,9 +161,7 @@ public:
         bool allPresent = true;
         for (auto const& [name, size] : config.requiredBios) {
             fs::path p = fs::path(sysDir) / name;
-            if (!(fs::exists(p) && fs::file_size(p) == size)) {
-                allPresent = false;
-            }
+            if (!(fs::exists(p) && fs::file_size(p) == size)) allPresent = false;
         }
         config.mode = allPresent ? BiosMode::REAL : BiosMode::HLE;
         return true;
@@ -201,61 +203,33 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh" };
-        for(int i=0; i<10; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample_batch, (void**)&retro_get_system_av_info };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample_batch", "retro_get_system_av_info" };
+        for(int i=0; i<12; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         if (retro_set_video_refresh) retro_set_video_refresh(VideoRefreshCallback);
+        if (retro_set_audio_sample_batch) retro_set_audio_sample_batch(AudioSampleBatchCallback);
         
         retro_init();
+        
+        retro_system_av_info av;
+        if (retro_get_system_av_info) retro_get_system_av_info(&av);
+        audioStream = SDL_CreateAudioStream(AUDIO_S16SYS, 2, (int)av.timing.sample_rate, AUDIO_S16SYS, 2, 48000);
+
         if (!romPath.empty()) {
-            std::string ext = fs::path(romPath).extension().string();
-            uintmax_t fileSize = fs::exists(romPath) ? fs::file_size(romPath) : 0;
-            bool is3ds = (ext == ".3ds" || ext == ".cci");
-            bool tooLarge = (fileSize > 512 * 1024 * 1024);
-
-            if (is3ds || tooLarge) {
-                retro_game_info info = { romPath.c_str(), nullptr, 0, nullptr };
-                if (!retro_load_game(&info)) return false;
-            } else {
-                std::ifstream file(romPath, std::ios::binary | std::ios::ate);
-                if (file.is_open()) {
-                    std::streamsize size = file.tellg();
-                    romBuffer.resize(size);
-                    file.seekg(0, std::ios::beg);
-                    file.read(reinterpret_cast<char*>(romBuffer.data()), size);
-                }
-                retro_game_info info = { romPath.c_str(), romBuffer.data(), romBuffer.size(), nullptr };
-                if (!retro_load_game(&info)) return false;
-            }
-        }
-        gameRunning = true;
-        return true;
-    }
-
-    bool LoadGameSpecial(const std::string& dsRom, const std::string& gbaRom) {
-        slot2GbaPath = gbaRom;
-        slot2SavPath = saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav";
-        
-        std::string err;
-        std::string corePath = coresDir + "/melonDS_libretro.so";
-        if (!fs::exists(corePath)) corePath = "melonDS_libretro.so";
-        
-        if (!LoadCoreAndRom(corePath, dsRom, err)) return false;
-        
-        if (retro_load_game_special) {
-            std::ifstream file(dsRom, std::ios::binary | std::ios::ate);
+            std::ifstream file(romPath, std::ios::binary | std::ios::ate);
             if (file.is_open()) {
                 std::streamsize size = file.tellg();
                 romBuffer.resize(size);
                 file.seekg(0, std::ios::beg);
                 file.read(reinterpret_cast<char*>(romBuffer.data()), size);
             }
-            retro_game_info info[2] = { {dsRom.c_str(), romBuffer.data(), romBuffer.size(), nullptr}, {gbaRom.c_str(), nullptr, 0, nullptr} };
-            return retro_load_game_special(0x2, info, 2);
+            retro_game_info info = { romPath.c_str(), romBuffer.data(), romBuffer.size(), nullptr };
+            if (!retro_load_game(&info)) return false;
         }
+        gameRunning = true;
         return true;
     }
 
@@ -263,6 +237,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (gameRunning && retro_unload_game) retro_unload_game();
         if (loaded && retro_deinit) retro_deinit();
+        if (audioStream) { SDL_DestroyAudioStream(audioStream); audioStream = nullptr; }
         ClearCoreSymbols();
         romBuffer.clear();
         if (handle) DynClose(handle);
