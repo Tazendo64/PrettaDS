@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include <cstring>
 #include <cstdlib>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 #include <deque>
@@ -153,8 +154,9 @@ static bool g_slot2Swapped = false;
 static std::string g_sysDir, g_saveDir, g_lastError, g_gbaSlotPath, g_dnsPrimary = "95.217.77.181";
 static char g_dnsVarBuf[128] = "95.217.77.181";
 static std::atomic<uint32_t> g_padMask{0};
-static std::string g_amiiboPath;
-static bool g_amiiboMounted = false;
+static std::atomic<bool> g_varsDirty{false};
+static std::string g_amiiboPath, g_amiiboPendingPath;
+static bool g_amiiboMounted = false, g_amiiboPending = false;
 
 static void setWfcDns(const std::string& dns) {
     std::string d;
@@ -164,9 +166,63 @@ static void setWfcDns(const std::string& dns) {
         if (d.size() >= sizeof(g_dnsVarBuf) - 1) break;
     }
     if (d.empty()) return;
+    const bool changed = (d != g_dnsPrimary);
     g_dnsPrimary = d;
     snprintf(g_dnsVarBuf, sizeof(g_dnsVarBuf), "%s", g_dnsPrimary.c_str());
-    setenv("PRETTADS_WFC_DNS", g_dnsVarBuf, 1);
+    setenv("PRETTADS_WFC_DNS", g_dnsVarBuf, 1); // mantener siempre el valor efectivo
+    if (changed) g_varsDirty = true; // RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: aplicar DNS en caliente
+}
+
+// Valida un volcado NTAG215 (540 B, primer byte 0x04) y lo monta en los sdmc emulados.
+// Si aun no se ha llamado a nativeLoadGame, queda pendiente y se monta al arrancar el core.
+static bool mountAmiiboFromFile(const std::string& src) {
+    if (src.empty()) return false;
+    FILE* f = fopen(src.c_str(), "rb");
+    if (!f) { g_lastError = "Amiibo no legible: " + src; return false; }
+    fseek(f, 0, SEEK_END);
+    const long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz < 540) { fclose(f); g_lastError = "Amiibo invalido (<540 bytes): " + src; return false; }
+    std::vector<uint8_t> data((size_t)sz);
+    const bool okRead = fread(data.data(), 1, data.size(), f) == data.size();
+    fclose(f);
+    if (!okRead) { g_lastError = "Error leyendo Amiibo: " + src; return false; }
+    if (data[0] != 0x04) { g_lastError = "Amiibo invalido (cabecera NTAG215 incorrecta): " + src; return false; }
+
+    auto stageAmiibo = [&](const std::string& dst) -> bool {
+        if (dst.empty()) return true;
+        const size_t slash = dst.find_last_of('/');
+        if (slash != std::string::npos) {
+            const std::string dir = dst.substr(0, slash);
+            std::string cur;
+            for (size_t i = 0; i < dir.size(); ++i) {
+                if (dir[i] == '/' && i > 0) mkdir(cur.c_str(), 0777);
+                cur.push_back(dir[i]);
+            }
+            mkdir(dir.c_str(), 0777);
+        }
+        FILE* o = fopen(dst.c_str(), "wb");
+        if (!o) return false;
+        const bool ok = fwrite(data.data(), 1, data.size(), o) == data.size();
+        fclose(o);
+        return ok;
+    };
+
+    const bool dirsKnown = !g_sysDir.empty() && !g_saveDir.empty();
+    bool staged = true;
+    if (dirsKnown) {
+        staged &= stageAmiibo(g_sysDir + "/sdmc/amiibo/amiibo_active.bin");
+        staged &= stageAmiibo(g_saveDir + "/Citra/sdmc/amiibo/amiibo_active.bin");
+    }
+    g_amiiboPath = src;
+    g_amiiboMounted = dirsKnown && staged;
+    g_amiiboPending = !dirsKnown;
+    g_amiiboPendingPath = g_amiiboPending ? src : "";
+    setenv("PRETTADS_AMIIBO_PATH", g_amiiboPath.c_str(), 1);
+    if (!staged && !g_amiiboPending) g_lastError = "No se pudo montar el Amiibo en sdmc";
+    else __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "Amiibo %s (%ld B): %s",
+                             g_amiiboPending ? "pendiente de arranque" : "montado", sz, src.c_str());
+    return staged || g_amiiboPending;
 }
 static std::string g_screenLayout = "Left/Right", g_consoleMode = "DS";
 static bool g_bootBiosOnly = false, g_gameLoaded = false, g_builtinFallback = false;
@@ -382,7 +438,6 @@ static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
     return found;
 }
 
-static std::atomic<bool> g_varsDirty{false};
 static int g_res3dScale = 1;
 static int g_solarLevel = 5;
 static bool g_micBlowActive = false;
@@ -566,7 +621,11 @@ static bool cb_environment(unsigned cmd, void* data) {
             return false;
         }
         case 16: return true; // SET_VARIABLES: 'data' es entrada del core, jamas escribir en ella
-        case 17: if (data) *(bool*)data = false; return true; // GET_VARIABLE_UPDATE
+        case 17: { // GET_VARIABLE_UPDATE: notificar al core que las opciones (p.ej. DNS) cambiaron
+            const bool changed = g_varsDirty.exchange(false);
+            if (data) *(bool*)data = changed;
+            return true;
+        }
         case 32: {
             if (data) {
                 auto* av = (retro_system_av_info*)data;
@@ -842,12 +901,12 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
     }
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetShaderMode(JNIEnv*, jobject, jint m) { g_shaderMode = m; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCustomTextures(JNIEnv*, jobject, jboolean en) { g_customTextures = en; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBezelTheme(JNIEnv*, jobject, jint b) { g_bezelTheme = b; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSwapScreens(JNIEnv*, jobject, jboolean sw) { g_swapScreens = sw; g_varsDirty = true; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCustomTextures(JNIEnv*, jobject, jboolean en) { g_customTextures = en; g_varsDirty = true; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBezelTheme(JNIEnv*, jobject, jint b) { g_bezelTheme = b; g_varsDirty = true; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMuted(JNIEnv*, jobject, jboolean m) { slMuted = m; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetConsoleMode(JNIEnv* env, jobject, jstring jM) { const char* p = env->GetStringUTFChars(jM, nullptr); if (p) g_consoleMode = p; env->ReleaseStringUTFChars(jM, p); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetScreenLayout(JNIEnv* env, jobject, jstring jL) { const char* p = env->GetStringUTFChars(jL, nullptr); if (p) g_screenLayout = p; env->ReleaseStringUTFChars(jL, p); }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetConsoleMode(JNIEnv* env, jobject, jstring jM) { const char* p = env->GetStringUTFChars(jM, nullptr); if (p) g_consoleMode = p; env->ReleaseStringUTFChars(jM, p); g_varsDirty = true; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetScreenLayout(JNIEnv* env, jobject, jstring jL) { const char* p = env->GetStringUTFChars(jL, nullptr); if (p) g_screenLayout = p; env->ReleaseStringUTFChars(jL, p); g_varsDirty = true; }
 JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetLastError(JNIEnv* env, jobject) { return env->NewStringUTF(g_lastError.c_str()); }
 JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetSampleRate(JNIEnv*, jobject) { return (jint)(g_sampleRate > 8000.0 ? g_sampleRate : 32768); }
 JNIEXPORT jshortArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDrainAudio(JNIEnv*, jobject) { return nullptr; }
@@ -885,10 +944,12 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
 
     g_sysDir = sysDir ? sysDir : "";
+    setenv("PRETTADS_SYS_DIR", g_sysDir.c_str(), 1);
     g_bootLogPath = g_sysDir + "/../last_boot.log";
     struct sigaction sa{}; sa.sa_handler = pretta_sig_handler; sigemptyset(&sa.sa_mask); sa.sa_flags = SA_RESETHAND;
     sigaction(SIGSEGV, &sa, nullptr); sigaction(SIGABRT, &sa, nullptr);
     g_saveDir = saveDir ? saveDir : "";
+    setenv("PRETTADS_SAVE_DIR", g_saveDir.c_str(), 1);
     g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
     std::string romStr = romPath ? romPath : "";
     g_bootBiosOnly = (romStr.rfind("BIOS_BOOT_", 0) == 0);
@@ -962,6 +1023,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     mkdir((g_saveDir + "/sdmc").c_str(), 0777);
     mkdir((g_saveDir + "/nand").c_str(), 0777);
     sync3dsSystemFiles();
+    if (g_amiiboPending) {
+        const std::string pending = g_amiiboPendingPath;
+        g_amiiboPending = false; g_amiiboPendingPath.clear();
+        mountAmiiboFromFile(pending);
+    }
     if (g_amiiboMounted) __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "Amiibo activo: %s", g_amiiboPath.c_str());
     // Pre-init DSi detection
     for (auto& ch : g_consoleMode) ch = (char)toupper((unsigned char)ch);
@@ -1364,7 +1430,9 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeTouch(
         JNIEnv*, jobject, jboolean pressed, jfloat x, jfloat y) {
     if (!pressed) { g_touchX = 0; g_touchY = 0; g_touchPressed = false; return; }
     auto toPointer = [](jfloat v) -> int16_t {
-        if (v < 0.f) v = 0.f; else if (v > 1.f) v = 1.f;
+        if (std::isnan(v)) return 0;
+        if (v < 0.f) return -32767;
+        if (v > 1.f) return 32767;
         return (int16_t)((v * 2.f - 1.f) * 32767.f);
     };
     g_touchX = toPointer(x);
@@ -1381,46 +1449,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadAmii
     if (!raw) return JNI_FALSE;
     const std::string src(raw);
     env->ReleaseStringUTFChars(jBinPath, raw);
-
-    FILE* f = fopen(src.c_str(), "rb");
-    if (!f) { g_lastError = "Amiibo no legible: " + src; return JNI_FALSE; }
-    fseek(f, 0, SEEK_END);
-    const long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz < 540) { fclose(f); g_lastError = "Amiibo invalido (<540 bytes): " + src; return JNI_FALSE; }
-    std::vector<uint8_t> data((size_t)sz);
-    const bool okRead = fread(data.data(), 1, data.size(), f) == data.size();
-    fclose(f);
-    if (!okRead) { g_lastError = "Error leyendo Amiibo: " + src; return JNI_FALSE; }
-
-    auto stageAmiibo = [&](const std::string& dst) -> bool {
-        if (dst.empty()) return true;
-        const size_t slash = dst.find_last_of('/');
-        if (slash != std::string::npos) {
-            const std::string dir = dst.substr(0, slash);
-            std::string cur;
-            for (size_t i = 0; i < dir.size(); ++i) {
-                if (dir[i] == '/' && i > 0) mkdir(cur.c_str(), 0777);
-                cur.push_back(dir[i]);
-            }
-            mkdir(dir.c_str(), 0777);
-        }
-        FILE* o = fopen(dst.c_str(), "wb");
-        if (!o) return false;
-        const bool ok = fwrite(data.data(), 1, data.size(), o) == data.size();
-        fclose(o);
-        return ok;
-    };
-
-    bool staged = true;
-    if (!g_sysDir.empty()) staged &= stageAmiibo(g_sysDir + "/sdmc/amiibo/amiibo_active.bin");
-    if (!g_saveDir.empty()) staged &= stageAmiibo(g_saveDir + "/Citra/sdmc/amiibo/amiibo_active.bin");
-    g_amiiboPath = src;
-    g_amiiboMounted = staged;
-    setenv("PRETTADS_AMIIBO_PATH", g_amiiboPath.c_str(), 1);
-    if (!staged) g_lastError = "No se pudo montar el Amiibo en sdmc";
-    else __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "Amiibo montado (%ld B): %s", sz, src.c_str());
-    return staged ? JNI_TRUE : JNI_FALSE;
+    return mountAmiiboFromFile(src) ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetLidClosed(JNIEnv*, jobject, jboolean c) { g_lidClosed = c; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b;  g_varsDirty = true; }
@@ -1428,8 +1457,14 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicLevel(
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl;  g_varsDirty = true; }
 JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) { jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) { const char* p = env->GetStringUTFChars(jD, nullptr); if (p && strlen(p) > 0) setWfcDns(p); env->ReleaseStringUTFChars(jD, p); }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) {
+    if (!jD) return;
+    const char* p = env->GetStringUTFChars(jD, nullptr);
+    if (p && strlen(p) > 0) setWfcDns(p);
+    env->ReleaseStringUTFChars(jD, p);
+}
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetWfcDns(JNIEnv* env, jobject, jstring jDns) {
+    if (!jDns) return;
     const char* p = env->GetStringUTFChars(jDns, nullptr);
     if (p && strlen(p) > 0) setWfcDns(p);
     env->ReleaseStringUTFChars(jDns, p);

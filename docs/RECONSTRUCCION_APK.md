@@ -28,10 +28,12 @@ Procedimiento usado para la reconstrucción publicada en el release
    `nativeSetPadMask`, `nativeTouch`) se **implementaron de verdad** en
    `android/app/src/main/cpp/pretta_jni_bridge.cpp` y se devolvieron a `external fun` en
    `PrettaCoreBridge.kt`, de modo que las 49 declaraciones JNI tienen símbolo exportado:
-   - `nativeLoadAmiibo`: valida el volcado NFC (≥540 B) y lo monta como
-     `amiibo_active.bin` en `sdmc/amiibo` y `Citra/sdmc/amiibo` (en caliente y en el arranque).
-   - `nativeSetWfcDns`: actualiza `g_dnsPrimary`, la variable `melonds_firmware_wfc_dns`
-     y `PRETTADS_WFC_DNS` (antes `nativeSetNetworkConfig` solo cambiaba `g_dnsPrimary`).
+   - `nativeLoadAmiibo`: valida el volcado NTAG215 (≥540 B y cabecera `0x04`) y lo monta
+     como `amiibo_active.bin` en `sdmc/amiibo` y `Citra/sdmc/amiibo`; si se llama antes
+     de `nativeLoadGame` queda pendiente y se monta al arrancar el core.
+   - `nativeSetWfcDns`: actualiza `g_dnsPrimary`, la variable `melonds_firmware_wfc_dns`,
+     `PRETTADS_WFC_DNS` y marca `g_varsDirty` para que `RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE`
+     aplique el cambio en caliente en melonDS DS (antes el bridge devolvía siempre `false`).
    - `nativeSetPadMask`: combina la máscara de botones físicos/Wi‑Fi con `g_joypadMask`
      en `cb_input_state` sin borrar los botones táctiles.
    - `nativeTouch`: convierte coordenadas normalizadas `[0..1]` al rango de
@@ -71,6 +73,19 @@ Procedimiento usado para la reconstrucción publicada en el release
    aapt dump badging PrettaDS-Android.apk
    apktool d -o verify_decoded PrettaDS-Android.apk
    ```
+
+## Pruebas funcionales en Android/Termux
+```bash
+bash scripts/run_bridge_tests.sh PrettaDS-Android.apk
+```
+Ejecuta binarios compilados con `clang -target aarch64-linux-android24` directamente en el dispositivo:
+1. `scripts/test_bridge.cpp`: incluye el bridge real con `JNIEnv` simulado y verifica 37 casos
+   (DNS whitespace/truncación/ variable update en caliente, pad mask combinada, touch
+   normalizado con clamp y NaN/Inf, Amiibo válido/inválido/diferido, `jstring` nulo, etc.).
+2. `scripts/test_so_runtime.cpp`: `dlopen` de `libprettads_core.so` + `dlsym` de los 49 símbolos
+   JNI + `dlopen` de los 3 cores libretro y su API (56 aserciones).
+3. `scripts/test_core_smoke.cpp`: `retro_init`/`retro_deinit` de melonDS DS, mGBA y Citra con
+   `RETRO_ENVIRONMENT_GET_VARIABLE` / `GET_VARIABLE_UPDATE` (12 aserciones).
 
 ## Nota sobre la firma
 El workflow de CI genera una clave nueva en cada build cuando no existe el secreto
