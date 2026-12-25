@@ -80,7 +80,7 @@ public:
     void (*retro_set_environment)(retro_environment_t) = nullptr;
     void (*retro_set_video_refresh)(retro_video_refresh_t) = nullptr;
     void (*retro_set_audio_sample)(retro_audio_sample_t) = nullptr;
-    void (*retro_set_audio_sample_batch)(retro_audio_sample_batch_t) = nullptr;
+    retro_audio_sample_batch_t retro_set_audio_sample_batch = nullptr;
     void (*retro_set_input_poll)(retro_input_poll_t) = nullptr;
     void (*retro_set_input_state)(retro_input_state_t) = nullptr;
     void (*retro_get_system_av_info)(struct retro_system_av_info*) = nullptr;
@@ -149,11 +149,12 @@ public:
         }
     }
 
-    static void AudioSampleBatchCallback(const int16_t* data, size_t frames) {
-        if (!audioStream) return;
+    static size_t AudioSampleBatchCallback(const int16_t* data, size_t frames) {
+        if (!audioStream) return 0;
         std::vector<int16_t> attenuated(frames * 2);
         for(size_t i=0; i<frames*2; ++i) attenuated[i] = (int16_t)(data[i] * 0.75f);
         if (SDL_GetQueuedAudioSize(1) < 8192) SDL_AudioStreamPut(audioStream, attenuated.data(), frames * 4);
+        return frames;
     }
 
     bool ValidateBios(const std::string& sysDir) {
@@ -210,13 +211,12 @@ public:
         if (!retro_init || !retro_load_game || !retro_run) return false;
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         if (retro_set_video_refresh) retro_set_video_refresh(VideoRefreshCallback);
-        if (retro_set_audio_sample_batch) retro_set_audio_sample_batch(AudioSampleBatchCallback);
         
         retro_init();
         
         retro_system_av_info av;
         if (retro_get_system_av_info) retro_get_system_av_info(&av);
-        audioStream = SDL_CreateAudioStream(AUDIO_S16SYS, 2, (int)av.timing.sample_rate, AUDIO_S16SYS, 2, 48000);
+        audioStream = SDL_NewAudioStream(AUDIO_S16SYS, 2, (int)av.timing.sample_rate, AUDIO_S16SYS, 2, 48000);
 
         if (!romPath.empty()) {
             std::ifstream file(romPath, std::ios::binary | std::ios::ate);
@@ -237,7 +237,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (gameRunning && retro_unload_game) retro_unload_game();
         if (loaded && retro_deinit) retro_deinit();
-        if (audioStream) { SDL_DestroyAudioStream(audioStream); audioStream = nullptr; }
+        if (audioStream) { SDL_FreeAudioStream(audioStream); audioStream = nullptr; }
         ClearCoreSymbols();
         romBuffer.clear();
         if (handle) DynClose(handle);
