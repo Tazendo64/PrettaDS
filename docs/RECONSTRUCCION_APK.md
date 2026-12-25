@@ -86,6 +86,32 @@ Ejecuta binarios compilados con `clang -target aarch64-linux-android24` directam
    JNI + `dlopen` de los 3 cores libretro y su API (56 aserciones).
 3. `scripts/test_core_smoke.cpp`: `retro_init`/`retro_deinit` de melonDS DS, mGBA y Citra con
    `RETRO_ENVIRONMENT_GET_VARIABLE` / `GET_VARIABLE_UPDATE` (12 aserciones).
+4. `scripts/test_nfc_shim.cpp`: interposición global de `Service::NFC::NfcDevice::NfcDevice`,
+   enlace del handle real del core Citra vía `pretta_nfc_bind_core()` y seguridad sin
+   dispositivo NFC (12 aserciones).
+
+## NFC/Amiibo real sin recompilar Citra
+`android/app/src/main/cpp/hash_shim.cpp` (compilado como `libpretta_shim.so`, cargado con
+`RTLD_GLOBAL` antes del core) interpone los constructores `C1`/`C2` de
+`Service::NFC::NfcDevice` para capturar la instancia viva y expone
+`pretta_nfc_load_amiibo()`, que comprueba `GetCurrentState() == SearchingForTag (2)`
+y llama al `LoadAmiibo` real exportado por `libcitra_libretro_android.so`, exigiendo
+`TagFound (3)`. El bridge llama a `pretta_nfc_bind_core(g_coreHandle)` tras `dlopen`
+y reintenta la inyección en un hilo diferido hasta que el servicio NFC esté inicializado.
+
+## Estabilidad al cambiar BIOS/ROM y editor de controles
+- `pretta_jni_bridge.cpp`: recuperación con `sigsetjmp`/`siglongjmp` en
+  `nativeLoadGame` y `nativeStepFrame` (libera `g_coreMtx` y registra en `last_boot.log`
+  en lugar de `_exit()`), `nativeUnload` bloquea el mutex y limpia todos los punteros
+  `p_retro_*`, y se resetea el shim NFC al descargar.
+- `scripts/patch_smali.py` + `PrettaStability.java`: handler de excepciones que encadena
+  con el anterior, diálogo de error con "Reintentar"/"Volver" en vez de `finish()`
+  automático, `nativeUnload` idempotente por Activity, importación de BIOS sin
+  autocopias que truncaban archivos y preparación de ROM sin caché por nombre.
+- `PrettaControlEditor.java`: diálogo modal de edición de controles (12 botones,
+  captura de tecla/boton de mando físico, vista previa en vivo, detección de mandos
+  USB/Bluetooth y teclado, receptores UDP de consola real 3DS :8889 / DS :9000 y
+  restaurar mapeo), enganchado en `PrettaInputManager.showInputConfigDialog`.
 
 ## Nota sobre la firma
 El workflow de CI genera una clave nueva en cada build cuando no existe el secreto

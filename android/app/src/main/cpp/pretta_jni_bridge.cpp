@@ -11,6 +11,7 @@
 #include <EGL/egl.h>
 
 #include <signal.h>
+#include <setjmp.h>
 
 #include <sys/stat.h>
 #include <dirent.h>
@@ -25,6 +26,8 @@
 #include <deque>
 #include <string>
 #include <mutex>
+#include <thread>
+#include <ctime>
 #include <cstdio>
 #include <cctype>
 
@@ -929,29 +932,151 @@ JNIEXPORT jintArray JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeCapture
 }
 
 static std::string g_bootLogPath;
+static thread_local sigjmp_buf* g_recoverJmp = nullptr;
+static thread_local volatile sig_atomic_t g_recoverActive = 0;
+static thread_local bool g_coreMtxHeld = false;
+static std::atomic<int> g_lastSignal{0};
+
 static void pretta_sig_handler(int sig) {
+    g_lastSignal.store(sig);
     if (!g_bootLogPath.empty()) {
         FILE* f = fopen(g_bootLogPath.c_str(), "a");
         if (f) { fprintf(f, "NATIVE_SIGNAL_CRASH: sig=%d console=%s err=%s\n", sig, g_consoleMode.c_str(), g_lastError.c_str()); fclose(f); }
     }
+    __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "senal nativa %d (console=%s), recuperando sin cerrar la app", sig, g_consoleMode.c_str());
+    if (g_recoverActive && g_recoverJmp) {
+        g_recoverActive = 0;
+        siglongjmp(*g_recoverJmp, 1);
+    }
     _exit(128 + sig);
 }
+
+static void installCrashHandlers() {
+    struct sigaction sa{};
+    sa.sa_handler = pretta_sig_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_NODEFER; // permite recuperarse y volver a instalar proteccion
+    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGABRT, &sa, nullptr);
+    sigaction(SIGBUS, &sa, nullptr);
+    sigaction(SIGFPE, &sa, nullptr);
+}
+
+// Interfaz opcional del shim NFC (inyeccion directa en Service::NFC::NfcDevice de Citra).
+extern "C" {
+    void pretta_nfc_bind_core(void*);
+    void pretta_nfc_reset();
+    bool pretta_nfc_ready();
+    bool pretta_nfc_load_amiibo(const char*);
+}
+void* pretta_shim_sym(const char* name) {
+    static void* shim = nullptr;
+    if (!shim) {
+        shim = dlopen("libpretta_shim.so", RTLD_NOLOAD | RTLD_LAZY);
+        if (!shim) {
+            Dl_info info{};
+            if (dladdr((void*)&pretta_shim_sym, &info) && info.dli_fname) {
+                std::string p = info.dli_fname;
+                size_t sl = p.rfind('/');
+                if (sl != std::string::npos)
+                    shim = dlopen((p.substr(0, sl) + "/libpretta_shim.so").c_str(), RTLD_NOLOAD | RTLD_LAZY);
+            }
+        }
+    }
+    return shim ? dlsym(shim, name) : nullptr;
+}
+
+static std::string amiiboStagePath() {
+    if (!g_sysDir.empty()) return g_sysDir + "/sdmc/amiibo/amiibo_active.bin";
+    if (!g_saveDir.empty()) return g_saveDir + "/Citra/sdmc/amiibo/amiibo_active.bin";
+    return "";
+}
+
+static bool tryInjectNfcAmiibo() {
+    if (!g_gameLoaded || g_builtinFallback || !g_coreHandle || g_amiiboPath.empty()) return false;
+    auto fn = (bool(*)(const char*))pretta_shim_sym("pretta_nfc_load_amiibo");
+    if (!fn) return false;
+    const std::string p = amiiboStagePath();
+    if (p.empty()) return false;
+    // Solo 3DS usa Service::NFC; en NDS/GBA no hay modulo NFC.
+    if (g_consoleMode != "3DS") return false;
+    const bool ok = fn(p.c_str());
+    if (ok) __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "Amiibo inyectado en Service::NFC: %s", p.c_str());
+    return ok;
+}
+
+static void nfcRetryThread() {
+    auto ready = (bool(*)())pretta_shim_sym("pretta_nfc_ready");
+    for (int i = 0; i < 24; ++i) {
+        if (!g_gameLoaded || g_builtinFallback) return;
+        if (ready && ready() && tryInjectNfcAmiibo()) return;
+        struct timespec ts{0, 400000000L}; nanosleep(&ts, nullptr);
+    }
+}
+
+// Punto de recuperacion para cargar un core/ROM sin abortar el proceso si el core falla.
+static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::string& romStr,
+                                   const std::string& sysDirStr, const std::string& saveDirStr);
+static jboolean nativeLoadGameRecover(const std::string& corePath, const std::string& romPath,
+                                      const std::string& sysDir, const std::string& saveDir);
+
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame(
-        JNIEnv* env, jobject, jstring jCorePath, jstring jRomPath, jstring jSysDir, jstring jSaveDir) {
-    const char* corePath = env->GetStringUTFChars(jCorePath, nullptr);
-    const char* romPath = env->GetStringUTFChars(jRomPath, nullptr);
-    const char* sysDir = env->GetStringUTFChars(jSysDir, nullptr);
-    const char* saveDir = env->GetStringUTFChars(jSaveDir, nullptr);
+        JNIEnv* env, jobject thiz, jstring jCorePath, jstring jRomPath, jstring jSysDir, jstring jSaveDir) {
+    const char* cp = jCorePath ? env->GetStringUTFChars(jCorePath, nullptr) : nullptr;
+    const char* rp = jRomPath ? env->GetStringUTFChars(jRomPath, nullptr) : nullptr;
+    const char* sd = jSysDir ? env->GetStringUTFChars(jSysDir, nullptr) : nullptr;
+    const char* vd = jSaveDir ? env->GetStringUTFChars(jSaveDir, nullptr) : nullptr;
+    std::string corePath = cp ? cp : "", romPath = rp ? rp : "", sysDir = sd ? sd : "", saveDir = vd ? vd : "";
+    if (cp) env->ReleaseStringUTFChars(jCorePath, cp);
+    if (rp) env->ReleaseStringUTFChars(jRomPath, rp);
+    if (sd) env->ReleaseStringUTFChars(jSysDir, sd);
+    if (vd) env->ReleaseStringUTFChars(jSaveDir, vd);
+    return nativeLoadGameRecover(corePath, romPath, sysDir, saveDir);
+}
+
+static jboolean nativeLoadGameRecover(const std::string& corePath, const std::string& romPath,
+                                      const std::string& sysDir, const std::string& saveDir) {
+    sigjmp_buf jb;
+    sigjmp_buf* prevJmp = g_recoverJmp;
+    sig_atomic_t prevActive = g_recoverActive;
+    jboolean result = JNI_FALSE;
+    g_recoverJmp = &jb;
+    if (sigsetjmp(jb, 1) == 0) {
+        g_recoverActive = 1;
+        result = nativeLoadGameImpl(corePath, romPath, sysDir, saveDir);
+        g_recoverActive = 0;
+    } else {
+        if (g_coreMtxHeld) { g_coreMtx.unlock(); g_coreMtxHeld = false; }
+        g_gameLoaded = false;
+        g_lastError = "El nucleo fallo al cargar (BIOS/ROM incompatible); la app sigue abierta";
+        if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
+        if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
+        __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s (sig=%d)", g_lastError.c_str(), g_lastSignal.load());
+    }
+    g_recoverJmp = prevJmp;
+    g_recoverActive = prevActive;
+    return result;
+}
+
+struct CoreLock {
+    CoreLock() { g_coreMtx.lock(); g_coreMtxHeld = true; }
+    ~CoreLock() { g_coreMtxHeld = false; g_coreMtx.unlock(); }
+};
+
+static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::string& romStr,
+                                   const std::string& sysDirStr, const std::string& saveDirStr) {
+    const char* corePath = corePathStr.empty() ? "" : corePathStr.c_str();
+    const char* romPath = romStr.empty() ? "" : romStr.c_str();
+    const char* sysDir = sysDirStr.empty() ? "" : sysDirStr.c_str();
+    const char* saveDir = saveDirStr.empty() ? "" : saveDirStr.c_str();
 
     g_sysDir = sysDir ? sysDir : "";
     setenv("PRETTADS_SYS_DIR", g_sysDir.c_str(), 1);
     g_bootLogPath = g_sysDir + "/../last_boot.log";
-    struct sigaction sa{}; sa.sa_handler = pretta_sig_handler; sigemptyset(&sa.sa_mask); sa.sa_flags = SA_RESETHAND;
-    sigaction(SIGSEGV, &sa, nullptr); sigaction(SIGABRT, &sa, nullptr);
+    installCrashHandlers();
     g_saveDir = saveDir ? saveDir : "";
     setenv("PRETTADS_SAVE_DIR", g_saveDir.c_str(), 1);
     g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
-    std::string romStr = romPath ? romPath : "";
     g_bootBiosOnly = (romStr.rfind("BIOS_BOOT_", 0) == 0);
     if (g_bootBiosOnly) {
         if (romStr == "BIOS_BOOT_GBA") g_consoleMode = "GBA";
@@ -965,7 +1090,7 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     g_rewindRing.clear(); g_rewindTick = 0;
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
 
-    std::lock_guard<std::mutex> coreLk(g_coreMtx);
+    CoreLock coreLk;
     g_whiteBootFrames = 0; g_slot2Swapped = false;
     g_haveSubsys = false; g_subGbaOk = false; g_subGbaNoSavOk = false;
     if (corePath) {
@@ -1274,10 +1399,6 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
 
     if (!ok) {
         if (g_lastError.empty()) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
-        if (corePath) env->ReleaseStringUTFChars(jCorePath, corePath);
-        if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
-        if (sysDir) env->ReleaseStringUTFChars(jSysDir, sysDir);
-        if (saveDir) env->ReleaseStringUTFChars(jSaveDir, saveDir);
         return JNI_FALSE;
     }
 
@@ -1296,10 +1417,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     slMuted = false;
     initOpenSL((int)g_sampleRate);
-    if (corePath) env->ReleaseStringUTFChars(jCorePath, corePath);
-    if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
-    if (sysDir) env->ReleaseStringUTFChars(jSysDir, sysDir);
-    if (saveDir) env->ReleaseStringUTFChars(jSaveDir, saveDir);
+    if (auto bind = (void(*)(void*))pretta_shim_sym("pretta_nfc_bind_core")) bind(g_coreHandle);
+    if (g_amiiboPending && !g_amiiboPendingPath.empty()) mountAmiiboFromFile(g_amiiboPendingPath);
+    if (!g_amiiboPath.empty() && g_consoleMode == "3DS") {
+        std::thread(nfcRetryThread).detach();
+    }
     return ok ? JNI_TRUE : JNI_FALSE;
     }
     // El nucleo no tiene retro_init/retro_load_game/retro_run (el .so no es un nucleo libretro valido)
@@ -1307,15 +1429,39 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadGame
     }
     // dlopen fallo o no hay nucleo: g_lastError ya tiene el motivo. Sin este return la funcion terminaba sin valor (comportamiento indefinido).
     if (g_lastError.empty()) g_lastError = "No se pudo abrir el nucleo";
-    if (corePath) env->ReleaseStringUTFChars(jCorePath, corePath);
-    if (romPath) env->ReleaseStringUTFChars(jRomPath, romPath);
-    if (sysDir) env->ReleaseStringUTFChars(jSysDir, sysDir);
-    if (saveDir) env->ReleaseStringUTFChars(jSaveDir, saveDir);
     return JNI_FALSE;
 }
 
+static void nativeStepFrameImpl();
+
+// Si un core falla durante retro_run (BIOS/ROM incompatible), se detiene el frame y se mantiene
+// la app abierta en lugar de abortar el proceso con _exit().
+static void nativeStepFrameRecover() {
+    sigjmp_buf jb;
+    sigjmp_buf* prevJmp = g_recoverJmp;
+    sig_atomic_t prevActive = g_recoverActive;
+    g_recoverJmp = &jb;
+    if (sigsetjmp(jb, 1) == 0) {
+        g_recoverActive = 1;
+        nativeStepFrameImpl();
+        g_recoverActive = 0;
+    } else {
+        if (g_coreMtxHeld) { g_coreMtx.unlock(); g_coreMtxHeld = false; }
+        g_gameLoaded = false;
+        g_lastError = "El nucleo fallo durante la emulacion; sesion detenida sin cerrar la app";
+        if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
+        __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s (sig=%d)", g_lastError.c_str(), g_lastSignal.load());
+    }
+    g_recoverJmp = prevJmp;
+    g_recoverActive = prevActive;
+}
+
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> coreLk(g_coreMtx);
+    nativeStepFrameRecover();
+}
+
+static void nativeStepFrameImpl() {
+    CoreLock coreLk;
     if (!g_gameLoaded) return;
     EGLDisplay prevDisp = EGL_NO_DISPLAY;
     EGLSurface prevDraw = EGL_NO_SURFACE, prevRead = EGL_NO_SURFACE;
@@ -1449,7 +1595,11 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadAmii
     if (!raw) return JNI_FALSE;
     const std::string src(raw);
     env->ReleaseStringUTFChars(jBinPath, raw);
-    return mountAmiiboFromFile(src) ? JNI_TRUE : JNI_FALSE;
+    if (!mountAmiiboFromFile(src)) return JNI_FALSE;
+    if (!g_amiiboPending && g_gameLoaded && g_consoleMode == "3DS" && !tryInjectNfcAmiibo()) {
+        std::thread(nfcRetryThread).detach();
+    }
+    return JNI_TRUE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetLidClosed(JNIEnv*, jobject, jboolean c) { g_lidClosed = c; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b;  g_varsDirty = true; }
@@ -1489,8 +1639,18 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
     const char* c = env->GetStringUTFChars(jC, nullptr); p_retro_cheat_set(0, true, c); env->ReleaseStringUTFChars(jC, c);
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
+    CoreLock coreLk;
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
+    if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    p_retro_init = nullptr; p_retro_deinit = nullptr; p_retro_load_game = nullptr;
+    p_retro_load_game_special = nullptr; p_retro_unload_game = nullptr; p_retro_run = nullptr;
+    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
+    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
+    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
+    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
+    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
+    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
 }
 
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
