@@ -91,9 +91,34 @@ public:
     bool (*retro_serialize)(void*, size_t) = nullptr;
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
 
+    static inline std::string systemDir = "sysdata";
+    static inline unsigned pixelFormat = 0; // 0: 0RGB1555, 1: XRGB8888, 2: RGB565
+
     static bool EnvironmentCallback(unsigned cmd, void* data) {
-        if (cmd == 1) return true;
-        return false;
+        switch (cmd) {
+            case 3: // RETRO_ENVIRONMENT_GET_CAN_DUPE
+                *(bool*)data = true;
+                return true;
+            case 9: // RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY
+                *(const char**)data = systemDir.c_str();
+                return true;
+            case 10: // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
+                pixelFormat = *(unsigned*)data;
+                return true;
+            case 15: // RETRO_ENVIRONMENT_GET_VARIABLE
+            {
+                struct retro_variable* var = (struct retro_variable*)data;
+                if (std::string(var->key) == "melonds_use_hle_bios") var->value = "enabled";
+                else if (std::string(var->key) == "mgba_use_bios") var->value = "OFF";
+                else return false;
+                return true;
+            }
+            case 31: // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
+                *(const char**)data = saveDir.c_str();
+                return true;
+            default:
+                return false;
+        }
     }
 
     bool ValidateBios(const std::string& sysDir) {
