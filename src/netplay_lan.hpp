@@ -83,6 +83,10 @@ public:
         }
     }
 
+    void DiscoverAndJoinAP(int port, const char* ip) {
+        DiscoverAndJoinAP(std::string(ip), port);
+    }
+
     void SendInputs(uint32_t inputs, int slot) {
         if (mode == NetMode::Offline || sock < 0) return;
         NetPacket pkt;
