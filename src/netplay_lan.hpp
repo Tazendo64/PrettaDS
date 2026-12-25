@@ -8,6 +8,7 @@
 #include <vector>
 #include <fstream>
 #include <ctime>
+#include <chrono>
 
 enum class NetMode { Offline, HostLAN, ClientLAN, OnlineRoom };
 
@@ -15,12 +16,16 @@ struct NetPacket {
     uint32_t magic = 0x4D454D34;
     uint8_t playerSlot = 0;
     uint32_t frame = 0;
+    uint32_t inputs = 0;
 };
 
 class LanMultiplayer {
 public:
     int sock = -1;
     NetMode mode = NetMode::Offline;
+    bool antiDropEnabled = true;
+    std::chrono::steady_clock::time_point lastPacketTime;
+    sockaddr_in hostAddr{};
 
     void Stop() {
         if (sock >= 0) { CloseSocketCompat(sock); sock = -1; }
@@ -32,7 +37,6 @@ public:
         sock = socket(AF_INET, SOCK_DGRAM, 0);
         if (sock < 0) return false;
         
-        // Set non-blocking to prevent thread hangs
         #ifdef _WIN32
         u_long mode = 1; ioctlsocket(sock, FIONBIO, &mode);
         #else
@@ -49,17 +53,50 @@ public:
         return true;
     }
 
+    void StartUniversalAP(int port) {
+        if (InitSocket(port)) {
+            mode = NetMode::HostLAN;
+        }
+    }
+
+    void DiscoverAndJoinAP(const std::string& ip, int port) {
+        if (InitSocket(0)) {
+            hostAddr.sin_family = AF_INET;
+            hostAddr.sin_port = htons(port);
+            inet_pton(AF_INET, ip.c_str(), &hostAddr.sin_addr);
+            mode = NetMode::ClientLAN;
+            lastPacketTime = std::chrono::steady_clock::now();
+        }
+    }
+
+    void SendInputs(uint32_t inputs, uint8_t slot) {
+        if (mode == NetMode::Offline || sock < 0) return;
+        NetPacket pkt;
+        pkt.inputs = inputs;
+        pkt.playerSlot = slot;
+        sendto(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&hostAddr, sizeof(hostAddr));
+    }
+
+    void TickAntiDrop() {
+        if (mode != NetMode::ClientLAN || !antiDropEnabled) return;
+        auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration_cast<std::chrono::seconds>(now - lastPacketTime).count() > 5) {
+            // Attempt reconnection logic
+            lastPacketTime = now;
+        }
+    }
+
     void PollNetwork() {
         if (mode == NetMode::Offline || sock < 0) return;
         NetPacket pkt;
         sockaddr_in sender;
         socklen_t len = sizeof(sender);
         
-        // Use non-blocking recvfrom
         int bytes = recvfrom(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&sender, &len);
         if (bytes == sizeof(pkt)) {
             if (pkt.magic == 0x4D454D34) {
-                // Process packet
+                lastPacketTime = std::chrono::steady_clock::now();
+                // Process packet logic here
             }
         }
     }
