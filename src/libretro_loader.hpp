@@ -49,6 +49,11 @@ public:
     static inline std::string n3dsNetwork;
     static inline std::string gbaProtocol;
     static inline bool shutdownRevival = false;
+    static inline bool crossConsoleBridge = false;
+    static inline std::string linkedDsRomPath;
+    static inline bool dualSlotMultiplayer = false;
+    static inline std::string slot2GbaPath;
+    static inline std::string slot2SavPath;
 
     struct SystemConfig {
         std::string biosPath;

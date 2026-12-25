@@ -33,6 +33,14 @@ public:
     std::chrono::steady_clock::time_point lastPacketTime;
     sockaddr_in hostAddr{};
 
+    bool autoPromoteHost = false;
+    std::string status;
+    bool trafficLawEnabled = false;
+    bool antiCheatEnabled = false;
+    int maxPacketsPerSec = 60;
+    uint32_t cheatAlerts = 0;
+    uint32_t droppedPackets = 0;
+
     void Stop() {
         if (sock >= 0) { CloseSocketCompat(sock); sock = -1; }
         mode = NetMode::Offline;
