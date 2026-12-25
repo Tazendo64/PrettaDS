@@ -54,6 +54,9 @@ public:
     std::string securityStatus = "Juego Limpio (Verificado)";
     std::string sessionToken = "";
     bool sessionVerified = false;
+    bool sessionKicked = false;
+    bool antiDropEnabled = false;
+    bool autoPromoteHost = false;
 
     // Service Endpoints
     ServiceConfig GetServiceConfig(const std::string& service) {
@@ -124,6 +127,11 @@ public:
             }
         }
     }
+
+    void TickAntiDrop() {}
+    void SendInputs(uint16_t buttons, const char* roomCode) {}
+    void StartUniversalAP(int port) {}
+    void DiscoverAndJoinAP(int port, const char* apName) {}
 
     bool StartHost(int port = 55435, int proto = 0) {
         if (!InitSocket(port)) return false;
