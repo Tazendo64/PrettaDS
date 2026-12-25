@@ -36,6 +36,7 @@ public:
     std::recursive_mutex coreMtx;
     std::atomic<bool> transitioning{false};
     std::string lastLoadError;
+    static inline bool verifiedMode = false;
 
     void (*retro_init)(void) = nullptr;
     void (*retro_deinit)(void) = nullptr;
@@ -66,9 +67,9 @@ public:
     static inline std::string sysDir, saveDir, customDns = "167.86.108.126";
     static inline bool useDsiMode = false, bootToBios = false, wifiEnabled = true;
     static inline std::array<uint16_t, 4> multiPadMasks = {0, 0, 0, 0};
-    static inline std::string gbaProtocol = "cable"; // cable, wireless, off
-    static inline std::string dsProtocol = "wifi";   // wifi, nifi, off
-    static inline std::string n3dsNetwork = "pretendo"; // pretendo, nintendo, local
+    static inline std::string gbaProtocol = "cable"; 
+    static inline std::string dsProtocol = "wifi";   
+    static inline std::string n3dsNetwork = "pretendo"; 
     static inline std::string activeDlcPath = "";
     static inline std::string slot2GbaPath = "";
     static inline std::string slot2SavPath = "";
@@ -105,7 +106,7 @@ public:
         if (cmd == 9)  { *(const char**)data = sysDir.c_str(); return true; }
         if (cmd == 31) { *(const char**)data = saveDir.c_str(); return true; }
         if (cmd == 3)  { *(bool*)data = true; return true; }
-        if (cmd == 15 && data) { // RETRO_ENVIRONMENT_GET_VARIABLE
+        if (cmd == 15 && data) { 
             auto* var = (retro_variable*)data;
             if (!var->key) return false;
             std::string k(var->key);
@@ -122,6 +123,8 @@ public:
             if (k.find("dsi_wifi") != std::string::npos || k.find("wfc") != std::string::npos) { var->value = "enabled"; return true; }
             if (k.find("spotpass") != std::string::npos || k.find("boss") != std::string::npos) { var->value = "enabled"; return true; }
             if (k.find("miiverse") != std::string::npos) { var->value = "pretendo"; return true; }
+            if (k.find("slot2_path") != std::string::npos) { var->value = slot2GbaPath.c_str(); return true; }
+            if (k.find("slot2_sav") != std::string::npos) { var->value = slot2SavPath.c_str(); return true; }
             if (shutdownRevival) {
                 if (k.find("ssl") != std::string::npos || k.find("cert") != std::string::npos) { var->value = "disabled"; return true; }
                 if (k.find("nas") != std::string::npos || k.find("wfc_bypass") != std::string::npos) { var->value = "enabled"; return true; }
@@ -137,7 +140,7 @@ public:
             if (k.find("language") != std::string::npos) { var->value = sysLang.c_str(); return true; }
             }
             if (k.find("region") != std::string::npos) { var->value = g_regionStr.c_str(); return true; }
-            if (k.find("solar") != std::string::npos) { static char sBuf[8]; std::snprintf(sBuf, 8, "%d", g_solarLevel); var->value = sBuf; return true; }
+            if (k.find("solar") != std::string::npos || k.find("solar_sensor") != std::string::npos) { static char sBuf[8]; std::snprintf(sBuf, 8, "%d", g_solarLevel); var->value = sBuf; return true; }
         }
         return false;
     }
@@ -202,7 +205,7 @@ public:
         if (port >= 1 && port < 4 && (device == 1 || device == 5) && id < 16) return (multiPadMasks[port] & (1 << id)) ? 1 : 0;
         if (port != 0) return 0;
         if (device == 6) return id == 0 ? touchX : (id == 1 ? touchY : (id == 2 && touchPressed ? 1 : 0));
-        if (device == 5) { // RETRO_DEVICE_ANALOG (Palancas 3DS)
+        if (device == 5) { 
             if (index == 0 && id == 0) return analogAxes[0];
             if (index == 0 && id == 1) return analogAxes[1];
             if (index == 1 && id == 0) return analogAxes[2];
@@ -236,6 +239,7 @@ public:
         return i && i.read((char*)d, sz);
     }
     void ApplyCheat(unsigned idx, bool enabled, const char* code) {
+        if (verifiedMode) return;
         std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (gameRunning && retro_cheat_set) retro_cheat_set(idx, enabled, code);
     }
@@ -256,6 +260,7 @@ public:
         return retro_unserialize(inBuf.data(), inBuf.size());
     }
     bool SaveState(int slot) {
+        if (verifiedMode) return false;
         std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_serialize_size || !retro_serialize) return false;
         size_t sz = retro_serialize_size(); if (!sz) return false;
@@ -264,6 +269,7 @@ public:
         return o && o.write((const char*)b.data(), sz);
     }
     bool LoadState(int slot) {
+        if (verifiedMode) return false;
         std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (!gameRunning || !retro_unserialize) return false;
         std::string p = saveDir + "/" + currentRomStem + ".state" + std::to_string(slot);
@@ -300,7 +306,6 @@ public:
             try { SaveSRAM(); } catch (...) {}
         }
         StopAudioLocked();
-        // Detach callbacks before teardown so late audio/video from core can't touch dead state.
         if (retro_set_video_refresh) retro_set_video_refresh([](const void*, unsigned, unsigned, size_t) {});
         if (retro_set_audio_sample) retro_set_audio_sample([](int16_t, int16_t) {});
         if (retro_set_audio_sample_batch) retro_set_audio_sample_batch([](const int16_t*, size_t frames) -> size_t { return frames; });
