@@ -47,6 +47,7 @@ public:
     static inline GLuint videoTex = 0;
 
     static inline SDL_AudioStream* audioStream = nullptr;
+    static inline SDL_AudioDeviceID audioDev = 0;
 
     static inline bool wifiEnabled = false;
     static inline std::string g_regionStr;
@@ -117,45 +118,39 @@ public:
     }
 
     static void VideoRefreshCallback(const void* data, unsigned width, unsigned height, size_t pitch) {
-        if (!data || width == 0 || height == 0) return;
-        if (width != texW || height != texH) {
+        if (!data || width == 0 || height == 0 || pitch < width * 2) return;
+        if (width != (unsigned)texW || height != (unsigned)texH) {
             texW = width; texH = height;
             frameBuffer.resize(width * height);
-            if (videoTex) { glDeleteTextures(1, &videoTex); videoTex = 0; }
         }
 
-        if (pixelFormat == 2) {
-            const uint16_t* src = (const uint16_t*)data;
-            for (unsigned i = 0; i < width * height; ++i) {
-                uint16_t p = src[i];
+        const uint8_t* src = (const uint8_t*)data;
+        for (unsigned y = 0; y < height; ++y) {
+            const uint16_t* row = (const uint16_t*)(src + y * pitch);
+            for (unsigned x = 0; x < width; ++x) {
+                uint16_t p = row[x];
                 uint8_t r = ((p >> 11) & 0x1F) << 3;
                 uint8_t g = ((p >> 5) & 0x3F) << 2;
                 uint8_t b = (p & 0x1F) << 3;
-                frameBuffer[i] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+                frameBuffer[y * width + x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
             }
-        } else {
-            memcpy(frameBuffer.data(), data, width * height * 4);
         }
 
-        if (videoTex == 0) {
-            glGenTextures(1, &videoTex);
-            glBindTexture(GL_TEXTURE_2D, videoTex);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
-        } else {
-            glBindTexture(GL_TEXTURE_2D, videoTex);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
-        }
+        if (videoTex == 0) glGenTextures(1, &videoTex);
+        glBindTexture(GL_TEXTURE_2D, videoTex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
     }
 
     static size_t AudioSampleBatchCallback(const int16_t* data, size_t frames) {
         if (!audioStream) return 0;
-        std::vector<int16_t> attenuated(frames * 2);
-        for(size_t i=0; i<frames*2; ++i) attenuated[i] = (int16_t)(data[i] * 0.75f);
-        if (SDL_GetQueuedAudioSize(1) < 8192) SDL_AudioStreamPut(audioStream, attenuated.data(), frames * 4);
+        SDL_AudioStreamPut(audioStream, data, frames * 4);
         return frames;
     }
+
+    static void InputPollCallback() {}
+    static int16_t InputStateCallback(unsigned port, unsigned device, unsigned index, unsigned id) { return 0; }
 
     bool ValidateBios(const std::string& sysDir) {
         fs::create_directories(sysDir);
@@ -204,20 +199,19 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample_batch, (void**)&retro_get_system_av_info };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample_batch", "retro_get_system_av_info" };
-        for(int i=0; i<12; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample_batch, (void**)&retro_get_system_av_info, (void**)&retro_set_input_poll, (void**)&retro_set_input_state };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample_batch", "retro_get_system_av_info", "retro_set_input_poll", "retro_set_input_state" };
+        for(int i=0; i<14; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         if (retro_set_video_refresh) retro_set_video_refresh(VideoRefreshCallback);
+        if (retro_set_audio_sample_batch) retro_set_audio_sample_batch(AudioSampleBatchCallback);
+        if (retro_set_input_poll) retro_set_input_poll(InputPollCallback);
+        if (retro_set_input_state) retro_set_input_state(InputStateCallback);
         
         retro_init();
         
-        retro_system_av_info av;
-        if (retro_get_system_av_info) retro_get_system_av_info(&av);
-        audioStream = SDL_NewAudioStream(AUDIO_S16SYS, 2, (int)av.timing.sample_rate, AUDIO_S16SYS, 2, 48000);
-
         if (!romPath.empty()) {
             std::ifstream file(romPath, std::ios::binary | std::ios::ate);
             if (file.is_open()) {
@@ -229,6 +223,21 @@ public:
             retro_game_info info = { romPath.c_str(), romBuffer.data(), romBuffer.size(), nullptr };
             if (!retro_load_game(&info)) return false;
         }
+
+        retro_system_av_info av;
+        if (retro_get_system_av_info) retro_get_system_av_info(&av);
+        audioStream = SDL_NewAudioStream(AUDIO_S16SYS, 2, (int)av.timing.sample_rate, AUDIO_S16SYS, 2, 48000);
+        SDL_AudioSpec want;
+        SDL_zero(want);
+        want.freq = 48000;
+        want.format = AUDIO_S16SYS;
+        want.channels = 2;
+        audioDev = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+        if (audioDev != 0) {
+            SDL_SetAudioDeviceGain(audioDev, 0.75f);
+            SDL_PauseAudioDevice(audioDev, 0);
+        }
+
         gameRunning = true;
         return true;
     }
@@ -237,6 +246,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(coreMtx);
         if (gameRunning && retro_unload_game) retro_unload_game();
         if (loaded && retro_deinit) retro_deinit();
+        if (audioDev != 0) { SDL_CloseAudioDevice(audioDev); audioDev = 0; }
         if (audioStream) { SDL_FreeAudioStream(audioStream); audioStream = nullptr; }
         ClearCoreSymbols();
         romBuffer.clear();
