@@ -33,6 +33,7 @@ public:
     void* handle = nullptr;
     bool loaded = false, gameRunning = false;
     std::string currentRomStem;
+    std::vector<uint8_t> romBuffer;
     std::recursive_mutex coreMtx;
     std::atomic<bool> transitioning{false};
     
@@ -153,7 +154,14 @@ public:
         
         retro_init();
         if (!romPath.empty()) {
-            retro_game_info info = { romPath.c_str(), nullptr, 0, nullptr };
+            std::ifstream file(romPath, std::ios::binary | std::ios::ate);
+            if (file.is_open()) {
+                std::streamsize size = file.tellg();
+                romBuffer.resize(size);
+                file.seekg(0, std::ios::beg);
+                file.read(reinterpret_cast<char*>(romBuffer.data()), size);
+            }
+            retro_game_info info = { romPath.c_str(), romBuffer.data(), romBuffer.size(), nullptr };
             if (!retro_load_game(&info)) return false;
         }
         gameRunning = true;
@@ -171,7 +179,14 @@ public:
         if (!LoadCoreAndRom(corePath, dsRom, err)) return false;
         
         if (retro_load_game_special) {
-            retro_game_info info[2] = { {dsRom.c_str(), nullptr, 0, nullptr}, {gbaRom.c_str(), nullptr, 0, nullptr} };
+            std::ifstream file(dsRom, std::ios::binary | std::ios::ate);
+            if (file.is_open()) {
+                std::streamsize size = file.tellg();
+                romBuffer.resize(size);
+                file.seekg(0, std::ios::beg);
+                file.read(reinterpret_cast<char*>(romBuffer.data()), size);
+            }
+            retro_game_info info[2] = { {dsRom.c_str(), romBuffer.data(), romBuffer.size(), nullptr}, {gbaRom.c_str(), nullptr, 0, nullptr} };
             return retro_load_game_special(0x2, info, 2);
         }
         return true;
@@ -182,6 +197,7 @@ public:
         if (gameRunning && retro_unload_game) retro_unload_game();
         if (loaded && retro_deinit) retro_deinit();
         ClearCoreSymbols();
+        romBuffer.clear();
         if (handle) DynClose(handle);
         handle = nullptr;
         loaded = false;
