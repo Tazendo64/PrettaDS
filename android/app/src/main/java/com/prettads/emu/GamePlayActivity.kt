@@ -349,251 +349,252 @@ class GamePlayActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 14 }
             setOnClickListener {
                 setPausedState(true)
-                val shaders = arrayOf("Nítido HD", "Matriz LCD", "Scanlines CRT", "Bilineal")
-                val opts = arrayOf(
-                    " Reanudar Partida",
-                    PrettaLocale.t(this@GamePlayActivity, "SAVE_STATE"),
-                    PrettaLocale.t(this@GamePlayActivity, "LOAD_STATE"),
-                    " Rebobinar Últimos Segundos (Rewind)",
-                    " Captura de Pantalla HD (Galería)",
-                    "Shader GPU (Perfil Juego): ${shaders[shaderMode]}",
-                    "Pantalla (Perfil Juego): ${if (layoutStr == "Left/Right") "Lado a Lado" else "Vertical"}",
-                    if (editLayoutMode) "Terminar Edición de Botones" else "Mover / Editar Posición de Controles",
-                    if (fastForward) "DESACTIVAR AVANCE RAPIDO (1X)" else "ACTIVAR AVANCE RAPIDO (2X)",
-                    if (turboAB) "DESACTIVAR TURBO AUTO (A/B)" else "ACTIVAR TURBO AUTO (A/B)",
+                val dialogView = LinearLayout(this@GamePlayActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(30, 24, 30, 10)
+                    background = GradientDrawable().apply {
+                        cornerRadius = 24f
+                        setColor(Color.parseColor("#141824"))
+                    }
+                }
+
+                val titleTv = TextView(this@GamePlayActivity).apply {
+                    text = "MENÚ RÁPIDO • $currentRomTitle"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#E59A3C"))
+                    setPadding(0, 0, 0, 16)
+                }
+                dialogView.addView(titleTv)
+
+                // Slots de guardado rápido con miniaturas en horizontal
+                val slotsLabel = TextView(this@GamePlayActivity).apply {
+                    text = "Slots de Estado (5 Ranuras):"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#9AA0AB"))
+                    setPadding(0, 0, 0, 8)
+                }
+                dialogView.addView(slotsLabel)
+
+                val slotsScroll = HorizontalScrollView(this@GamePlayActivity).apply {
+                    isHorizontalScrollBarEnabled = false
+                }
+                val slotsRow = LinearLayout(this@GamePlayActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+
+                for (slotId in 1..5) {
+                    val slotCard = LinearLayout(this@GamePlayActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(14, 12, 14, 12)
+                        background = GradientDrawable().apply {
+                            cornerRadius = 16f
+                            setColor(Color.parseColor("#1F2430"))
+                            setStroke(2, Color.parseColor("#E59A3C"))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(120, 150).apply { rightMargin = 12 }
+                    }
+
+                    val slotThumb = ImageView(this@GamePlayActivity).apply {
+                        val thumbFile = File(filesDir, "sav_${currentRomTitle.hashCode()}_slot_$slotId.png")
+                        if (thumbFile.exists()) {
+                            setImageBitmap(android.graphics.BitmapFactory.decodeFile(thumbFile.absolutePath))
+                        } else {
+                            setImageResource(R.drawable.ic_launcher)
+                        }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        layoutParams = LinearLayout.LayoutParams(90, 70)
+                    }
+                    slotCard.addView(slotThumb)
+
+                    val slotTitle = TextView(this@GamePlayActivity).apply {
+                        text = "Slot $slotId"
+                        textSize = 11f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.CENTER
+                        setPadding(0, 4, 0, 2)
+                    }
+                    slotCard.addView(slotTitle)
+
+                    val btnActionRow = LinearLayout(this@GamePlayActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
+                    val bSave = TextView(this@GamePlayActivity).apply {
+                        text = "S"
+                        textSize = 9f
+                        setTextColor(Color.WHITE)
+                        setPadding(8, 2, 8, 2)
+                        background = GradientDrawable().apply { cornerRadius = 8f; setColor(Color.parseColor("#2D9BEB")) }
+                        setOnClickListener {
+                            PrettaCoreBridge.nativeSaveState(slotId.toString())
+                            Toast.makeText(this@GamePlayActivity, "Guardado en Slot $slotId", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    val bLoad = TextView(this@GamePlayActivity).apply {
+                        text = "L"
+                        textSize = 9f
+                        setTextColor(Color.WHITE)
+                        setPadding(8, 2, 8, 2)
+                        background = GradientDrawable().apply { cornerRadius = 8f; setColor(Color.parseColor("#F27328")) }
+                        setOnClickListener {
+                            PrettaCoreBridge.nativeLoadState(slotId.toString())
+                            Toast.makeText(this@GamePlayActivity, "Cargado de Slot $slotId", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    btnActionRow.addView(bSave, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = 4 })
+                    btnActionRow.addView(bLoad, LinearLayout.LayoutParams(-2, -2))
+                    slotCard.addView(btnActionRow)
+
+                    slotsRow.addView(slotCard)
+                }
+                slotsScroll.addView(slotsRow)
+                dialogView.addView(slotsScroll)
+
+                // Botones de control rápido extra (Rewind, Cheats, Editor Táctil)
+                val toolsGrid = LinearLayout(this@GamePlayActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 16, 0, 16)
+                }
+
+                val btnRewind = TextView(this@GamePlayActivity).apply {
+                    text = "↺ REWIND"
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding(16, 10, 16, 10)
+                    background = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.parseColor("#00897B")) }
+                    setOnClickListener {
+                        var steps = 0
+                        while (steps < 8 && PrettaCoreBridge.nativeRewindStep()) steps++
+                        Toast.makeText(this@GamePlayActivity, if (steps > 0) "Rebobinado ($steps pasos)" else "Sin historial", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                toolsGrid.addView(btnRewind, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 })
+
+                val btnCheats = TextView(this@GamePlayActivity).apply {
+                    text = "⚡ TRUCOS (.cht)"
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding(16, 10, 16, 10)
+                    background = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.parseColor("#7B1FA2")) }
+                    setOnClickListener {
+                        PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) {}
+                    }
+                }
+                toolsGrid.addView(btnCheats, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 })
+
+                val btnEditLayout = TextView(this@GamePlayActivity).apply {
+                    text = if (editLayoutMode) "✓ GUARDAR CONTROLES" else "⚙️ MOVER BOTONES"
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding(16, 10, 16, 10)
+                    background = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.parseColor("#E59A3C")) }
+                    setOnClickListener {
+                        editLayoutMode = !editLayoutMode
+                        Toast.makeText(this@GamePlayActivity, if (editLayoutMode) "Modo Edición: Arrastra cualquier botón táctil" else "Posiciones táctiles guardadas", Toast.LENGTH_LONG).show()
+                    }
+                }
+                toolsGrid.addView(btnEditLayout, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                dialogView.addView(toolsGrid)
+
+                val standardOptions = arrayOf(
+                    PrettaLocale.t(this@GamePlayActivity, "SAVE_STATE") + " (Ranura General)",
+                    PrettaLocale.t(this@GamePlayActivity, "LOAD_STATE") + " (Ranura General)",
+                    "Captura de Pantalla HD (Galería)",
+                    "Shader GPU: ${arrayOf("Nítido HD", "Matriz LCD", "Scanlines CRT", "Bilineal")[shaderMode]}",
+                    "Distribución de Pantallas (DS / DSi)",
+                    if (fastForward) "Desactivar Avance Rápido (1x)" else "Activar Avance Rápido (2x)",
+                    if (turboAB) "Desactivar Turbo A/B" else "Activar Turbo Automático A/B",
                     if (lidClosed) "Abrir Tapa (Lid Open)" else "Cerrar Tapa (Lid Close)",
-                    "Soplar Micrófono • Solar GBA ($solarLevel/10)",
-                    "RTC (Reloj en Tiempo Real Pokémon): ${if (PrettaStore.getBool(this@GamePlayActivity, "pg_rtc_$gameKey", true)) "Activado" else "Desactivado"}",
-                    "Filtro Gráfico Pantalla LCD/Sharp GBA",
-                    "Velocidad Rápida Fast Forward (1x / 2x / 4x)",
-                    if (liveMicActive) "Desactivar Micrófono Real en Vivo" else "Activar Micrófono Real en Vivo (Voz/Soplido)",
-                    "Base de Datos de Trucos (.cht / Casillas)",
-                    if (customTex) "Texturas Personalizadas HD: Activadas" else "Texturas Personalizadas HD: Desactivadas",
-                    "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
-                    "3DS: Resolución Interna (1x-4x)",
-                    "3DS: Profundidad 3D Estereoscópica",
-                    "3DS: Botón Home",
-                    "3DS: Cargar Amiibo (.bin)",
-                    "Transferencia Wi-Fi Local (Tablet ↔ PC)",
-                    "Multijugador LAN / Salas Online / Wi-Fi",
-                    "Sincronizar .sav / states a Drive ahora",
+                    "Soplar Micrófono / Nivel y Sensibilidad",
+                    "RTC (Reloj en Tiempo Real Pokémon)",
+                    "Filtro Gráfico y Velocidad GBA",
+                    "Base de Datos de Trucos (.cht)",
+                    "Texturas Personalizadas HD",
+                    "Marco de Consola (Bezel)",
+                    "Opciones Avanzadas 3DS (Resolución / 3D / Amiibo)",
+                    "Multijugador LAN / Servidor Wi-Fi Local",
+                    "Sincronizar .sav y States a Drive",
                     PrettaLocale.t(this@GamePlayActivity, "EXIT_MENU")
                 )
-                AlertDialog.Builder(this@GamePlayActivity)
-                    .setTitle("JUEGO PAUSADO • $currentRomTitle")
+
+                val listView = ListView(this@GamePlayActivity).apply {
+                    adapter = ArrayAdapter(this@GamePlayActivity, android.R.layout.simple_list_item_1, standardOptions)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 450)
+                }
+
+                dialogView.addView(listView)
+
+                val dialog = AlertDialog.Builder(this@GamePlayActivity)
+                    .setView(dialogView)
                     .setOnDismissListener { if (running && !editLayoutMode) setPausedState(false) }
-                    .setItems(opts) { _, which ->
-                        when (which) {
-                            0 -> setPausedState(false)
-                            1 -> PrettaSaveManager.showSlotsDialog(this@GamePlayActivity, currentRomTitle, true) { setPausedState(false) }
-                            2 -> PrettaSaveManager.showSlotsDialog(this@GamePlayActivity, currentRomTitle, false) { setPausedState(false) }
-                            3 -> {
-                                var steps = 0
-                                while (steps < 8 && PrettaCoreBridge.nativeRewindStep()) steps++
-                                Toast.makeText(this@GamePlayActivity, if (steps > 0) "Rebobinado ($steps bloques)" else "Sin historial suficiente aún", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            4 -> { PrettaSaveManager.saveScreenshotToGallery(this@GamePlayActivity, currentRomTitle); setPausedState(false) }
-                            5 -> {
-                                shaderMode = (shaderMode + 1) % 4
-                                PrettaStore.setInt(this@GamePlayActivity, "pg_shader_$gameKey", shaderMode)
-                                PrettaCoreBridge.nativeSetShaderMode(shaderMode)
-                                Toast.makeText(this@GamePlayActivity, "Shader guardado para este juego: ${shaders[shaderMode]}", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            6 -> {
-                                val dsLayouts = arrayOf("Left/Right", "Top/Bottom", "Hybrid", "Single", "swap")
-                                val dsLayoutNames = arrayOf("Lado a lado", "Vertical (Top/Bottom)", "Híbrido", "Pantalla Principal Única", "Intercambiar Pantallas")
-                                AlertDialog.Builder(this@GamePlayActivity)
-                                    .setTitle("Distribución de Pantallas (DS / DSi)")
-                                    .setItems(dsLayoutNames) { _, whichLayout ->
-                                        layoutStr = dsLayouts[whichLayout]
-                                        if (layoutStr == "swap") {
-                                            swapScreens = !swapScreens
-                                            PrettaCoreBridge.nativeSetSwapScreens(swapScreens)
-                                            Toast.makeText(this@GamePlayActivity, "Intercambiar Pantallas: $swapScreens", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            PrettaStore.setStr(this@GamePlayActivity, "pg_layout_$gameKey", layoutStr)
-                                            PrettaCoreBridge.nativeSetScreenLayout(layoutStr)
-                                            Toast.makeText(this@GamePlayActivity, "Pantalla: ${dsLayoutNames[whichLayout]}", Toast.LENGTH_SHORT).show()
-                                        }
-                                        setPausedState(false)
-                                    }
-                                    .setOnCancelRequest { setPausedState(false) }
-                                    .show()
-                            }
-                            7 -> {
-                                editLayoutMode = !editLayoutMode
-                                Toast.makeText(this@GamePlayActivity, if (editLayoutMode) "Arrastra los botones; se guardan para este juego" else "Posiciones guardadas en perfil", Toast.LENGTH_LONG).show()
-                                setPausedState(false)
-                            }
-                            8 -> { fastForward = !fastForward; setPausedState(false) }
-                            9 -> { turboAB = !turboAB; Toast.makeText(this@GamePlayActivity, if (turboAB) "TURBO AUTO A/B ACTIVO" else "TURBO DESACTIVADO", Toast.LENGTH_SHORT).show(); setPausedState(false) }
-                            10 -> {
-                                lidClosed = !lidClosed
-                                PrettaCoreBridge.nativeSetLidClosed(lidClosed)
-                                Toast.makeText(this@GamePlayActivity, if (lidClosed) "Tapa Cerrada (Lid Close)" else "Tapa Abierta (Lid Open)", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            11 -> {
-                                val micLayout = LinearLayout(this@GamePlayActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 30, 40, 10) }
-                                val infoTv = TextView(this@GamePlayActivity).apply { text = "Ajusta la sensibilidad del micrófono o sopla:"; textSize = 14f; setTextColor(Color.WHITE) }
-                                val seekBar = SeekBar(this@GamePlayActivity).apply { max = 32767; progress = 16384; setPadding(0, 30, 0, 30) }
-                                micLayout.addView(infoTv); micLayout.addView(seekBar)
-                                AlertDialog.Builder(this@GamePlayActivity)
-                                    .setTitle("Sensibilidad de Micrófono / Soplar")
-                                    .setView(micLayout)
-                                    .setPositiveButton("Soplar Breve") { _, _ ->
-                                        PrettaCoreBridge.nativeSetMicBlow(true)
-                                        Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1200L)
-                                        Toast.makeText(this@GamePlayActivity, "¡Soplido enviado!", Toast.LENGTH_SHORT).show()
-                                        setPausedState(false)
-                                    }
-                                    .setNeutralButton("Aplicar Nivel") { _, _ ->
-                                        PrettaCoreBridge.nativeSetMicLevel(seekBar.progress)
-                                        Toast.makeText(this@GamePlayActivity, "Nivel de mic fijado a ${seekBar.progress}", Toast.LENGTH_SHORT).show()
-                                        setPausedState(false)
-                                    }
-                                    .setOnCancelListener { setPausedState(false) }
-                                    .show()
-                            }
-                            11.let { it + 1 } -> {
-                                val rtcEnabled = PrettaStore.getBool(this@GamePlayActivity, "pg_rtc_$gameKey", true).let { !it }
-                                PrettaStore.setBool(this@GamePlayActivity, "pg_rtc_$gameKey", rtcEnabled)
-                                PrettaCoreBridge.nativeSetGbaRtcEnabled(rtcEnabled)
-                                Toast.makeText(this@GamePlayActivity, if (rtcEnabled) "RTC (Reloj Pokémon) Activado" else "RTC Desactivado", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            11.let { it + 2 } -> {
-                                val filters = arrayOf("Normal", "Filtro LCD GBA", "Sharp Grid", "Smooth LCD")
-                                val curF = PrettaStore.getInt(this@GamePlayActivity, "pg_gba_filter_$gameKey", 0)
-                                val nextF = (curF + 1) % filters.size
-                                PrettaStore.setInt(this@GamePlayActivity, "pg_gba_filter_$gameKey", nextF)
-                                PrettaCoreBridge.nativeSetGbaLcdFilter(nextF)
-                                Toast.makeText(this@GamePlayActivity, "Filtro GBA: ${filters[nextF]}", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            11.let { it + 3 } -> {
-                                val speeds = intArrayOf(1, 2, 4)
-                                val curSIdx = PrettaStore.getInt(this@GamePlayActivity, "pg_gba_spd_idx_$gameKey", 0)
-                                val nextSIdx = (curSIdx + 1) % speeds.size
-                                PrettaStore.setInt(this@GamePlayActivity, "pg_gba_spd_idx_$gameKey", nextSIdx)
-                                val spd = speeds[nextSIdx]
-                                fastForward = spd > 1
-                                PrettaCoreBridge.nativeSetFastForwardSpeed(spd)
-                                Toast.makeText(this@GamePlayActivity, "Velocidad de Avance: ${spd}x", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            11.let { it + 4 } -> {
-                                val romsDir = File(getExternalFilesDir(null) ?: filesDir, "roms")
-                                val gbaFiles = romsDir.listFiles { f -> f.isFile && f.name.endsWith(".gba", ignoreCase = true) } ?: emptyArray()
-                                val choices = mutableListOf("Ninguno (Expulsar Slot-2)")
-                                gbaFiles.forEach { choices.add(it.name) }
-                                AlertDialog.Builder(this@GamePlayActivity)
-                                    .setTitle("Seleccionar Cartucho GBA Slot-2 en Caliente")
-                                    .setItems(choices.toTypedArray()) { _, idx ->
-                                        if (idx == 0) {
-                                            PrettaCoreBridge.nativeSetSlot2Gba("")
-                                            Toast.makeText(this@GamePlayActivity, "Slot-2 GBA vacío", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            val selectedGba = gbaFiles[idx - 1]
-                                            PrettaCoreBridge.nativeSetSlot2Gba(selectedGba.absolutePath)
-                                            Toast.makeText(this@GamePlayActivity, "Cartucho GBA insertado: ${selectedGba.name}", Toast.LENGTH_SHORT).show()
-                                        }
-                                        setPausedState(false)
-                                    }
-                                    .setOnCancelListener { setPausedState(false) }
-                                    .show()
-                            }
-                            16 -> {
-                                liveMicActive = !liveMicActive
-                                if (liveMicActive) {
-                                    if (androidx.core.content.ContextCompat.checkSelfPermission(this@GamePlayActivity, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                        androidx.core.app.ActivityCompat.requestPermissions(this@GamePlayActivity, arrayOf(android.Manifest.permission.RECORD_AUDIO), 99)
-                                        liveMicActive = false
-                                    } else {
-                                        Thread {
-                                            try {
-                                                val rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, 16000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, 2048)
-                                                val buf = ShortArray(1024)
-                                                rec.startRecording()
-                                                while (liveMicActive && running) {
-                                                    val n = rec.read(buf, 0, buf.size)
-                                                    var peak = 0
-                                                    for (i in 0 until n) { val a = kotlin.math.abs(buf[i].toInt()); if (a > peak) peak = a }
-                                                    PrettaCoreBridge.nativeSetMicLevel(peak)
-                                                }
-                                                rec.stop(); rec.release(); PrettaCoreBridge.nativeSetMicBlow(false)
-                                            } catch (_: Exception) {}
-                                        }.start()
-                                        Toast.makeText(this@GamePlayActivity, "Micrófono real activo (habla o sopla)", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                setPausedState(false)
-                            }
-                            17 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
-                            18 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
-                            19 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
-                            20 -> {
-                                val scales = arrayOf("1x (Nativo)", "2x (HD)", "3x (HD+)", "4x (UHD)")
-                                AlertDialog.Builder(this@GamePlayActivity)
-                                    .setTitle("Factor Resolución 3DS")
-                                    .setItems(scales) { _, idx ->
-                                        val scl = idx + 1
-                                        PrettaCoreBridge.nativeSet3dsResolutionScale(scl)
-                                        Toast.makeText(this@GamePlayActivity, "Resolución 3DS fijada a ${scl}x", Toast.LENGTH_SHORT).show()
-                                        setPausedState(false)
-                                    }
-                                    .setOnCancelListener { setPausedState(false) }
-                                    .show()
-                            }
-                            21 -> {
-                                val depths = arrayOf("Apagado (0%)", "Suave (33%)", "Medio (66%)", "Máximo (100%)")
-                                AlertDialog.Builder(this@GamePlayActivity)
-                                    .setTitle("Profundidad 3D Estereoscópica")
-                                    .setItems(depths) { _, idx ->
-                                        PrettaCoreBridge.nativeSet3dsStereoDepth(idx)
-                                        Toast.makeText(this@GamePlayActivity, "Profundidad 3D ajustada", Toast.LENGTH_SHORT).show()
-                                        setPausedState(false)
-                                    }
-                                    .setOnCancelListener { setPausedState(false) }
-                                    .show()
-                            }
-                            22 -> {
-                                PrettaCoreBridge.nativePress3dsHome()
-                                Toast.makeText(this@GamePlayActivity, "Botón Home de 3DS presionado", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            23 -> {
-                                val amDir = File(PrettaBiosManager.getSystemDir(this@GamePlayActivity), "Citra/amiibo")
-                                amDir.mkdirs()
-                                val bins = amDir.listFiles { f -> f.isFile && f.name.endsWith(".bin", ignoreCase = true) } ?: emptyArray()
-                                if (bins.isEmpty()) {
-                                    Toast.makeText(this@GamePlayActivity, "No hay archivos .bin en ${amDir.absolutePath}", Toast.LENGTH_LONG).show()
-                                    setPausedState(false)
-                                } else {
-                                    val names = bins.map { it.name }.toTypedArray()
-                                    AlertDialog.Builder(this@GamePlayActivity)
-                                        .setTitle("Seleccionar Amiibo (.bin)")
-                                        .setItems(names) { _, i ->
-                                            val okAmiibo = PrettaCoreBridge.nativeLoadAmiibo(bins[i].absolutePath)
-                                            Toast.makeText(this@GamePlayActivity, if (okAmiibo) "Amiibo cargado: ${names[i]}" else "Error al cargar Amiibo", Toast.LENGTH_SHORT).show()
-                                            setPausedState(false)
-                                        }
-                                        .setOnCancelListener { setPausedState(false) }
-                                        .show()
-                                }
-                            }
-                            24 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
-                            25 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            26 -> {
-                                Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start()
-                                Toast.makeText(this@GamePlayActivity, "Sincronizando partidas/estados...", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
-                            }
-                            27 -> exitGameCleanly()
+                    .create()
+
+                listView.setOnItemClickListener { _, _, which, _ ->
+                    dialog.dismiss()
+                    when (which) {
+                        0 -> PrettaSaveManager.showSlotsDialog(this@GamePlayActivity, currentRomTitle, true) { setPausedState(false) }
+                        1 -> PrettaSaveManager.showSlotsDialog(this@GamePlayActivity, currentRomTitle, false) { setPausedState(false) }
+                        2 -> { PrettaSaveManager.saveScreenshotToGallery(this@GamePlayActivity, currentRomTitle); setPausedState(false) }
+                        3 -> {
+                            shaderMode = (shaderMode + 1) % 4
+                            PrettaStore.setInt(this@GamePlayActivity, "pg_shader_$gameKey", shaderMode)
+                            PrettaCoreBridge.nativeSetShaderMode(shaderMode)
+                            Toast.makeText(this@GamePlayActivity, "Shader actualizado", Toast.LENGTH_SHORT).show()
+                            setPausedState(false)
                         }
-                    }.show()
+                        4 -> {
+                            val dsLayouts = arrayOf("Left/Right", "Top/Bottom", "Hybrid", "Single", "swap")
+                            val dsLayoutNames = arrayOf("Lado a lado", "Vertical (Top/Bottom)", "Híbrido", "Pantalla Única", "Intercambiar Pantallas")
+                            AlertDialog.Builder(this@GamePlayActivity)
+                                .setTitle("Distribución de Pantallas")
+                                .setItems(dsLayoutNames) { _, whichLayout ->
+                                    layoutStr = dsLayouts[whichLayout]
+                                    if (layoutStr == "swap") {
+                                        swapScreens = !swapScreens
+                                        PrettaCoreBridge.nativeSetSwapScreens(swapScreens)
+                                    } else {
+                                        PrettaStore.setStr(this@GamePlayActivity, "pg_layout_$gameKey", layoutStr)
+                                        PrettaCoreBridge.nativeSetScreenLayout(layoutStr)
+                                    }
+                                    setPausedState(false)
+                                }.show()
+                        }
+                        5 -> { fastForward = !fastForward; setPausedState(false) }
+                        6 -> { turboAB = !turboAB; setPausedState(false) }
+                        7 -> { lidClosed = !lidClosed; PrettaCoreBridge.nativeSetLidClosed(lidClosed); setPausedState(false) }
+                        8 -> {
+                            PrettaCoreBridge.nativeSetMicBlow(true)
+                            Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1000L)
+                            Toast.makeText(this@GamePlayActivity, "Soplido de micrófono enviado", Toast.LENGTH_SHORT).show()
+                            setPausedState(false)
+                        }
+                        9 -> {
+                            val rtc = !PrettaStore.getBool(this@GamePlayActivity, "pg_rtc_$gameKey", true)
+                            PrettaStore.setBool(this@GamePlayActivity, "pg_rtc_$gameKey", rtc)
+                            PrettaCoreBridge.nativeSetGbaRtcEnabled(rtc)
+                            Toast.makeText(this@GamePlayActivity, "RTC Pokémon: $rtc", Toast.LENGTH_SHORT).show()
+                            setPausedState(false)
+                        }
+                        10 -> { PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) } }
+                        11 -> { PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) } }
+                        12 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); setPausedState(false) }
+                        13 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
+                        14 -> { PrettaCoreBridge.nativePress3dsHome(); setPausedState(false) }
+                        15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
+                        16 -> { Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start(); setPausedState(false) }
+                        17 -> exitGameCleanly()
+                    }
+                }
+
+                dialog.show()
             }
         }
         frame.addView(menuPill); frame.addView(swapPill); frame.addView(fpsBadge)
