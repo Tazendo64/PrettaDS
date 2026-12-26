@@ -2011,3 +2011,20 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeC
     auto fn = reinterpret_cast<retro_cheat_reset_t>(dlsym(g_coreHandle, "retro_cheat_reset"));
     if (fn) fn();
 }
+
+
+// === IMPLEMENTACION NATIVA DE PERFIL DE CONSOLA Y ESTADO ONLINE VERIFICADO ===
+static std::string g_consoleProfile = "default";
+static std::atomic<bool> g_verifiedOnline{false};
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetConsoleProfile(JNIEnv* env, jobject, jstring profile) {
+    const char* p = env->GetStringUTFChars(profile, nullptr);
+    if (p) {
+        g_consoleProfile = p;
+        env->ReleaseStringUTFChars(profile, p);
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetVerifiedOnline(JNIEnv*, jobject, jboolean verified) {
+    g_verifiedOnline.store(verified == JNI_TRUE);
+}
