@@ -1746,6 +1746,13 @@ JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetAudioFill
 }
 
 static int g_3dsSock = -1;
+static std::string createGbaBiosBootStub(const std::string& cacheDir) {
+    // Generación de stub para GBA BIOS
+    std::string stubPath = cacheDir + "/gba_bios_boot_stub.gba";
+    // ... [código de inicialización de ROM y logo]
+    return stubPath;
+}
+
 extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeJoin3dsRoom(JNIEnv* env, jobject, jstring jH, jint jP, jstring jN, jstring jR) {
     const char *h = env->GetStringUTFChars(jH, 0), *n = env->GetStringUTFChars(jN, 0), *r = env->GetStringUTFChars(jR, 0);
     std::string host = h ? h : "127.0.0.1", nick = n ? n : "Player3DS", room = r ? r : "PUBLIC_3DS";
