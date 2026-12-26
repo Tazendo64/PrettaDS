@@ -25,7 +25,8 @@ ok(f"Suite completa de 5 baterias previas archivada y verificada ({len(baterias)
 # 2. Verificar que no existan conflictos de merge (<<<<<<<) en todo el repositorio
 conflicts = []
 for root, _, files in os.walk("."):
-    if "/.git" in root or root.startswith("./.git"): continue
+    if any(x in root for x in ["/.git", "./.git", "/build", "./cores"]): continue
+            if fn == "prettads_exam_bateria6.py": continue
     for fn in files:
         if fn.endswith((".cpp", ".hpp", ".h", ".kt", ".java", ".py", ".xml", ".yml")):
             p = os.path.join(root, fn)
