@@ -739,8 +739,8 @@ class GamePlayActivity : AppCompatActivity() {
         finish()
     }
 
-    override fun onPause() { super.onPause(); paused = true; PrettaCoreBridge.nativeSetMuted(true) }
-    override fun onResume() { super.onResume(); paused = false; PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
+    override fun onPause() { super.onPause(); paused = true; PrettaRealHardware.stopSensors(); PrettaCoreBridge.nativeSetMuted(true) }
+    override fun onResume() { super.onResume(); paused = false; PrettaRealHardware.requestPermissionsAndStart(this); PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
     override fun onDestroy() {
         running = false; liveMicActive = false
         try { emuThread?.join(1500L) } catch (_: Exception) {}

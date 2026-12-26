@@ -1,3 +1,9 @@
+
+// === HARDWARE REAL PRETTADS (SENSORES, NEW 3DS C-STICK/ZL/ZR, MIC, CAMARA) ===
+#include <atomic>
+static std::atomic<int16_t> g_cstickX{0}, g_cstickY{0};
+static std::atomic<float> g_accelX{0.0f}, g_accelY{0.0f}, g_accelZ{9.8f};
+static std::atomic<float> g_gyroX{0.0f}, g_gyroY{0.0f}, g_gyroZ{0.0f};
 #include <atomic>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -792,7 +798,10 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
         if (id == 256) return (int16_t)(buttons | (g_lidClosed ? (1u << 14) : 0u));
         return (buttons & (1u << id)) ? 1 : 0;
     }
-    if (device == 5 && index == 0) { if (id == 0) return g_analogX; if (id == 1) return g_analogY; }
+    if (device == 5) {
+        if (index == 0) { if (id == 0) return g_analogX; if (id == 1) return g_analogY; }
+        if (index == 1) { if (id == 0) return g_cstickX.load(); if (id == 1) return g_cstickY.load(); }
+    }
     if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
 
@@ -1919,4 +1928,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeS
 }
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativePress3dsHome(JNIEnv*, jobject) {
     setenv("CITRA_HOME_PRESSED", "1", 1);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCStick(JNIEnv*, jobject, jint x, jint y) {
+    g_cstickX.store((int16_t)x);
+    g_cstickY.store((int16_t)y);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUpdateSensors(JNIEnv*, jobject, jfloat ax, jfloat ay, jfloat az, jfloat gx, jfloat gy, jfloat gz) {
+    g_accelX.store(ax); g_accelY.store(ay); g_accelZ.store(az);
+    g_gyroX.store(gx); g_gyroY.store(gy); g_gyroZ.store(gz);
 }

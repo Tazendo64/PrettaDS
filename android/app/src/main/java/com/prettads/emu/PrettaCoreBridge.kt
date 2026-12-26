@@ -41,6 +41,8 @@ object PrettaCoreBridge {
     external fun nativeStepFrame()
     external fun nativeSetButton(retroId: Int, pressed: Boolean)
     external fun nativeSetAnalog(x: Int, y: Int)
+    external fun nativeSetCStick(x: Int, y: Int)
+    external fun nativeUpdateSensors(ax: Float, ay: Float, az: Float, gx: Float, gy: Float, gz: Float)
     external fun nativeSetTouch(x: Int, y: Int, pressed: Boolean)
     external fun nativeSaveState(path: String): Boolean
     external fun nativeLoadState(path: String): Boolean
