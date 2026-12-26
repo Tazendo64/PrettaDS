@@ -35,6 +35,15 @@ struct HardwareExtras {
     int internalScale = 2; // 1x, 2x, 3x, 4x HD
     std::string shotStatus = "F12 o boton para captura";
 
+    // 6. Soporte Multiplataforma (GBA/DS/3DS)
+    int screenLayout = 0; // 0:Vertical, 1:Lado, 2:Unica, 3:Swap
+    bool lidClosed = false;
+    bool slot2GBA = false;
+    float depth3D = 0.0f;
+    bool circlePadPro = false;
+    int rtcOffset = 0;
+    bool rumbleEnabled = true;
+
     void ScanControllers() {
         if (pad && !SDL_GameControllerGetAttached(pad)) {
             SDL_GameControllerClose(pad);

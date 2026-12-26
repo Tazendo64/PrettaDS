@@ -254,4 +254,10 @@ struct ConsoleServices {
     bool SyncSpotPassNews(const char* host, int port = 8080) { return false; }
     bool SyncEshopCatalog(const char* host, int port = 8080) { return false; }
     bool DownloadEshopPackage(const char* host, int port, const std::string& baseDir) { return false; }
+
+    // DSi/3DS System Services
+    bool InstallDSiWare(const std::string& ciaPath) { return false; }
+    bool ExtractNCCH(const std::string& cxiPath) { return false; }
+    bool BootHomeMenu(const std::string& path) { return false; }
+    void SetCameraMode(bool enabled) { cameraActive = enabled; }
 };
