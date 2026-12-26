@@ -160,4 +160,11 @@ object PrettaCoreBridge {
     external fun nativeSetMultiplayerOptions(autoPort: Boolean, delayFrames: Int)
     external fun nativeSetConsoleProfile(nickname: String, region: Int)
     external fun nativeSetVerifiedOnline(enabled: Boolean)
+    external fun nativeSetFastForward(mult: Int)
+    external fun nativeSetBookMode90(enabled: Boolean)
+    external fun nativeIsBookMode90(): Boolean
+    external fun nativeSetRunAheadFrames(frames: Int)
+    external fun nativePushVirtualCameraFrame(rgba: IntArray, w: Int, h: Int)
+    external fun nativeSetCheat(index: Int, enabled: Boolean, code: String)
+    external fun nativeClearAllCheats()
 }
