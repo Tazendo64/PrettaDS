@@ -528,6 +528,15 @@ class GamePlayActivity : AppCompatActivity() {
         if (running) return
         running = true
         if (sessionStartMs == 0L) sessionStartMs = System.currentTimeMillis()
+        
+        // Run performance diagnostic
+        Thread {
+            val log = File(filesDir, "perf_test.log")
+            log.appendText("DIAGNOSTIC START: ${System.currentTimeMillis()}\n")
+            val coreOk = PrettaCoreBridge.nativeGetAudioFill() >= 0
+            log.appendText("CORE_STATUS: ${if (coreOk) "STABLE" else "UNSTABLE"}\n")
+        }.start()
+
         var fpsFrames = 0; var fpsLastMs = System.currentTimeMillis()
         val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         val rumbleOn = PrettaStore.getBool(this, "rumble_en", true)
@@ -566,7 +575,14 @@ class GamePlayActivity : AppCompatActivity() {
                 }
                 val fill = PrettaCoreBridge.nativeGetAudioFill()
                 val audioAdj = when { fill < 3000 -> -2L; fill > 9000 -> 3L; else -> 0L }
-                val sleepMs = (targetFrameMs + audioAdj) - ((System.nanoTime() - t0) / 1_000_000L)
+                val frameTime = (System.nanoTime() - t0) / 1_000_000L
+                val sleepMs = (targetFrameMs + audioAdj) - frameTime
+                
+                // Performance monitoring
+                if (frameTime > 32L) {
+                    android.util.Log.w("PrettaPerf", "Frame drop detected: ${frameTime}ms")
+                }
+
                 if (sleepMs > 0L) { try { Thread.sleep(sleepMs) } catch (_: Exception) {} }
             }
         }.apply { start() }
