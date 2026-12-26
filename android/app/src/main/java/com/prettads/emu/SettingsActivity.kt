@@ -337,8 +337,7 @@ class SettingsActivity : AppCompatActivity() {
         actionRow("STAR", "Idioma", "Cambiar idioma de la interfaz", PrettaLocale.currentLangLabel(this)) { 
             val langs = arrayOf("Español", "English", "Français", "Português", "Italiano", "Deutsch", "日本語 (Japonés)")
             AlertDialog.Builder(this).setTitle("Seleccionar Idioma").setItems(langs) { _, i -> 
-                // Assuming PrettaLocale handles index or string mapping
-                PrettaLocale.setLanguage(this, langs[i]); buildSettingsUi() 
+                PrettaStore.setStr(this, "app_lang", langs[i]); buildSettingsUi() 
             }.show()
         }
         actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { biosFilePicker.launch(arrayOf("*/*")) }
