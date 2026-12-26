@@ -24,7 +24,7 @@
         <activity android:name=".GameDetailActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".SettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".GameConfigActivity" android:exported="false" />
-        <activity android:name=".GamePlayActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+        <activity android:name=".GamePlayActivity" android:exported="true" android:screenOrientation="sensorLandscape" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
