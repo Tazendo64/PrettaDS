@@ -2,6 +2,32 @@
 import sqlite3, threading, socket, json, time, uuid
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
+DASHBOARD_HTML = """<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrettaDS Master Server</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:20px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:18px;margin-bottom:16px}
+h1{color:#58a6ff;margin-top:0} .badge{background:#238636;padding:4px 10px;border-radius:20px;font-size:12px}
+table{width:100%;border-collapse:collapse;margin-top:10px} th,td{padding:10px;border-bottom:1px solid #30363d;text-align:left}
+</style></head><body>
+<div class="card"><h1>PrettaDS Universal Network <span class="badge">ONLINE - UDP 8081</span></h1>
+<p>Consolas soportadas: <b>GBA (Cable Link) | Nintendo DS | Nintendo DSi | Nintendo 3DS</b></p>
+<div id="stats">Cargando telemetria...</div></div>
+<div class="card"><h2>Jugadores Registrados (Friend Codes)</h2><table><thead><tr><th>Jugador</th><th>Friend Code</th><th>Consola</th></tr></thead><tbody id="players"></tbody></table></div>
+<div class="card"><h2>Salas Multijugador Activas</h2><table><thead><tr><th>Sala</th><th>Consola</th><th>Juego</th><th>Jugadores</th></tr></thead><tbody id="rooms"></tbody></table></div>
+<script>
+async function refresh(){
+  const s=await (await fetch('/api/status')).json();
+  document.getElementById('stats').innerHTML=`Jugadores registrados: <b>${s.players}</b> | Salas activas: <b>${s.rooms}</b>`;
+  const p=await (await fetch('/api/players')).json();
+  document.getElementById('players').innerHTML=p.players.map(x=>`<tr><td>${x.nickname}</td><td><code>${x.friend_code}</code></td><td>${x.console}</td></tr>`).join('')||'<tr><td colspan="3">Sin jugadores aun</td></tr>';
+  const r=await (await fetch('/api/rooms')).json();
+  document.getElementById('rooms').innerHTML=r.rooms.map(x=>`<tr><td><b>${x.room_id}</b></td><td>${x.console}</td><td>${x.game}</td><td>${x.players}/${x.max}</td></tr>`).join('')||'<tr><td colspan="4">Sin salas abiertas</td></tr>';
+}
+refresh(); setInterval(refresh, 3000);
+</script></body></html>"""
+
 DB_PATH = "prettads_registry.db"
 HTTP_PORT = 8080
 UDP_RELAY_PORT = 8081
@@ -58,6 +84,13 @@ class MasterHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
+        if self.path == "/" or self.path == "/index.html":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(DASHBOARD_HTML.encode("utf-8"))
+            conn.close()
+            return
         if self.path == "/api/status":
             c.execute("SELECT COUNT(*) FROM players")
             tp = c.fetchone()[0]
