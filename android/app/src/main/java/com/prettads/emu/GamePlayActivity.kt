@@ -401,7 +401,7 @@ class GamePlayActivity : AppCompatActivity() {
                         if (thumbFile.exists()) {
                             setImageBitmap(android.graphics.BitmapFactory.decodeFile(thumbFile.absolutePath))
                         } else {
-                            setImageResource(R.drawable.ic_launcher)
+                            setBackgroundColor(Color.parseColor("#0D0F14"))
                         }
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         layoutParams = LinearLayout.LayoutParams(90, 70)
@@ -461,7 +461,7 @@ class GamePlayActivity : AppCompatActivity() {
                 }
 
                 val btnRewind = TextView(this@GamePlayActivity).apply {
-                    text = "↺ REWIND"
+                    text = "REWIND"
                     textSize = 11f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.WHITE)
@@ -476,7 +476,7 @@ class GamePlayActivity : AppCompatActivity() {
                 toolsGrid.addView(btnRewind, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 })
 
                 val btnCheats = TextView(this@GamePlayActivity).apply {
-                    text = "⚡ TRUCOS (.cht)"
+                    text = "TRUCOS"
                     textSize = 11f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.WHITE)
@@ -489,7 +489,7 @@ class GamePlayActivity : AppCompatActivity() {
                 toolsGrid.addView(btnCheats, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 })
 
                 val btnEditLayout = TextView(this@GamePlayActivity).apply {
-                    text = if (editLayoutMode) "✓ GUARDAR CONTROLES" else "⚙️ MOVER BOTONES"
+                    text = if (editLayoutMode) "GUARDAR" else "MOVER"
                     textSize = 11f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.WHITE)
