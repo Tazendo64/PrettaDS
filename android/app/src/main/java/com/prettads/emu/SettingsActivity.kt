@@ -436,6 +436,16 @@ class SettingsActivity : AppCompatActivity() {
         actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "IMP_ZIP"), "RECUPERA TODO TU PROGRESO DESDE UN .ZIP", "RESTAURAR") {
             restoreBackupLauncher.launch(arrayOf("application/zip"))
         }
+        actionRow("GEAR", "Limpiar Biblioteca", "Elimina todos los juegos escaneados de la lista", "LIMPIAR") {
+            AlertDialog.Builder(this).setTitle("¿Limpiar biblioteca?")
+                .setMessage("¿Estás seguro de que deseas eliminar todos los juegos de tu biblioteca? Esta acción no se puede deshacer.")
+                .setPositiveButton("LIMPIAR") { _, _ ->
+                    PrettaStore.clearLibrary(this)
+                    PrettaStore.saveLibrarySnapshot(this)
+                    Toast.makeText(this, "Biblioteca vaciada", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("CANCELAR", null).show()
+        }
         actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "G_CARD"), "HORAS JUGADAS, DESGLOSE POR CONSOLA Y RECORD", "VER STATS") { PrettaRetroSfx.showGamerCard(this) }
         actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "OTA_UPD"), "COMPRUEBA Y DESCARGA NUEVAS VERSIONES", "BUSCAR UPDATE") {
             PrettaUpdater.checkForUpdates(this)
