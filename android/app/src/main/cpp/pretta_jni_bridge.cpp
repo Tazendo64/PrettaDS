@@ -1212,8 +1212,14 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkCo
     if (!jD) return;
     const char* p = env->GetStringUTFChars(jD, nullptr);
     if (p && strlen(p) > 0) setWfcDns(p);
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) {
+    if (!jD) return;
+    const char* p = env->GetStringUTFChars(jD, nullptr);
+    if (p && strlen(p) > 0) setWfcDns(p);
     env->ReleaseStringUTFChars(jD, p);
 }
+
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetWfcDns(JNIEnv* env, jobject, jstring jDns) {
     if (!jDns) return;
     const char* p = env->GetStringUTFChars(jDns, nullptr);
