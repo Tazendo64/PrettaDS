@@ -240,20 +240,37 @@ struct ConsoleServices {
     }
 
     std::string HttpGet(const char* host, int port, const std::string& path) {
-        try {
-            int sock = socket(AF_INET, SOCK_STREAM, 0);
-            if (sock < 0) return "";
-            hostent* he = gethostbyname(host);
-            if (!he) { CloseSocketCompat(sock); return ""; }
-            CloseSocketCompat(sock);
-            return "";
-        } catch (...) { return ""; }
+        int sock = socket(AF_INET, SOCK_STREAM, 0);
+        if (sock < 0) return "";
+        hostent* he = gethostbyname(host);
+        if (!he) { CloseSocketCompat(sock); return ""; }
+        sockaddr_in addr; std::memset(&addr, 0, sizeof(addr));
+        addr.sin_family = AF_INET; addr.sin_port = htons(port);
+        std::memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
+        if (connect(sock, (sockaddr*)&addr, sizeof(addr)) < 0) { CloseSocketCompat(sock); return ""; }
+        std::string req = "GET " + path + " HTTP/1.1\r\nHost: " + std::string(host) + "\r\nConnection: close\r\n\r\n";
+        send(sock, req.c_str(), req.size(), 0);
+        std::string resp; char buf[4096]; ssize_t n;
+        while ((n = recv(sock, buf, sizeof(buf), 0)) > 0) resp.append(buf, n);
+        CloseSocketCompat(sock);
+        return resp;
     }
 
     std::string spotpassNews = "SpotPass en espera";
-    bool SyncSpotPassNews(const char* host, int port = 8080) { return false; }
-    bool SyncEshopCatalog(const char* host, int port = 8080) { return false; }
-    bool DownloadEshopPackage(const char* host, int port, const std::string& baseDir) { return false; }
+    bool SyncSpotPassNews(const char* host, int port) {
+        std::string res = HttpGet(host, port, "/api/spotpass/news");
+        if (!res.empty()) { spotpassNews = "Actualizado: " + res.substr(0, 30); return true; }
+        return false;
+    }
+    bool SyncEshopCatalog(const char* host, int port) {
+        std::string res = HttpGet(host, port, "/api/eshop/catalog");
+        if (!res.empty()) { eshopStatus = "Catalogo sincronizado"; return true; }
+        return false;
+    }
+    bool DownloadEshopPackage(const char* host, int port, const std::string& baseDir) {
+        std::string res = HttpGet(host, port, "/api/eshop/download?id=" + std::string(eshopTitleId));
+        return !res.empty();
+    }
 
     // DSi/3DS System Services
     bool InstallDSiWare(const std::string& ciaPath) { return false; }
