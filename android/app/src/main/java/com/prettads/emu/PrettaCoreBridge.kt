@@ -152,4 +152,7 @@ object PrettaCoreBridge {
     }
     external fun nativeStartUniversalHost(port: Int): String
     external fun nativeHost3dsRoom(port: Int, roomName: String): String
+    external fun nativeSetMultiplayerMode(mode: Int)
+    external fun nativeSetAudioLatency(ms: Int)
+    external fun nativeSetMultiplayerOptions(autoPort: Boolean, delayFrames: Int)
 }

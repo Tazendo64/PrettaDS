@@ -1839,3 +1839,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
     return env->NewStringUTF(msg.c_str());
 }
 
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMultiplayerMode(JNIEnv*, jobject, jint) {}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetAudioLatency(JNIEnv*, jobject, jint) {}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMultiplayerOptions(JNIEnv*, jobject, jboolean, jint) {}

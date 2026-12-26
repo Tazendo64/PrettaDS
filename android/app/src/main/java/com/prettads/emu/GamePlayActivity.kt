@@ -754,11 +754,11 @@ class GamePlayActivity : AppCompatActivity() {
             "Descargar DLCs / Extras (Protocolo Comunidad)",
             "Configurar Servidor Proxy / Custom API"
         )
-        AlertDialog.Builder(this).setTitle("Servicios de Red y Comunidad").setItems(opts) { _, which ->
+        AlertDialog.Builder(this@GamePlayActivity).setTitle("Servicios de Red y Comunidad").setItems(opts) { _, which ->
             when (which) {
                 0 -> {
                     val port = 24872
-                    AlertDialog.Builder(this).setTitle("Host Universal").setMessage("¿Iniciar servidor universal en puerto $port?")
+                    AlertDialog.Builder(this@GamePlayActivity).setTitle("Host Universal").setMessage("¿Iniciar servidor universal en puerto $port?")
                         .setPositiveButton("INICIAR") { _, _ ->
                             Thread {
                                 PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
@@ -773,13 +773,13 @@ class GamePlayActivity : AppCompatActivity() {
                     val pIn = EditText(this).apply { hint = "Puerto"; setText("24872"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
                     val rIn = EditText(this).apply { hint = "Sala"; setText("PUBLIC_ROOM") }
                     box.addView(hIn); box.addView(pIn); box.addView(rIn)
-                    AlertDialog.Builder(this).setTitle("Multijugador").setView(box)
+                    AlertDialog.Builder(this@GamePlayActivity).setTitle("Multijugador").setView(box)
                         .setPositiveButton("Host") { _, _ -> Thread { PrettaCoreBridge.nativeHost3dsRoom(pIn.text.toString().toIntOrNull() ?: 24872, rIn.text.toString()) }.start() }
                         .setNeutralButton("Unirse") { _, _ -> Thread { PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString(), pIn.text.toString().toIntOrNull() ?: 24872, "Player", rIn.text.toString()) }.start() }
                         .show()
                 }
                 1 -> {
-                    AlertDialog.Builder(this).setTitle("Descargas Comunidad").setMessage("¿Conectar al servidor de DLCs y parches?")
+                    AlertDialog.Builder(this@GamePlayActivity).setTitle("Descargas Comunidad").setMessage("¿Conectar al servidor de DLCs y parches?")
                         .setPositiveButton("Conectar") { _, _ -> PrettaCatalogClient.openCatalogBrowser(this) }
                         .show()
                 }
