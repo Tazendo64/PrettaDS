@@ -64,6 +64,9 @@ object PrettaCoreBridge {
     external fun nativeSetGbaRtcEnabled(enabled: Boolean)
     external fun nativeSetGbaLcdFilter(filterId: Int)
     external fun nativeSetFastForwardSpeed(speed: Int)
+    external fun nativeSetSlot2Gba(gbaPath: String)
+    external fun nativeSetMicLevel(amp: Int)
+    external fun nativeSetLidClosed(closed: Boolean)
 
     fun resolveCoreSo(ctx: Context, consoleTag: String): String {
         val baseNames = when (consoleTag.uppercase()) {

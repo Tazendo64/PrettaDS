@@ -398,16 +398,25 @@ class GamePlayActivity : AppCompatActivity() {
                                 setPausedState(false)
                             }
                             6 -> {
-                                layoutStr = when (layoutStr) {
-                                    "Left/Right" -> "Hybrid"
-                                    "Hybrid" -> "Top/Bottom"
-                                    "Top/Bottom" -> "Book"
-                                    else -> "Left/Right"
-                                }
-                                PrettaStore.setStr(this@GamePlayActivity, "pg_layout_$gameKey", layoutStr)
-                                PrettaCoreBridge.nativeSetScreenLayout(layoutStr)
-                                Toast.makeText(this@GamePlayActivity, "PANTALLA: $layoutStr", Toast.LENGTH_SHORT).show()
-                                setPausedState(false)
+                                val dsLayouts = arrayOf("Left/Right", "Top/Bottom", "Hybrid", "Single", "swap")
+                                val dsLayoutNames = arrayOf("Lado a lado", "Vertical (Top/Bottom)", "Híbrido", "Pantalla Principal Única", "Intercambiar Pantallas")
+                                AlertDialog.Builder(this@GamePlayActivity)
+                                    .setTitle("Distribución de Pantallas (DS / DSi)")
+                                    .setItems(dsLayoutNames) { _, whichLayout ->
+                                        layoutStr = dsLayouts[whichLayout]
+                                        if (layoutStr == "swap") {
+                                            swapScreens = !swapScreens
+                                            PrettaCoreBridge.nativeSetSwapScreens(swapScreens)
+                                            Toast.makeText(this@GamePlayActivity, "Intercambiar Pantallas: $swapScreens", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            PrettaStore.setStr(this@GamePlayActivity, "pg_layout_$gameKey", layoutStr)
+                                            PrettaCoreBridge.nativeSetScreenLayout(layoutStr)
+                                            Toast.makeText(this@GamePlayActivity, "Pantalla: ${dsLayoutNames[whichLayout]}", Toast.LENGTH_SHORT).show()
+                                        }
+                                        setPausedState(false)
+                                    }
+                                    .setOnCancelRequest { setPausedState(false) }
+                                    .show()
                             }
                             7 -> {
                                 editLayoutMode = !editLayoutMode
@@ -416,15 +425,33 @@ class GamePlayActivity : AppCompatActivity() {
                             }
                             8 -> { fastForward = !fastForward; setPausedState(false) }
                             9 -> { turboAB = !turboAB; Toast.makeText(this@GamePlayActivity, if (turboAB) "TURBO AUTO A/B ACTIVO" else "TURBO DESACTIVADO", Toast.LENGTH_SHORT).show(); setPausedState(false) }
-                            10 -> { lidClosed = !lidClosed; PrettaCoreBridge.nativeSetLidClosed(lidClosed); setPausedState(false) }
-                            11 -> {
-                                PrettaCoreBridge.nativeSetMicBlow(true)
-                                solarLevel = (solarLevel + 3) % 11
-                                PrettaCoreBridge.nativeSetSolarLevel(solarLevel)
-                                PrettaCoreBridge.nativeSetGbaSolarLevel(solarLevel)
-                                Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1500L)
-                                Toast.makeText(this@GamePlayActivity, "Sensor Solar GBA (Boktai): $solarLevel/10", Toast.LENGTH_SHORT).show()
+                            10 -> {
+                                lidClosed = !lidClosed
+                                PrettaCoreBridge.nativeSetLidClosed(lidClosed)
+                                Toast.makeText(this@GamePlayActivity, if (lidClosed) "Tapa Cerrada (Lid Close)" else "Tapa Abierta (Lid Open)", Toast.LENGTH_SHORT).show()
                                 setPausedState(false)
+                            }
+                            11 -> {
+                                val micLayout = LinearLayout(this@GamePlayActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 30, 40, 10) }
+                                val infoTv = TextView(this@GamePlayActivity).apply { text = "Ajusta la sensibilidad del micrófono o sopla:"; textSize = 14f; setTextColor(Color.WHITE) }
+                                val seekBar = SeekBar(this@GamePlayActivity).apply { max = 32767; progress = 16384; setPadding(0, 30, 0, 30) }
+                                micLayout.addView(infoTv); micLayout.addView(seekBar)
+                                AlertDialog.Builder(this@GamePlayActivity)
+                                    .setTitle("Sensibilidad de Micrófono / Soplar")
+                                    .setView(micLayout)
+                                    .setPositiveButton("Soplar Breve") { _, _ ->
+                                        PrettaCoreBridge.nativeSetMicBlow(true)
+                                        Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1200L)
+                                        Toast.makeText(this@GamePlayActivity, "¡Soplido enviado!", Toast.LENGTH_SHORT).show()
+                                        setPausedState(false)
+                                    }
+                                    .setNeutralButton("Aplicar Nivel") { _, _ ->
+                                        PrettaCoreBridge.nativeSetMicLevel(seekBar.progress)
+                                        Toast.makeText(this@GamePlayActivity, "Nivel de mic fijado a ${seekBar.progress}", Toast.LENGTH_SHORT).show()
+                                        setPausedState(false)
+                                    }
+                                    .setOnCancelListener { setPausedState(false) }
+                                    .show()
                             }
                             11.let { it + 1 } -> {
                                 val rtcEnabled = PrettaStore.getBool(this@GamePlayActivity, "pg_rtc_$gameKey", true).let { !it }
@@ -452,6 +479,27 @@ class GamePlayActivity : AppCompatActivity() {
                                 PrettaCoreBridge.nativeSetFastForwardSpeed(spd)
                                 Toast.makeText(this@GamePlayActivity, "Velocidad de Avance: ${spd}x", Toast.LENGTH_SHORT).show()
                                 setPausedState(false)
+                            }
+                            11.let { it + 4 } -> {
+                                val romsDir = File(getExternalFilesDir(null) ?: filesDir, "roms")
+                                val gbaFiles = romsDir.listFiles { f -> f.isFile && f.name.endsWith(".gba", ignoreCase = true) } ?: emptyArray()
+                                val choices = mutableListOf("Ninguno (Expulsar Slot-2)")
+                                gbaFiles.forEach { choices.add(it.name) }
+                                AlertDialog.Builder(this@GamePlayActivity)
+                                    .setTitle("Seleccionar Cartucho GBA Slot-2 en Caliente")
+                                    .setItems(choices.toTypedArray()) { _, idx ->
+                                        if (idx == 0) {
+                                            PrettaCoreBridge.nativeSetSlot2Gba("")
+                                            Toast.makeText(this@GamePlayActivity, "Slot-2 GBA vacío", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            val selectedGba = gbaFiles[idx - 1]
+                                            PrettaCoreBridge.nativeSetSlot2Gba(selectedGba.absolutePath)
+                                            Toast.makeText(this@GamePlayActivity, "Cartucho GBA insertado: ${selectedGba.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                        setPausedState(false)
+                                    }
+                                    .setOnCancelListener { setPausedState(false) }
+                                    .show()
                             }
                             16 -> {
                                 liveMicActive = !liveMicActive
