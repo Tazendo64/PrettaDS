@@ -63,6 +63,8 @@ public:
     static inline bool amiiboServiceActive = false;
     static inline std::string dnsProfile;
 
+    static inline SDL_AudioDeviceID audioDev = 0;
+
     struct SystemConfig {
         std::string biosPath;
         std::string slot2Path;
@@ -152,6 +154,26 @@ public:
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
     }
 
+    static size_t AudioSampleBatchCallback(const int16_t* data, size_t frames) {
+        if (!audioDev) {
+            SDL_AudioSpec want;
+            SDL_zero(want);
+            want.freq = 32768;
+            want.format = AUDIO_S16SYS;
+            want.channels = 2;
+            audioDev = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+            if (audioDev) SDL_PauseAudioDevice(audioDev, 0);
+        }
+        if (audioDev && SDL_GetQueuedAudioSize(audioDev) < 16384) {
+            std::vector<int16_t> buf(frames * 2);
+            for (size_t i = 0; i < frames * 2; ++i) {
+                buf[i] = static_cast<int16_t>(data[i] * 0.7f);
+            }
+            SDL_QueueAudio(audioDev, buf.data(), buf.size() * sizeof(int16_t));
+        }
+        return frames;
+    }
+
     bool ValidateBios(const std::string& sysDir) {
         fs::create_directories(sysDir);
         bool allPresent = true;
@@ -201,13 +223,14 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh" };
-        for(int i=0; i<10; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample_batch };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample_batch" };
+        for(int i=0; i<11; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         if (retro_set_video_refresh) retro_set_video_refresh(VideoRefreshCallback);
+        if (retro_set_audio_sample_batch) retro_set_audio_sample_batch(AudioSampleBatchCallback);
         
         retro_init();
         if (!romPath.empty()) {
