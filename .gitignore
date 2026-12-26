@@ -19,3 +19,12 @@ false
 imgui.ini
 .gradle/
 local.properties
+
+# Directorios de usuario en tiempo de ejecucion
+transfer/
+sysdata/
+roms/
+saves/
+system/
+eshop/
+imgui.ini

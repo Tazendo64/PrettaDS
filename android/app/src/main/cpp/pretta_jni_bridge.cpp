@@ -1974,3 +1974,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeU
     g_accelX.store(ax); g_accelY.store(ay); g_accelZ.store(az);
     g_gyroX.store(gx); g_gyroY.store(gy); g_gyroZ.store(gz);
 }
+
+
+// === FAST-FORWARD (1x / 2x / 4x) Y MODO LIBRO 90° (DS) ===
+static std::atomic<int> g_fastForwardMult{1};
+static std::atomic<bool> g_dsBookMode90{false};
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetFastForward(JNIEnv*, jobject, jint mult) {
+    g_fastForwardMult.store(mult < 1 ? 1 : (mult > 8 ? 8 : mult));
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetBookMode90(JNIEnv*, jobject, jboolean enabled) {
+    g_dsBookMode90.store(enabled);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeIsBookMode90(JNIEnv*, jobject) {
+    return g_dsBookMode90.load() ? JNI_TRUE : JNI_FALSE;
+}

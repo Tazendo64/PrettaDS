@@ -1,4 +1,4 @@
-[![Build APK](https://github.com)](https://github.com)
+[![Build APK](https://github.combuild.yml)](https://github.combuild.yml)
 ![Platform](https://shields.io)
 ![Architecture](https://shields.io)
 ![C++](https://shields.io)
