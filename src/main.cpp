@@ -568,7 +568,7 @@ int main(int argc, char* argv[]) {
                 ImGui::Separator();
                 ImGui::Text("Hardware Extras:");
                 ImGui::Checkbox("Rewind Activo", &state.hw.rewindEnabled);
-                ImGui::SliderInt("Max Frames Rewind", &state.hw.maxRewindFrames, 60, 600);
+                int rewFrames = (int)state.hw.maxRewindFrames; if (ImGui::SliderInt("Max Frames Rewind", &rewFrames, 60, 600)) state.hw.maxRewindFrames = (size_t)rewFrames;
             }
             if (ImGui::CollapsingHeader("Amiibo NFC y Perfil Mii (3DS / DS / DSi)")) {
                 ImGui::Text("Amiibo activo: %s", state.srv.activeAmiibo.c_str());

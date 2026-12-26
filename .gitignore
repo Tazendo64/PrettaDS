@@ -10,3 +10,5 @@ dist/
 build/
 system/
 .aider*
+build_x11/
+bench_env/
