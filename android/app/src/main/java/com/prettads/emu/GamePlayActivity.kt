@@ -137,7 +137,7 @@ class GamePlayActivity : AppCompatActivity() {
             // Perfil individual por juego (escala 3D, nivel solar, SD) antes de cargar el nucleo
             val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)
             val gKey = (intent.getStringExtra("rom_uri") ?: intent.getStringExtra("rom_title") ?: "default").hashCode().toString()
-            PrettaCoreBridge.nativeSet3dScale(gpCfg.getInt("${gKey}_res3d", 1))
+            PrettaCoreBridge.nativeSet3dScale(4) // Force HD internal resolution
             PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
             PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
             PrettaCoreBridge.nativeSetMicBlow(false)
@@ -529,7 +529,7 @@ class GamePlayActivity : AppCompatActivity() {
         val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         val rumbleOn = PrettaStore.getBool(this, "rumble_en", true)
         val batterySaver = PrettaStore.getBool(this, "battery_saver", false)
-        val targetFrameMs = if (batterySaver) 22L else 16L
+        val targetFrameMs = 16L // Force 60 FPS target
 
         emuThread = Thread {
             try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) {}
