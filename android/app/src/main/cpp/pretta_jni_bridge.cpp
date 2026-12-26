@@ -1166,6 +1166,13 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
 
     if (corePath && strlen(corePath) > 0) {
+        std::string lowRom = romStr;
+        for(auto &c : lowRom) c = (char)tolower((unsigned char)c);
+        if (lowRom.find("bios") != std::string::npos || lowRom.find("firmware") != std::string::npos || lowRom.find("nand") != std::string::npos || lowRom.find("boot9") != std::string::npos || lowRom.find("boot11") != std::string::npos || lowRom.find("otp") != std::string::npos || lowRom.find("seeddb") != std::string::npos || lowRom.find("shared_font") != std::string::npos || lowRom.find(".cia") != std::string::npos) {
+            g_lastError = "Archivo invalido: Las BIOS y archivos de sistema deben abrirse desde Ajustes -> Iniciar Menu BIOS.";
+            __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str());
+            return JNI_FALSE;
+        }
         loadShimGlobal();
         g_coreHandle = dlopen(corePath, RTLD_LAZY);
         if (!g_coreHandle) { const char* e = dlerror(); g_lastError = std::string("dlopen fallo: ") + (e ? e : "?");

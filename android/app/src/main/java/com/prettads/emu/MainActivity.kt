@@ -146,7 +146,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("IMPORTAR JUEGOS A PRETTADS")
-                    .setItems(arrayOf("SELECCIONAR ARCHIVOS ROM (.NDS, .DSI, .3DS, .GBA, .ZIP)", "VINCULAR CARPETA DE JUEGOS")) { _, w ->
+                    .setItems(arrayOf("Seleccionar archivos ROM (.NDS, .DSI, .3DS, .GBA, .ZIP)", "Vincular carpeta de juegos")) { _, w ->
                         if (w == 0) singleRomPicker.launch(arrayOf("*/*")) else romFolderPicker.launch(null)
                     }.show()
             }

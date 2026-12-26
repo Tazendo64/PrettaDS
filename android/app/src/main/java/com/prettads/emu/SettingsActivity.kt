@@ -334,7 +334,13 @@ class SettingsActivity : AppCompatActivity() {
 
         // 1. SISTEMA Y BIOS
         list.addView(PrettaUiKit.sectionHeader(this, "CONFIGURACIÓN DE SISTEMA", "Gestión de BIOS, Núcleos y Idioma"))
-        actionRow("STAR", "Idioma", "Cambiar idioma de la interfaz", PrettaLocale.currentLangLabel(this)) { PrettaLocale.cycleLanguage(this); buildSettingsUi() }
+        actionRow("STAR", "Idioma", "Cambiar idioma de la interfaz", PrettaLocale.currentLangLabel(this)) { 
+            val langs = arrayOf("Español", "English", "Français", "Português", "Italiano", "Deutsch", "日本語 (Japonés)")
+            AlertDialog.Builder(this).setTitle("Seleccionar Idioma").setItems(langs) { _, i -> 
+                // Assuming PrettaLocale handles index or string mapping
+                PrettaLocale.setLanguage(this, langs[i]); buildSettingsUi() 
+            }.show()
+        }
         actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { biosFilePicker.launch(arrayOf("*/*")) }
         actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {

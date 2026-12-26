@@ -71,7 +71,8 @@ object PrettaStore {
                 tree?.listFiles()?.forEach { doc ->
                     val n = doc.name ?: return@forEach
                     val low = n.lowercase()
-                    if (doc.isFile && (low.endsWith(".nds") || low.endsWith(".dsi") || low.endsWith(".gba") || low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".cxi") || low.endsWith(".3dsx") || low.endsWith(".zip") || low.endsWith(".7z") || low.endsWith(".cia"))) {
+                    val isBios = low.contains("bios") || low.contains("firmware") || low.contains("nand") || low.contains("boot9") || low.contains("boot11") || low.contains("otp") || low.contains("seeddb") || low.contains("shared_font")
+                    if (doc.isFile && !isBios && (low.endsWith(".nds") || low.endsWith(".dsi") || low.endsWith(".gba") || low.endsWith(".3ds") || low.endsWith(".cci") || low.endsWith(".cxi") || low.endsWith(".3dsx") || low.endsWith(".zip") || low.endsWith(".7z") || low.endsWith(".cia"))) {
                         addSingleFileUri(ctx, doc.uri.toString())
                     }
                 }
@@ -110,7 +111,9 @@ object PrettaStore {
         if (raw.isNotEmpty()) {
             for (line in raw.lines()) {
                 val p = line.split("|")
-                if (p.size >= 4 && games.none { it.uriString == p[0] }) {
+                val low = p[1].lowercase()
+                val isBios = low.contains("bios") || low.contains("firmware") || low.contains("nand") || low.contains("boot9") || low.contains("boot11") || low.contains("otp") || low.contains("seeddb") || low.contains("shared_font")
+                if (p.size >= 4 && !isBios && games.none { it.uriString == p[0] }) {
                     games.add(GameRom(id = p[2], title = p[2], fileName = p[1], uriString = p[0], consoleTag = p[3], isFavorite = favSet.contains(p[0])))
                 }
             }
