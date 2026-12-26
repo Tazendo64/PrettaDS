@@ -565,6 +565,10 @@ int main(int argc, char* argv[]) {
                 for (const auto& item : state.srv.eshopCatalog) {
                     if (ImGui::Selectable(item.c_str())) state.srv.eshopStatus = "Descargado: " + item;
                 }
+                ImGui::Separator();
+                ImGui::Text("Hardware Extras:");
+                ImGui::Checkbox("Rewind Activo", &state.hw.rewindEnabled);
+                ImGui::SliderInt("Max Frames Rewind", &state.hw.maxRewindFrames, 60, 600);
             }
             if (ImGui::CollapsingHeader("Amiibo NFC y Perfil Mii (3DS / DS / DSi)")) {
                 ImGui::Text("Amiibo activo: %s", state.srv.activeAmiibo.c_str());
@@ -949,6 +953,11 @@ int main(int argc, char* argv[]) {
                 if (ImGui::Button("Online")) state.lan.ConnectRemote(state.onlineServer, state.lanPort, true, state.roomCode);
                 ImGui::SameLine();
                 if (ImGui::Button("Off")) { state.lan.Stop(); state.lan.sessionToken.clear(); state.lan.sessionVerified=false; }
+                ImGui::Separator();
+                ImGui::Text("Gestion de DLCs:");
+                if (ImGui::Button("Sincronizar DLCs", {-1, 28})) {
+                    state.srv.SyncEshopCatalog(state.onlineServer, 8080);
+                }
                                 if (ImGui::Button("Registrar sesion verificada (servidor)")) {
                     std::string q = std::string("/api/verified/register?room=") + state.roomCode + "&nick=player&romHash=" + std::to_string(state.lan.localRomHash) + "&verified=" + (state.lan.verifiedMode?"1":"0");
                     std::string resp = state.srv.HttpGet(state.onlineServer, 8080, q);
