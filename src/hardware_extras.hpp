@@ -66,9 +66,24 @@ struct HardwareExtras {
 
     void PollController(bool* outBtns) {
         ScanControllers();
-        if (!pad) { analogLX = analogLY = analogRX = analogRY = 0; return; }
+        if (!pad) { 
+            analogLX = analogLY = analogRX = analogRY = 0; 
+            // Fallback to keyboard/touch if no controller
+            return; 
+        }
 
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A)) outBtns[8] = true; // A
+        outBtns[8] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A);
+        outBtns[0] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B);
+        outBtns[9] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X);
+        outBtns[1] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y);
+        outBtns[2] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK);
+        outBtns[3] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
+        outBtns[4] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP);
+        outBtns[5] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        outBtns[6] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        outBtns[7] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        outBtns[10] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        outBtns[11] = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
         if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B)) outBtns[0] = true; // B
         if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X)) outBtns[9] = true; // X
         if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y)) outBtns[1] = true; // Y

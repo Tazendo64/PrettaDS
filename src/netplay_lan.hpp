@@ -102,11 +102,20 @@ public:
     }
 
     void SendInputs(uint16_t inputs, const char* roomCode) {
-        // GBA/DS Link protocol implementation
+        if (mode == NetMode::Offline || sock < 0) return;
+        NetPacket pkt;
+        pkt.inputs = inputs;
+        pkt.frame = 0; // Sync frame
+        sendto(sock, (char*)&pkt, sizeof(pkt), 0, (sockaddr*)&hostAddr, sizeof(hostAddr));
     }
 
     void ConnectRemote(const std::string& ip, int port, bool verified, const std::string& proto) {
-        // Citra-style room connection logic
+        InitSocket(0);
+        hostAddr.sin_family = AF_INET;
+        hostAddr.sin_port = htons(port);
+        inet_pton(AF_INET, ip.c_str(), &hostAddr.sin_addr);
+        mode = NetMode::OnlineRoom;
+        this->verifiedMode = verified;
     }
 
     void SendChatMessage(const std::string& msg) { /* Chat implementation */ }
