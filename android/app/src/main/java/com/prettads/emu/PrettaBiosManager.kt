@@ -46,6 +46,25 @@ object PrettaBiosManager {
         return File(ctx.getExternalFilesDir(null), "system").apply { mkdirs() }
     }
 
+    fun routeCitraSystemFile(ctx: Context, src: File) {
+        val low = src.name.lowercase()
+        val sysDir = getCitraSysdataDir(ctx)
+        val citraRoot = sysDir.parentFile ?: sysDir
+        val dst: File? = when {
+            low.startsWith("shared_font") -> File(sysDir, "shared_font.bin")
+            low.startsWith("seeddb") -> File(sysDir, "seeddb.bin")
+            low.startsWith("otp") -> File(sysDir, "otp.bin")
+            low.startsWith("boot9") -> File(sysDir, "boot9.bin")
+            low.startsWith("boot11") -> File(sysDir, "boot11.bin")
+            low.startsWith("aes_keys") -> File(sysDir, "aes_keys.txt")
+            low.startsWith("localfriendcodeseed") -> File(sysDir, "LocalFriendCodeSeed_B")
+            low.startsWith("secureinfo_") -> File(citraRoot, "nand/rw/sys/" + src.name.substringBefore("_") + "_" + src.name.substringAfter("_").take(1))
+            low.startsWith("movable") && low.endsWith(".sed") -> File(citraRoot, "nand/private/movable.sed")
+            else -> null
+        }
+        if (dst != null) { dst.parentFile?.mkdirs(); src.copyTo(dst, overwrite = true) }
+    }
+
     fun getCitraSysdataDir(ctx: Context): File {
         return File(getSystemDir(ctx), "sysdata").apply { mkdirs() }
     }
