@@ -154,7 +154,13 @@ public:
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, frameBuffer.data());
     }
 
+    static void AudioSampleCallback(int16_t left, int16_t right) {}
+    static void InputPollCallback(void) {}
+    static int16_t InputStateCallback(unsigned port, unsigned device, unsigned index, unsigned id) { return 0; }
+
     static size_t AudioSampleBatchCallback(const int16_t* data, size_t frames) {
+        if (!data || frames == 0 || frames >= 65536) return 0;
+        
         static bool audioInitAttempted = false;
         if (!audioInitAttempted) {
             audioInitAttempted = true;
@@ -170,7 +176,7 @@ public:
             if (audioDev) SDL_PauseAudioDevice(audioDev, 0);
         }
 
-        if (audioDev && data && frames > 0 && SDL_GetQueuedAudioSize(audioDev) < 16384) {
+        if (audioDev && SDL_GetQueuedAudioSize(audioDev) < 16384) {
             std::vector<int16_t> buf(frames * 2);
             for (size_t i = 0; i < frames * 2; ++i) {
                 buf[i] = static_cast<int16_t>(data[i] * 0.7f);
@@ -229,14 +235,18 @@ public:
         handle = DynOpen(corePath.c_str());
         if (!handle) return false;
 
-        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample_batch };
-        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample_batch" };
-        for(int i=0; i<11; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
+        void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample, (void**)&retro_set_audio_sample_batch, (void**)&retro_set_input_poll, (void**)&retro_set_input_state };
+        const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample", "retro_set_audio_sample_batch", "retro_set_input_poll", "retro_set_input_state" };
+        for(int i=0; i<14; ++i) *(void**)syms[i] = DynSym(handle, names[i]);
 
         if (!retro_init || !retro_load_game || !retro_run) return false;
+        
         if (retro_set_environment) retro_set_environment(EnvironmentCallback);
         if (retro_set_video_refresh) retro_set_video_refresh(VideoRefreshCallback);
+        if (retro_set_audio_sample) retro_set_audio_sample(AudioSampleCallback);
         if (retro_set_audio_sample_batch) retro_set_audio_sample_batch(AudioSampleBatchCallback);
+        if (retro_set_input_poll) retro_set_input_poll(InputPollCallback);
+        if (retro_set_input_state) retro_set_input_state(InputStateCallback);
         
         retro_init();
         if (!romPath.empty()) {
