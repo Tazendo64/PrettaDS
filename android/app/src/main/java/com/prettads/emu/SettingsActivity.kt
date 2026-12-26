@@ -353,9 +353,10 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
                 putExtra("rom_title", "NINTENDO 3DS"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
             })
+        )
         root.addView(actionRow("Comunidades, Amiibo NFC, Mii y Online", "Wiimmfi, Kaeru, Pretendo, Amiibo 540B y Host AP", "ABRIR") {
             showCommunityAndServicesDialog()
-        
+        })
         }
         fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
             val d = resources.displayMetrics.density
