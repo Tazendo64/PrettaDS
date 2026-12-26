@@ -12,12 +12,14 @@
 #include <fstream>
 #include <filesystem>
 #include <map>
+#include <iostream>
 
 namespace fs = std::filesystem;
 
 struct retro_variable { const char* key; const char* value; };
 struct retro_game_info { const char* path; const void* data; size_t size; const char* meta; };
 struct retro_system_av_info { struct { unsigned base_width, base_height, max_width, max_height; float aspect_ratio; } geometry; struct { double fps, sample_rate; } timing; };
+struct retro_hw_render_callback { unsigned context_type; void (*context_reset)(void); uintptr_t (*get_current_framebuffer)(void); uintptr_t (*get_proc_address)(const char*); void (*context_destroy)(void); bool debug_context; };
 
 typedef bool (*retro_environment_t)(unsigned cmd, void* data);
 typedef void (*retro_video_refresh_t)(const void* data, unsigned width, unsigned height, size_t pitch);
@@ -108,6 +110,14 @@ public:
             case 10: // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
                 pixelFormat = *(unsigned*)data;
                 return true;
+            case 14: // RETRO_ENVIRONMENT_SET_HW_RENDER
+            {
+                auto* hw = (struct retro_hw_render_callback*)data;
+                hw->context_type = 3; // RETRO_HW_CONTEXT_OPENGLES3
+                hw->get_current_framebuffer = []() -> uintptr_t { return 0; };
+                hw->get_proc_address = [](const char* sym) -> uintptr_t { return (uintptr_t)SDL_GL_GetProcAddress(sym); };
+                return true;
+            }
             case 15: // RETRO_ENVIRONMENT_GET_VARIABLE
             {
                 struct retro_variable* var = (struct retro_variable*)data;
@@ -240,7 +250,10 @@ public:
         if (!fs::exists(corePath)) { err = "Core file not found"; return false; }
         
         handle = DynOpen(corePath.c_str());
-        if (!handle) return false;
+        if (!handle) {
+            std::cerr << "Failed to load core: " << DynError() << std::endl;
+            return false;
+        }
 
         void* syms[] = { (void**)&retro_init, (void**)&retro_load_game, (void**)&retro_load_game_special, (void**)&retro_run, (void**)&retro_get_memory_data, (void**)&retro_get_memory_size, (void**)&retro_unload_game, (void**)&retro_deinit, (void**)&retro_set_environment, (void**)&retro_set_video_refresh, (void**)&retro_set_audio_sample, (void**)&retro_set_audio_sample_batch, (void**)&retro_set_input_poll, (void**)&retro_set_input_state, (void**)&retro_get_system_av_info };
         const char* names[] = { "retro_init", "retro_load_game", "retro_load_game_special", "retro_run", "retro_get_memory_data", "retro_get_memory_size", "retro_unload_game", "retro_deinit", "retro_set_environment", "retro_set_video_refresh", "retro_set_audio_sample", "retro_set_audio_sample_batch", "retro_set_input_poll", "retro_set_input_state", "retro_get_system_av_info" };
