@@ -335,8 +335,9 @@ class SettingsActivity : AppCompatActivity() {
         // 1. SISTEMA Y BIOS
         list.addView(PrettaUiKit.sectionHeader(this, "CONFIGURACIÓN DE SISTEMA", "Gestión de BIOS, Núcleos y Idioma"))
         actionRow("STAR", "Idioma", "Cambiar idioma de la interfaz", PrettaLocale.currentLangLabel(this)) { 
-            val langs = arrayOf("Español", "English", "Français", "Português", "Italiano", "Deutsch", "日本語 (Japonés)")
-            AlertDialog.Builder(this).setTitle("Seleccionar Idioma").setItems(langs) { _, i -> 
+            val langs = arrayOf("es", "en", "fr", "pt", "it", "de", "ja")
+            val names = arrayOf("Español", "English", "Français", "Português", "Italiano", "Deutsch", "日本語")
+            AlertDialog.Builder(this).setTitle("Seleccionar Idioma").setItems(names) { _, i -> 
                 PrettaStore.setStr(this, "app_lang", langs[i]); buildSettingsUi() 
             }.show()
         }
@@ -347,6 +348,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN O ROM DE DSi", "ABRIR DSi") {
             dsiBootLauncher.launch(arrayOf("*/*"))
+        }
+        actionRow("3DS", "BOOT NINTENDO 3DS MENU", "INICIA 3DS_HOMEMENU.CXI O NAND", "ABRIR 3DS") {
+            startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
+                putExtra("rom_title", "NINTENDO 3DS"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
+            })
         }
         fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
             val d = resources.displayMetrics.density
