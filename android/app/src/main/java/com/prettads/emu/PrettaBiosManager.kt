@@ -63,6 +63,22 @@ object PrettaBiosManager {
             else -> null
         }
         if (dst != null) { dst.parentFile?.mkdirs(); src.copyTo(dst, overwrite = true) }
+        val rootSys = File(ctx.filesDir, "system")
+        rootSys.mkdirs()
+        val sz = src.length()
+        val rootDst: File? = when {
+            low.contains("dsi") && low.contains("bios7") && sz >= 60000 -> File(rootSys, "dsi_bios7.bin")
+            low.contains("dsi") && low.contains("bios9") && sz >= 60000 -> File(rootSys, "dsi_bios9.bin")
+            low.contains("dsi") && low.contains("firmware") && sz >= 120000 -> File(rootSys, "dsi_firmware.bin")
+            low.contains("dsi") && low.contains("nand") && sz >= 100000000L -> File(rootSys, "dsi_nand.bin")
+            !low.contains("dsi") && low.contains("bios7") && sz in 16000..20000 -> File(rootSys, "bios7.bin")
+            !low.contains("dsi") && low.contains("bios9") && sz in 4000..8000 -> File(rootSys, "bios9.bin")
+            !low.contains("dsi") && low.contains("firmware") && sz >= 250000 -> File(rootSys, "firmware.bin")
+            low.contains("gba") && low.contains("bios") && sz == 16384L -> File(rootSys, "gba_bios.bin")
+            low == "boot.3dsx" || low.endsWith(".3dsx") -> File(sysDir, "boot.3dsx")
+            else -> null
+        }
+        if (rootDst != null) { src.copyTo(rootDst, overwrite = true) }
     }
 
     fun getCitraSysdataDir(ctx: Context): File {

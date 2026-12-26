@@ -1120,6 +1120,12 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     g_saveDir = saveDir ? saveDir : "";
     setenv("PRETTADS_SAVE_DIR", g_saveDir.c_str(), 1);
     g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
+    if (g_coreHandle) {
+        if (p_retro_unload_game) p_retro_unload_game();
+        if (p_retro_deinit) p_retro_deinit();
+        dlclose(g_coreHandle);
+        g_coreHandle = nullptr;
+    }
     g_bootBiosOnly = (romStr.rfind("BIOS_BOOT", 0) == 0);
     if (g_bootBiosOnly) {
         if (romStr == "BIOS_BOOT_GBA") g_consoleMode = "GBA";
