@@ -493,7 +493,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             return true;
         }
         case 40: if (data) *(bool*)data = true; return true;
-        case 16: case 52: case 53: case 67: return true;
+        case 52: if (data) *(unsigned*)data = 2; return true;
+        case 16: case 53: case 67: return true;
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
@@ -841,9 +842,9 @@ static void sync3dsSystemFiles() {
         std::string p = citraDir + "/" + sub;
         mkdir(p.c_str(), 0777);
     }
-    copyTreeIfMissing(g_sysDir + "/sysdata", citraDir + "/sysdata", 0);
-    copyTreeIfMissing(g_sysDir + "/nand", citraDir + "/nand", 0);
-    copyTreeIfMissing(g_sysDir + "/sdmc", citraDir + "/sdmc", 0);
+    copyTreeIfMissing(g_sysDir + "/Citra/sysdata", citraDir + "/sysdata", 0);
+    copyTreeIfMissing(g_sysDir + "/Citra/nand", citraDir + "/nand", 0);
+    copyTreeIfMissing(g_sysDir + "/Citra/sdmc", citraDir + "/sdmc", 0);
     auto hasNonZeroByte = [](const std::string& p) -> bool {
         FILE* f = fopen(p.c_str(), "rb");
         if (!f) return false;
