@@ -353,6 +353,9 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
                 putExtra("rom_title", "NINTENDO 3DS"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
             })
+        root.addView(actionRow("Comunidades, Amiibo NFC, Mii y Online", "Wiimmfi, Kaeru, Pretendo, Amiibo 540B y Host AP", "ABRIR") {
+            showCommunityAndServicesDialog()
+        
         }
         fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
             val d = resources.displayMetrics.density
@@ -484,4 +487,49 @@ class SettingsActivity : AppCompatActivity() {
         root.addView(scroll)
         setContentView(root)
     }
+
+    private fun showCommunityAndServicesDialog() {
+        val items = arrayOf(
+            "Amiibo NFC: Generar Mario (.bin 540B)",
+            "Amiibo NFC: Generar Link (.bin 540B)",
+            "Amiibo NFC: Generar Kirby (.bin 540B)",
+            "Amiibo NFC: Generar Pikachu (.bin 540B)",
+            "Amiibo NFC: Generar Samus (.bin 540B)",
+            "Amiibo NFC: Generar Canela (.bin 540B)",
+            "Perfil Mii y Region: America (USA)",
+            "Perfil Mii y Region: Europa (EUR)",
+            "Perfil Mii y Region: Japon (JPN)",
+            "DNS Comunidad: Kaeru WFC (178.62.43.212)",
+            "DNS Comunidad: Wiimmfi WFC (95.217.77.151)",
+            "DNS Comunidad: Pretendo & NetPass (88.198.47.46)",
+            "DNS Comunidad: AltWFC / WiiLink",
+            "Host Universal AP (Punto de Acceso 4 Consolas)",
+            if (PrettaCommunityEngine.verifiedOnlineMode) "Desactivar Modo Online Verificado" else "Activar Modo Online Verificado (Anti-Cheat)"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Servicios Online, Amiibo NFC y Comunidades")
+            .setItems(items) { _, which ->
+                val msg = when (which) {
+                    0 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Mario").name
+                    1 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Link").name
+                    2 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Kirby").name
+                    3 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Pikachu").name
+                    4 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Samus").name
+                    5 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Canela").name
+                    6 -> PrettaCommunityEngine.saveMiiAndRegion(this, PrettaStore.getStr(this, "mii_nickname", "Jugador"), 1)
+                    7 -> PrettaCommunityEngine.saveMiiAndRegion(this, PrettaStore.getStr(this, "mii_nickname", "Jugador"), 2)
+                    8 -> PrettaCommunityEngine.saveMiiAndRegion(this, PrettaStore.getStr(this, "mii_nickname", "Jugador"), 0)
+                    9 -> PrettaCommunityEngine.applyCommunityDns(this, "Kaeru")
+                    10 -> PrettaCommunityEngine.applyCommunityDns(this, "Wiimmfi")
+                    11 -> PrettaCommunityEngine.applyCommunityDns(this, "Pretendo")
+                    12 -> PrettaCommunityEngine.applyCommunityDns(this, "AltWFC")
+                    13 -> PrettaCommunityEngine.startUniversalHostAp(6490)
+                    else -> PrettaCommunityEngine.toggleVerifiedOnline(!PrettaCommunityEngine.verifiedOnlineMode)
+                }
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
 }

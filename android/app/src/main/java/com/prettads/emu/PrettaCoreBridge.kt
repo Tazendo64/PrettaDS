@@ -156,4 +156,6 @@ object PrettaCoreBridge {
     external fun nativeSetMultiplayerMode(mode: Int)
     external fun nativeSetAudioLatency(ms: Int)
     external fun nativeSetMultiplayerOptions(autoPort: Boolean, delayFrames: Int)
+    external fun nativeSetConsoleProfile(nickname: String, region: Int)
+    external fun nativeSetVerifiedOnline(enabled: Boolean)
 }
