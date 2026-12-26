@@ -612,6 +612,7 @@ class GamePlayActivity : AppCompatActivity() {
 
     private fun open3dsNetUi() {
         val opts = arrayOf(
+            "Host Universal (Público/Privado)",
             "Multijugador (LAN / Online / Local)",
             "Descargar DLCs / Extras (Protocolo Comunidad)",
             "Configurar Servidor Proxy / Custom API"
@@ -619,6 +620,17 @@ class GamePlayActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Servicios de Red y Comunidad").setItems(opts) { _, which ->
             when (which) {
                 0 -> {
+                    val port = 24872
+                    AlertDialog.Builder(this).setTitle("Host Universal").setMessage("¿Iniciar servidor universal en puerto $port?")
+                        .setPositiveButton("INICIAR") { _, _ ->
+                            Thread {
+                                PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
+                                val status = PrettaCoreBridge.nativeStartUniversalHost(port)
+                                runOnUiThread { Toast.makeText(this, "Host: $status", Toast.LENGTH_LONG).show() }
+                            }.start()
+                        }.show()
+                }
+                1 -> {
                     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
                     val hIn = EditText(this).apply { hint = "IP / Host"; setText("127.0.0.1") }
                     val pIn = EditText(this).apply { hint = "Puerto"; setText("24872"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
