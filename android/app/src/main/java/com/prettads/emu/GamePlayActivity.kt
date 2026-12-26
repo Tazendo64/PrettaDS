@@ -110,7 +110,10 @@ class GamePlayActivity : AppCompatActivity() {
             val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
             val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
             val normTag = when (realTag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> "DSi"; else -> "NDS" }
+            val coresDir = File(getExternalFilesDir(null), "cores")
             val coreSo = PrettaCoreBridge.resolveCoreSo(this, normTag)
+            val customCore = File(coresDir, "lib${normTag.lowercase()}_libretro_android.so")
+            val finalCore = if (customCore.exists()) customCore.absolutePath else coreSo
             PrettaBiosManager.normalizeExistingFiles(this)
             val sysDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }.absolutePath
             val savDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }.absolutePath
@@ -141,7 +144,7 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
             PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
             PrettaCoreBridge.nativeSetMicBlow(false)
-        var ok = try { PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir) } catch (e: Exception) { false }
+        var ok = try { PrettaCoreBridge.nativeLoadGame(finalCore, rPath, sysDir, savDir) } catch (e: Exception) { false }
             if (!ok) {
                 val altCores = listOf("libdesmume_libretro_android.so", "libgpsp_libretro_android.so", "libmgba_libretro_android.so")
                 for (coreName in altCores) {
@@ -598,13 +601,21 @@ class GamePlayActivity : AppCompatActivity() {
         val rIn = EditText(this).apply { hint = "Sala"; setText("PUBLIC_3DS") }
         val nIn = EditText(this).apply { hint = "Apodo"; setText("Jugador3DS") }
         box.addView(hIn); box.addView(pIn); box.addView(rIn); box.addView(nIn)
-        AlertDialog.Builder(this).setTitle("Multijugador (Anti-Cheat / Cross-Emu)").setView(box)
-            .setNeutralButton("Buscar LAN") { _, _ -> Thread { val ip = PrettaCoreBridge.nativeDiscoverLan3ds(); runOnUiThread { Toast.makeText(this, if (ip.isNotEmpty()) PrettaCoreBridge.nativeJoin3dsRoom(ip, 24872, nIn.text.toString(), rIn.text.toString()) else "Sin salas LAN", Toast.LENGTH_LONG).show() } }.start() }
-            .setPositiveButton("Conectar") { _, _ -> Thread { 
-                PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
-                val s = PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString().trim(), pIn.text.toString().toIntOrNull()?:24872, nIn.text.toString(), rIn.text.toString())
-                runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() } 
-            }.start() }
+        AlertDialog.Builder(this).setTitle("Multijugador Híbrido").setView(box)
+            .setNeutralButton("Crear Host Real") { _, _ -> 
+                Thread { 
+                    PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
+                    val s = PrettaCoreBridge.nativeHost3dsRoom(pIn.text.toString().toIntOrNull() ?: 24872, rIn.text.toString())
+                    runOnUiThread { Toast.makeText(this, "Host: $s", Toast.LENGTH_LONG).show() }
+                }.start()
+            }
+            .setPositiveButton("Conectar") { _, _ -> 
+                Thread { 
+                    PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
+                    val s = PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString().trim(), pIn.text.toString().toIntOrNull() ?: 24872, nIn.text.toString(), rIn.text.toString())
+                    runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() } 
+                }.start() 
+            }
             .setNegativeButton("Desconectar") { _, _ -> PrettaCoreBridge.nativeLeave3dsRoom(); Toast.makeText(this, "Desconectado", Toast.LENGTH_SHORT).show() }
             .show()
     }
