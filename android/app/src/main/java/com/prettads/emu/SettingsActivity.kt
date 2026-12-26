@@ -50,44 +50,6 @@ class SettingsActivity : AppCompatActivity() {
                             playableTarget = cxiOut
                         }
                     } catch (_: Exception) {}
-                    var playableTarget = target
-                    try {
-                        val bytes = target.readBytes()
-                        var ncchOff = -1
-                        var pos = 0x2000
-                        while (pos + 0x200 < bytes.size) {
-                            if (bytes[pos + 0x100] == 0x4E.toByte() && bytes[pos + 0x101] == 0x43.toByte() &&
-                                bytes[pos + 0x102] == 0x43.toByte() && bytes[pos + 0x103] == 0x48.toByte()) {
-                                ncchOff = pos
-                                break
-                            }
-                            pos += 0x40
-                        }
-                        if (ncchOff > 0) {
-                            val cxiOut = File(citraDir, playableTarget.nameWithoutExtension + ".cxi")
-                            cxiOut.writeBytes(bytes.copyOfRange(ncchOff, bytes.size))
-                            playableTarget = cxiOut
-                        }
-                    } catch (_: Exception) {}
-                    var playableTarget = target
-                    try {
-                        val bytes = target.readBytes()
-                        var ncchOff = -1
-                        var pos = 0x2000
-                        while (pos + 0x200 < bytes.size) {
-                            if (bytes[pos + 0x100] == 0x4E.toByte() && bytes[pos + 0x101] == 0x43.toByte() &&
-                                bytes[pos + 0x102] == 0x43.toByte() && bytes[pos + 0x103] == 0x48.toByte()) {
-                                ncchOff = pos
-                                break
-                            }
-                            pos += 0x40
-                        }
-                        if (ncchOff > 0) {
-                            val cxiOut = File(citraDir, playableTarget.nameWithoutExtension + ".cxi")
-                            cxiOut.writeBytes(bytes.copyOfRange(ncchOff, bytes.size))
-                            playableTarget = cxiOut
-                        }
-                    } catch (_: Exception) {}
                     val isSysTid = tid != null && (tid.startsWith("00040010") || tid.startsWith("00040030") || tid.startsWith("0004009b") || tid.startsWith("000400db") || tid.startsWith("00040130") || tid.startsWith("00040138"))
                     if (!isSysTid) {
                         // Extraer NCCH (.cxi) desencriptado del contenedor .cia para ejecucion directa en Citra Libretro
