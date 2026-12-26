@@ -488,7 +488,6 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(root)
     }
 
-    }
 
     private fun showCommunityAndServicesDialog() {
         val items = arrayOf(
@@ -533,3 +532,4 @@ class SettingsActivity : AppCompatActivity() {
             .setNegativeButton("Cerrar", null)
             .show()
     }
+}
