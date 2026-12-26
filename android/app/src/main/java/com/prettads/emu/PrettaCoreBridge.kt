@@ -23,6 +23,7 @@ object PrettaCoreBridge {
 
     external fun nativeSetSurface(surface: Surface?)
     external fun nativeSet3dScale(scale: Int)
+    external fun nativeSetMiiProfile(nick: String, region: Int)
     external fun nativeSetSolarLevel(level: Int)
     external fun nativeSetMicBlow(active: Boolean)
     external fun nativeSetSdCardEnabled(enabled: Boolean)

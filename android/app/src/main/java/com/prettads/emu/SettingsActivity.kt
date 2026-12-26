@@ -447,6 +447,15 @@ class SettingsActivity : AppCompatActivity() {
             }.show()
         }
         actionRow("HOST", "EXPLORAR CATALOGO WEB (JSON)", "DESCARGA HOMEBREW O COPIAS DESDE TU SERVIDOR", "ABRIR") { PrettaCatalogClient.openCatalogBrowser(this) }
+        actionRow("3DS", "Perfil Mii y Region", "Configurar identidad de consola", "EDITAR") {
+            val et = EditText(this).apply { hint = "Apodo Mii"; setText(PrettaStore.getStr(this@SettingsActivity, "mii_nick", "Jugador")) }
+            AlertDialog.Builder(this).setTitle("Perfil Mii").setView(et)
+                .setPositiveButton("Guardar") { _, _ ->
+                    val nick = et.text.toString()
+                    PrettaStore.setStr(this@SettingsActivity, "mii_nick", nick)
+                    PrettaCoreBridge.nativeSetMiiProfile(nick, PrettaStore.getInt(this@SettingsActivity, "mii_region", 1))
+                }.show()
+        }
         actionRow("HOST", PrettaLocale.t(this@SettingsActivity, "WIFI_HOST"), "USA TU TABLET COMO SERVIDOR PRINCIPAL DE PARTIDAS", "INICIAR HOST") {
             PrettaProTools.startWifiTransferServer(this)
         }
