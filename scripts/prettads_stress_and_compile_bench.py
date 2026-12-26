@@ -36,10 +36,10 @@ assert ram[0x9ABC] == 99
 ok("Motor RAM Scanner: Lectura/escritura exacta 8-bit, 16-bit y 32-bit en 1MB")
 
 # 3. Simulacion de Grabacion y Reproduccion TAS (.ptas) de 1,000 frames
-tas_frames = [struct.pack("<IhhhhhB", i % 1024, -100, 100, 50, -50, 128, 96, 1) for i in range(1000)]
+tas_frames = [struct.pack("<IhhhhhhB", i % 1024, -100, 100, 50, -50, 128, 96, 1) for i in range(1000)]
 tas_blob = b"PTAS" + struct.pack("<I", len(tas_frames)) + b"".join(tas_frames)
 assert tas_blob[:4] == b"PTAS" and struct.unpack("<I", tas_blob[4:8])[0] == 1000
-assert len(tas_blob) == 8 + 1000 * 15
+assert len(tas_blob) == 8 + 1000 * 17
 ok("Motor TAS (.ptas): Serializacion binaria determinista de 1,000 frames verificada")
 
 # 4. Parser de archivo .cht (Action Replay / GameShark)
