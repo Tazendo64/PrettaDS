@@ -51,6 +51,7 @@ void main() {
 
 #include <sys/stat.h>
 
+#include <string>
 static bool isValidFileSize(const std::string& path, long minBytes) {
     struct stat st{};
     return (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= minBytes);
@@ -2030,12 +2031,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeS
 }
 
 // === RUN-AHEAD (CERO INPUT LAG) Y CAMARA VIRTUAL QR/RA ===
-static std::atomic<int> g_runAheadFrames{0};
 static std::mutex g_vcamMutex;
 static std::vector<uint32_t> g_vcamFrame;
 
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAheadFrames(JNIEnv*, jobject, jint frames) {
-    g_runAheadFrames.store(frames < 0 ? 0 : (frames > 4 ? 4 : frames));
+    g_runAheadFrames = (frames < 0 ? 0 : (frames > 4 ? 4 : frames));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativePushVirtualCameraFrame(JNIEnv* env, jobject, jintArray rgba, jint w, jint h) {
