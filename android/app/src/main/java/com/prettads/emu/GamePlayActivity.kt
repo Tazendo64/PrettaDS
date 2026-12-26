@@ -50,7 +50,7 @@ class GamePlayActivity : AppCompatActivity() {
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
-        val slot2Uri = intent.getStringExtra("slot2_uri") ?: ""
+        val slot2Uri = intent.getStringExtra("slot2_rom_uri") ?: ""
         val hostSkin = intent.getStringExtra("host_console_skin") ?: ""
         currentRomTitle = title
         romFileName = android.net.Uri.parse(uriStr).lastPathSegment?.substringAfterLast('/') ?: title
@@ -119,6 +119,9 @@ class GamePlayActivity : AppCompatActivity() {
             val perGameLayout = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
             PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
             PrettaCoreBridge.nativeSetConsoleMode(when (tag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> "DSi"; else -> "DS" })
+            if (intent.getBooleanExtra("multiplayer_enabled", false)) {
+                PrettaCoreBridge.nativeSetMultiplayerMode(true)
+            }
             PrettaCoreBridge.nativeSetScreenLayout(perGameLayout)
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
             PrettaCoreBridge.nativeSetRunAhead(PrettaStore.getInt(this, "run_ahead_frames", 0))
@@ -136,14 +139,16 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetSolarLevel(gpCfg.getInt("${gKey}_solar", 5))
             PrettaCoreBridge.nativeSetSdCardEnabled(gpCfg.getBoolean("${gKey}_sdcard", true))
             PrettaCoreBridge.nativeSetMicBlow(false)
-        var ok = PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir)
-            if (!ok && tag.uppercase() in listOf("NDS", "DSI")) {
-                val alt = File(applicationInfo.nativeLibraryDir, "libdesmume_libretro_android.so").absolutePath
-                if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
-            }
-            if (!ok && tag.uppercase() == "GBA") {
-                val alt = File(applicationInfo.nativeLibraryDir, "libgpsp_libretro_android.so").absolutePath
-                if (File(alt).exists()) ok = PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir)
+        var ok = try { PrettaCoreBridge.nativeLoadGame(coreSo, rPath, sysDir, savDir) } catch (e: Exception) { false }
+            if (!ok) {
+                val altCores = listOf("libdesmume_libretro_android.so", "libgpsp_libretro_android.so", "libmgba_libretro_android.so")
+                for (coreName in altCores) {
+                    val alt = File(applicationInfo.nativeLibraryDir, coreName).absolutePath
+                    if (File(alt).exists()) {
+                        ok = try { PrettaCoreBridge.nativeLoadGame(alt, rPath, sysDir, savDir) } catch (e: Exception) { false }
+                        if (ok) break
+                    }
+                }
             }
             ok
         } else false
