@@ -285,7 +285,7 @@ class SettingsActivity : AppCompatActivity() {
                             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (col == 0 && idx + 1 < items.size) rightMargin = dp(10) }
                         }
                         val iconView = android.widget.ImageView(this@SettingsActivity).apply {
-                            setImageDrawable(PrettaPixelIcons.make(this@SettingsActivity, icons.getOrElse(idx) { "3DS" }, 22))
+                            setImageDrawable(PrettaPixelIcons.icon(this@SettingsActivity, icons.getOrElse(idx) { "3DS" }, 22))
                             layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) }
                         }
                         val txtCol = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
@@ -304,7 +304,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         list.addView(PrettaUiKit.sectionHeader(this, "CENTRO NINTENDO 3DS // CITRA", "INSTALADOR CIA, MENÚ HOME, ARTIC BASE Y CARPETAS DE SISTEMA"))
-        val appsDirLabel = getSharedPreferences("prettads_prefs", MODE_PRIVATE).getString("citra_apps_dir", "Seleccionar carpeta de juegos 3DS")
+        val appsDirLabel = getSharedPreferences("prettads_prefs", MODE_PRIVATE).getString("citra_apps_dir", "Seleccionar carpeta de juegos 3DS") ?: "Seleccionar carpeta de juegos 3DS"
         val sysDataLabel = PrettaBiosManager.getCitraSysdataDir(this).absolutePath
         addAzaharGrid(
             items = listOf(
@@ -325,7 +325,7 @@ class SettingsActivity : AppCompatActivity() {
                             else biosFilePicker.launch(arrayOf("*/*"))
                         }.show()
                 },
-                Triple("Multijugador", "Crea tu propia sala de juego o únete a una existente") { startActivity(Intent(this@SettingsActivity, MultiplayerActivity::class.java)) },
+                Triple("Multijugador", "Crea tu propia sala de juego o únete a una existente") { startActivity(Intent(this@SettingsActivity, MultiplayerHubActivity::class.java)) },
                 Triple("Directorio de aplicaciones", appsDirLabel) { appDir3dsPicker.launch(null) },
                 Triple("Carpeta de usuario (sysdata)", sysDataLabel) { Toast.makeText(this@SettingsActivity, "Carpeta sysdata: $sysDataLabel", Toast.LENGTH_LONG).show() }
             ),
