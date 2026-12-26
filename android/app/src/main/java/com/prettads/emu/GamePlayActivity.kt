@@ -761,7 +761,7 @@ class GamePlayActivity : AppCompatActivity() {
                     AlertDialog.Builder(this@GamePlayActivity).setTitle("Host Universal").setMessage("¿Iniciar servidor universal en puerto $port?")
                         .setPositiveButton("INICIAR") { _, _ ->
                             Thread {
-                                PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
+                                PrettaCoreBridge.nativeSetMultiplayerOptions(true, 0)
                                 val status = PrettaCoreBridge.nativeStartUniversalHost(port)
                                 runOnUiThread { Toast.makeText(this, "Host: $status", Toast.LENGTH_LONG).show() }
                             }.start()
@@ -778,9 +778,9 @@ class GamePlayActivity : AppCompatActivity() {
                         .setNeutralButton("Unirse") { _, _ -> Thread { PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString(), pIn.text.toString().toIntOrNull() ?: 24872, "Player", rIn.text.toString()) }.start() }
                         .show()
                 }
-                1 -> {
+                2 -> {
                     AlertDialog.Builder(this@GamePlayActivity).setTitle("Descargas Comunidad").setMessage("¿Conectar al servidor de DLCs y parches?")
-                        .setPositiveButton("Conectar") { _, _ -> PrettaCatalogClient.openCatalogBrowser(this) }
+                        .setPositiveButton("Conectar") { _, _ -> PrettaCatalogClient.openCatalogBrowser(this@GamePlayActivity) }
                         .show()
                 }
                 2 -> {
