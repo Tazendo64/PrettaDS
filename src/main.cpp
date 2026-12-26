@@ -513,6 +513,10 @@ int main(int argc, char* argv[]) {
                 state.core.Unload();
                 state.statusMsg = "Juego detenido (.sav guardado).";
             }
+            if (ImGui::Button("Resetear (R)", ImVec2(-1, 30))) {
+                state.core.Reset();
+                state.statusMsg = "Consola reseteada.";
+            }
 
             if (state.core.gameRunning) {
                 ImGui::Separator();
@@ -558,7 +562,10 @@ int main(int argc, char* argv[]) {
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Instalar Contenido", {140, 30})) {
-                    state.srv.DownloadEshopPackage(state.onlineServer, 8080, state.homeDir + "/PrettaDS");
+                    if (state.srv.DownloadEshopPackage(state.onlineServer, 8080, state.homeDir + "/PrettaDS")) {
+                        state.statusMsg = "Contenido instalado y cargado en biblioteca.";
+                        RefreshRoms(state);
+                    }
                 }
                 ImGui::TextWrapped("Estado: %s", state.srv.eshopStatus.c_str());
                 ImGui::TextColored({0.4f, 0.9f, 1.0f, 1.0f}, "SpotPass: %s", state.srv.spotpassNews.c_str());
@@ -584,11 +591,11 @@ int main(int argc, char* argv[]) {
                 if (state.srv.amiiboFiles.empty()) ImGui::TextDisabled("Copia tus .bin o genera uno abajo:");
                 ImGui::Text("Generar Amiibo Virtual NFC (.bin 540B):");
                 std::string bDir = state.homeDir + "/PrettaDS";
-                if (ImGui::Button("Mario", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Mario_NFC", "0000000000000002");
+                if (ImGui::Button("Mario", {90, 28})) { state.srv.CreateVirtualAmiibo(bDir, "Mario_NFC", "0000000000000002"); state.srv.amiiboStatus = "Mario generado."; }
                 ImGui::SameLine();
-                if (ImGui::Button("Link", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Link_NFC", "0100000000040002");
+                if (ImGui::Button("Link", {90, 28})) { state.srv.CreateVirtualAmiibo(bDir, "Link_NFC", "0100000000040002"); state.srv.amiiboStatus = "Link generado."; }
                 ImGui::SameLine();
-                if (ImGui::Button("Kirby", {95, 28})) state.srv.CreateVirtualAmiibo(bDir, "Kirby_NFC", "1F00000000190002");
+                if (ImGui::Button("Kirby", {95, 28})) { state.srv.CreateVirtualAmiibo(bDir, "Kirby_NFC", "1F00000000190002"); state.srv.amiiboStatus = "Kirby generado."; }
                 if (ImGui::Button("Pikachu", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Pikachu_NFC", "19000000000C0002");
                 ImGui::SameLine();
                 if (ImGui::Button("Samus", {90, 28})) state.srv.CreateVirtualAmiibo(bDir, "Samus_NFC", "0500000000060002");
