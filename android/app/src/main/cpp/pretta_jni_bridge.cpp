@@ -1356,34 +1356,32 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                 ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
                 : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
             if (ready) {
-                // Prefer native firmware boot without game (melonDS/DS supports this when boot_directly=disabled + boot_mode=native).
                 ok = p_retro_load_game(nullptr);
-                if (!ok) {
-                    std::vector<uint8_t> stub = makeDsStub(isDsi);
-                    std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
-                    FILE* f = fopen(sp.c_str(), "wb");
-                    if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
-                    retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
-                    if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
-                        std::vector<uint8_t> gbaBuf;
-                        if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
-                            unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
-                            unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
-                            if (useCnt < 2) useCnt = 2;
-                            if (useCnt > 3) useCnt = 3;
-                            retro_game_info infos3[3]{};
-                            // Slot-1 vacio para que melonDS DS arranque el Menu DS con el cartucho GBA listo en Slot-2
-                            infos3[1].path = g_gbaSlotPath.c_str();
-                            infos3[1].data = gbaBuf.data();
-                            infos3[1].size = gbaBuf.size();
-                            ok = p_retro_load_game_special(useGid, infos3, useCnt);
-                        }
+            }
+            if (!ok) {
+                std::vector<uint8_t> stub = makeDsStub(isDsi);
+                std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
+                FILE* f = fopen(sp.c_str(), "wb");
+                if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
+                retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
+                    std::vector<uint8_t> gbaBuf;
+                    if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                        unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                        unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                        if (useCnt < 2) useCnt = 2;
+                        if (useCnt > 3) useCnt = 3;
+                        retro_game_info infos3[3]{};
+                        infos3[1].path = g_gbaSlotPath.c_str();
+                        infos3[1].data = gbaBuf.data();
+                        infos3[1].size = gbaBuf.size();
+                        ok = p_retro_load_game_special(useGid, infos3, useCnt);
                     }
-                    if (!ok) ok = p_retro_load_game(&di);
                 }
-                if (!ok) g_lastError = isDsi ? "melonDS DS no pudo iniciar el firmware DSi (revisa dsi_bios7/9, dsi_firmware.bin y dsi_nand.bin reales en system/)" : "melonDS DS no pudo iniciar el firmware DS (revisa bios7.bin, bios9.bin y firmware.bin en system/)";
-            } else {
-                if (g_lastError.empty()) g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
+                if (!ok) ok = p_retro_load_game(&di);
+            }
+            if (!ok && g_lastError.empty()) {
+                g_lastError = isDsi ? "No se pudo iniciar BIOS DSi libre" : "No se pudo iniciar BIOS DS libre";
             }
         }
     } else {
