@@ -506,7 +506,17 @@ static bool cb_environment(unsigned cmd, void* data) {
                 std::string dstPath = g_sysDir + "/" + dstName;
                 struct stat dstSt{};
                 if (stat(dstPath.c_str(), &dstSt) == 0 && dstSt.st_size >= minSz) return true;
-                std::vector<std::string> searchDirs = {g_sysDir, g_sysDir + "/sysdata", g_sysDir + "/melonDS DS", g_sysDir + "/citra"};
+                std::vector<std::string> searchDirs = {g_sysDir, g_sysDir + "/sysdata", g_sysDir + "/melonDS DS", g_sysDir + "/citra", g_sysDir + "/Citra/sysdata"};
+                for (const auto& subParent : {g_sysDir, g_sysDir + "/sysdata"}) {
+                    DIR* pd = opendir(subParent.c_str());
+                    if (pd) {
+                        while (struct dirent* pe = readdir(pd)) {
+                            if (pe->d_name[0] == '.') continue;
+                            searchDirs.push_back(subParent + "/" + pe->d_name);
+                        }
+                        closedir(pd);
+                    }
+                }
                 std::string found;
                 for (const auto& baseDir : searchDirs) {
                     DIR* d = opendir(baseDir.c_str());
@@ -548,8 +558,8 @@ static bool cb_environment(unsigned cmd, void* data) {
 
             // --- melonDS / melonDS DS (NDS/DSi) ---
             if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
-            if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "DSi" : "DS"; return true; }
-            const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
+            if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsBios && hasDsiBios) ? "DSi" : "DS"; return true; }
+            const bool canNativeBios = wantDsi ? (hasDsBios && hasDsiBios) : hasDsBios;
             if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "Native" : "Built-in"; return true; }
             if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
                 var->value = canNativeBios ? "Native" : "Direct";
