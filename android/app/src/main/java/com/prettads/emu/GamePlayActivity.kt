@@ -370,6 +370,10 @@ class GamePlayActivity : AppCompatActivity() {
                     "Base de Datos de Trucos (.cht / Casillas)",
                     if (customTex) "Texturas Personalizadas HD: Activadas" else "Texturas Personalizadas HD: Desactivadas",
                     "Marco de Consola (Bezel): ${arrayOf("Negro Puro", "Azul DS Lite", "Rosa Pretta")[bezelTheme]}",
+                    "3DS: Resolución Interna (1x-4x)",
+                    "3DS: Profundidad 3D Estereoscópica",
+                    "3DS: Botón Home",
+                    "3DS: Cargar Amiibo (.bin)",
                     "Transferencia Wi-Fi Local (Tablet ↔ PC)",
                     "Multijugador LAN / Salas Online / Wi-Fi",
                     "Sincronizar .sav / states a Drive ahora",
@@ -530,14 +534,64 @@ class GamePlayActivity : AppCompatActivity() {
                             17 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
                             18 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
                             19 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
-                            20 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
-                            21 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            20 -> {
+                                val scales = arrayOf("1x (Nativo)", "2x (HD)", "3x (HD+)", "4x (UHD)")
+                                AlertDialog.Builder(this@GamePlayActivity)
+                                    .setTitle("Factor Resolución 3DS")
+                                    .setItems(scales) { _, idx ->
+                                        val scl = idx + 1
+                                        PrettaCoreBridge.nativeSet3dsResolutionScale(scl)
+                                        Toast.makeText(this@GamePlayActivity, "Resolución 3DS fijada a ${scl}x", Toast.LENGTH_SHORT).show()
+                                        setPausedState(false)
+                                    }
+                                    .setOnCancelListener { setPausedState(false) }
+                                    .show()
+                            }
+                            21 -> {
+                                val depths = arrayOf("Apagado (0%)", "Suave (33%)", "Medio (66%)", "Máximo (100%)")
+                                AlertDialog.Builder(this@GamePlayActivity)
+                                    .setTitle("Profundidad 3D Estereoscópica")
+                                    .setItems(depths) { _, idx ->
+                                        PrettaCoreBridge.nativeSet3dsStereoDepth(idx)
+                                        Toast.makeText(this@GamePlayActivity, "Profundidad 3D ajustada", Toast.LENGTH_SHORT).show()
+                                        setPausedState(false)
+                                    }
+                                    .setOnCancelListener { setPausedState(false) }
+                                    .show()
+                            }
                             22 -> {
+                                PrettaCoreBridge.nativePress3dsHome()
+                                Toast.makeText(this@GamePlayActivity, "Botón Home de 3DS presionado", Toast.LENGTH_SHORT).show()
+                                setPausedState(false)
+                            }
+                            23 -> {
+                                val amDir = File(PrettaBiosManager.getSystemDir(this@GamePlayActivity), "Citra/amiibo")
+                                amDir.mkdirs()
+                                val bins = amDir.listFiles { f -> f.isFile && f.name.endsWith(".bin", ignoreCase = true) } ?: emptyArray()
+                                if (bins.isEmpty()) {
+                                    Toast.makeText(this@GamePlayActivity, "No hay archivos .bin en ${amDir.absolutePath}", Toast.LENGTH_LONG).show()
+                                    setPausedState(false)
+                                } else {
+                                    val names = bins.map { it.name }.toTypedArray()
+                                    AlertDialog.Builder(this@GamePlayActivity)
+                                        .setTitle("Seleccionar Amiibo (.bin)")
+                                        .setItems(names) { _, i ->
+                                            val okAmiibo = PrettaCoreBridge.nativeLoadAmiibo(bins[i].absolutePath)
+                                            Toast.makeText(this@GamePlayActivity, if (okAmiibo) "Amiibo cargado: ${names[i]}" else "Error al cargar Amiibo", Toast.LENGTH_SHORT).show()
+                                            setPausedState(false)
+                                        }
+                                        .setOnCancelListener { setPausedState(false) }
+                                        .show()
+                                }
+                            }
+                            24 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
+                            25 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            26 -> {
                                 Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start()
                                 Toast.makeText(this@GamePlayActivity, "Sincronizando partidas/estados...", Toast.LENGTH_SHORT).show()
                                 setPausedState(false)
                             }
-                            23 -> exitGameCleanly()
+                            27 -> exitGameCleanly()
                         }
                     }.show()
             }
@@ -580,6 +634,8 @@ class GamePlayActivity : AppCompatActivity() {
 
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
+        padLayer.addView(realPadBtn("ZL", 12, false, 80).apply { layoutParams = FrameLayout.LayoutParams(90, 60, Gravity.TOP or Gravity.START).apply { leftMargin = 145; topMargin = 24 } })
+        padLayer.addView(realPadBtn("ZR", 13, false, 80).apply { layoutParams = FrameLayout.LayoutParams(90, 60, Gravity.TOP or Gravity.END).apply { rightMargin = 145; topMargin = 24 } })
 
         val dpadBox = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(270, 270, Gravity.BOTTOM or Gravity.START).apply { leftMargin = 28; bottomMargin = 26 }; makeDraggable(this, "dpad") }
         dpadBox.addView(realPadBtn("\u25B2\uFE0E", 4, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
