@@ -502,7 +502,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto hasF = [](const std::string& p) -> bool {
                 struct stat st{}; return stat(p.c_str(), &st) == 0 && st.st_size > 0;
             };
-            auto matchCopy = [&](const std::string& dstName, const std::vector<std::string>& keys, long minSz) -> bool {
+            auto matchCopy = [&](const std::string& dstName, const std::vector<std::string>& keys, long minSz, bool forbidDsi = false) -> bool {
                 std::string dstPath = g_sysDir + "/" + dstName;
                 if (hasF(dstPath)) return true;
                 DIR* d = opendir(g_sysDir.c_str());
@@ -512,6 +512,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                     std::string nm = e->d_name, low = nm;
                     for (char& ch : low) ch = (char)tolower((unsigned char)ch);
                     if (low.size() < 5 || low.substr(low.size() - 4) != ".bin") continue;
+                    if (forbidDsi && low.find("dsi") != std::string::npos) continue;
                     bool okAll = true;
                     for (const auto& kw : keys) if (low.find(kw) == std::string::npos) { okAll = false; break; }
                     if (!okAll) continue;
@@ -531,7 +532,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 if (out) fclose(out);
                 return hasF(dstPath);
             };
-            const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000) && matchCopy("bios9.bin", {"bios9"}, 4000) && matchCopy("firmware.bin", {"firmware"}, 128000);
+            const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000, true) && matchCopy("bios9.bin", {"bios9"}, 4000, true) && matchCopy("firmware.bin", {"firmware"}, 128000, true);
             const bool hasDsiBios = matchCopy("dsi_bios7.bin", {"dsi", "bios7"}, 60000) && matchCopy("dsi_bios9.bin", {"dsi", "bios9"}, 60000) && matchCopy("dsi_firmware.bin", {"dsi", "firmware"}, 128000) && matchCopy("dsi_nand.bin", {"dsi", "nand"}, 100000000L);
             const bool hasGbaBios = hasF(g_sysDir + "/gba_bios.bin");
             std::string cm = g_consoleMode;
@@ -1118,7 +1119,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         for (char& ch : low) ch = (char)tolower((unsigned char)ch);
         if (low.size() >= 4 && low.substr(low.size() - 4) == ".gba") g_consoleMode = "GBA";
         else if (low.size() >= 4 && low.substr(low.size() - 4) == ".dsi") g_consoleMode = "DSi";
-        else if ((low.size() >= 4 && (low.substr(low.size() - 4) == ".3ds" || low.substr(low.size() - 4) == ".cci"))) g_consoleMode = "3DS";
+        else if ((low.size() >= 4 && (low.substr(low.size() - 4) == ".3ds" || low.substr(low.size() - 4) == ".cci" || low.substr(low.size() - 4) == ".cia" || low.substr(low.size() - 4) == ".cxi")) || (low.size() >= 5 && low.substr(low.size() - 5) == ".3dsx")) g_consoleMode = "3DS";
         else if (low.size() >= 4 && low.substr(low.size() - 4) == ".nds") g_consoleMode = "DS";
     }
     g_sampleRate = 32768.0;
