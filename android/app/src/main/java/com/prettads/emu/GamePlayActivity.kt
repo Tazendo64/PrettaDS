@@ -123,7 +123,7 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
             PrettaCoreBridge.nativeSetConsoleMode(when (tag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> "DSi"; else -> "DS" })
             if (intent.getBooleanExtra("multiplayer_enabled", false)) {
-                PrettaCoreBridge.nativeSetMultiplayerMode(true)
+                PrettaCoreBridge.nativeSetMultiplayerMode(1)
             }
             PrettaCoreBridge.nativeSetScreenLayout(perGameLayout)
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
@@ -133,7 +133,7 @@ class GamePlayActivity : AppCompatActivity() {
             val dnsIps = arrayOf("95.217.77.181", "178.62.43.212", "104.248.0.110", "149.28.124.181", "")
             val dnsIdx = PrettaStore.getInt(this, "dns_srv", 0).coerceIn(0, dnsIps.lastIndex)
             PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[dnsIdx])
-            PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true) // Enable Anti-Cheat, Reconnect, and Compatibility
+            PrettaCoreBridge.nativeSetMultiplayerOptions(true, 0)
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
             val rPath = if (intentRomUri.startsWith("BIOS_BOOT")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
@@ -483,7 +483,7 @@ class GamePlayActivity : AppCompatActivity() {
                     setPadding(16, 10, 16, 10)
                     background = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.parseColor("#7B1FA2")) }
                     setOnClickListener {
-                        PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) {}
+                        PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
                     }
                 }
                 toolsGrid.addView(btnCheats, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 })
