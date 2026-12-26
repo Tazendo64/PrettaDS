@@ -1808,6 +1808,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
 
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s < 1 ? 1 : (s > 3 ? 3 : (int)s);   g_varsDirty = true; }
 
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMiiProfile(JNIEnv* env, jobject, jstring jNick, jint region) {
+    const char* n = env->GetStringUTFChars(jNick, nullptr);
+    if (n) {
+        snprintf(g_miiNick, sizeof(g_miiNick), "%s", n);
+        env->ReleaseStringUTFChars(jNick, n);
+    }
+    setenv("PRETTADS_MII_REGION", std::to_string(region).c_str(), 1);
+}
+
 
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE);   g_varsDirty = true; }
 
