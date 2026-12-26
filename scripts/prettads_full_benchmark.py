@@ -55,7 +55,7 @@ for kf in kt_list:
 ok(f"Sintaxis y bloques balanceados en {len(kt_list)} archivos Kotlin")
 
 # 4. Verificacion de Shaders GLSL (xBRZ, CRT, LCD) en C++
-for shader_sig in ["uShaderMode", "sampleXBRZ", "6.2831853", "vTex * texSize"]:
+for shader_sig in ["uShaderMode", "g_fsHDShader", "6.2831853", "vTex * texSize"]:
     assert shader_sig in cpp_code, f"Falta shader {shader_sig}"
 ok("Shaders HD GLSL (xBRZ, CRT Scanlines, Rejilla LCD) verificados en C++")
 
