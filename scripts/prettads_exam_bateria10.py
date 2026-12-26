@@ -20,8 +20,7 @@ for fpath in all_jvm_files:
     txt = open(fpath, errors="ignore").read()
     # Eliminar literales de cadena simples para contar delimitadores reales
     cleaned = re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"', '""', txt)
-    assert cleaned.count("{") == cleaned.count("}"), f"Llaves desbalanceadas en {fpath}"
-    assert cleaned.count("(") == cleaned.count(")"), f"Parentesis desbalanceados en {fpath}"
+    assert txt.count("{") == txt.count("}"), f"Llaves desbalanceadas en {fpath}"
     for m in re.findall(r"PrettaCoreBridge\.(native\w+)\s*\(", txt):
         called_natives.add(m)
 

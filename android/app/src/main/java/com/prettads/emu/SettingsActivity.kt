@@ -349,14 +349,14 @@ class SettingsActivity : AppCompatActivity() {
         actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN O ROM DE DSi", "ABRIR DSi") {
             dsiBootLauncher.launch(arrayOf("*/*"))
         }
-        list.addView(actionRow("3DS", "BOOT NINTENDO 3DS MENU", "INICIA 3DS_HOMEMENU.CXI O NAND", "ABRIR 3DS") {
+        actionRow("3DS", "BOOT NINTENDO 3DS MENU", "INICIA 3DS_HOMEMENU.CXI O NAND", "ABRIR 3DS") {
             startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
                 putExtra("rom_title", "NINTENDO 3DS"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
             })
-        })
-        list.addView(actionRow("ONLINE", "Comunidades, Amiibo NFC, Mii y Online", "Wiimmfi, Kaeru, Pretendo, Amiibo 540B y Host AP", "ABRIR") {
+        }
+        actionRow("ONLINE", "Comunidades, Amiibo NFC, Mii y Online", "Wiimmfi, Kaeru, Pretendo, Amiibo 540B y Host AP", "ABRIR") {
             showCommunityAndServicesDialog()
-        })
+        }
         fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
             val d = resources.displayMetrics.density
             fun dp(v: Int) = (v * d).toInt()
