@@ -744,8 +744,8 @@ class GamePlayActivity : AppCompatActivity() {
             val autoDir = java.io.File(getExternalFilesDir(null), "saves").apply { mkdirs() }
             PrettaCoreBridge.nativeSaveState(java.io.File(autoDir, "prettads_autosave.state").absolutePath)
         } catch (_: Exception) {}
- super.onPause(); paused = true; PrettaRealHardware.stopSensors(); PrettaCoreBridge.nativeSetMuted(true) }
-    override fun onResume() { super.onResume(); paused = false; PrettaRealHardware.requestPermissionsAndStart(this); PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
+ super.onPause(); paused = true; PrettaRealHardware.stopSensors(); PrettaPhysicalControllerWatcher.detach(); PrettaCompanionAndTranslator.stopWiFiSecondScreen(); PrettaCoreBridge.nativeSetMuted(true) }
+    override fun onResume() { super.onResume(); paused = false; PrettaRealHardware.requestPermissionsAndStart(this); PrettaPhysicalControllerWatcher.attach(this) { show -> runOnUiThread { findViewById<android.view.View>(android.R.id.content)?.alpha = 1.0f } }; PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
     override fun onDestroy() {
         running = false; liveMicActive = false
         try { emuThread?.join(1500L) } catch (_: Exception) {}
@@ -808,4 +808,13 @@ class GamePlayActivity : AppCompatActivity() {
         if (PrettaInputManager.handleGenericMotion(event)) return true
         return super.onGenericMotionEvent(event)
     }
+
+    fun openUnifiedControlCenter() {
+        paused = true
+        PrettaGestureAndThermalGuard.checkThermalSafety(this)
+        PrettaQuickOverlayMenu.showInGameMenu(this) {
+            paused = false
+        }
+    }
+
 }

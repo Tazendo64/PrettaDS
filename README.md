@@ -63,3 +63,12 @@ PrettaDS identifica automáticamente cualquier archivo binario o paquete `.zip` 
 | **Nintendo DS** | `bios7.bin`, `bios9.bin`, `firmware.bin` | `16 KB` / `4 KB` / `256 KB` | Menú nativo DS, PictoChat, Descarga DS y perfil de usuario |
 | **Nintendo DSi** | `dsi_bios7.bin`, `dsi_bios9.bin`, `dsi_firmware.bin`, `dsi_nand.bin` | `64 KB` / `64 KB` / `128 KB` / `~240 MB` | Menú DSi completo, DSiWare, Cámara DSi y DSi Sound |
 | **Nintendo 3DS** | `boot9.bin`, `boot11.bin`, `aes_keys.txt` | `64 KB` / `64 KB` / Variable | Descifrado de títulos, Mii Maker, Plaza Mii y Amiibo NFC |
+
+
+## Ecosistema Completo Implementado en PrettaDS
+
+- **Auto-Detector Universal de BIOS / NAND (`.bin` y `.zip`):** Identificación automática por firma binaria y tamaño exacto para **GBA, DS, DSi y 3DS** con validación anti-congelamiento.
+- **Hardware Auténtico en Tiempo Real:** Acelerómetro y giroscopio físico, micrófono en vivo + botón de soplar, cámaras VGA DSi/3DS en vivo + inyector de códigos QR y tarjetas RA, cierre de tapa en modo espera, ranura Slot-2 GBA + DS simultánea, lector NFC Amiibo (`.bin`), tarjeta e-Reader (`.raw`) y controles exclusivos **New 3DS** (`C-Stick`, `ZL`, `ZR`).
+- **Motor Gráfico HD y Latencia Cero:** Shaders GLSL (**Nítido**, **CRT Scanlines**, **Rejilla LCD Portátil**, **xBRZ Edge Smooth**), escalado 3DS hasta 4x, **Modo Libro 90°** para DS, **Run-Ahead (0 Input Lag)**, **Rewind en RAM**, **Fast-Forward (`2x/4x`)** y **Audio-to-Haptics**.
+- **Herramientas Avanzadas:** Buscador/editor de memoria RAM en vivo (*Cheat Engine*), motor de trucos `.cht` / Action Replay, grabador **TAS (`.ptas`)**, grabador interno de video **MP4**, descarga automática de carátulas **GameTDB**, accesos directos en el escritorio de Android y respaldo portable `.pretta`.
+- **Conectividad Universal y Servidor Maestro:** Enlace **GBA-GameCube (JoyBus TCP)**, **Cable Link / DS NiFi**, **Pantalla Táctil Remota por Wi-Fi (`:8899`)**, **StreetPass Relay**, sincronización de partidas en la nube, **Códigos de Amigo de 12 dígitos** y **Dashboard Web en vivo (`:8080`)**.
