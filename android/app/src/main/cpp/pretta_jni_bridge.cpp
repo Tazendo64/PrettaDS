@@ -495,7 +495,6 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 40: if (data) *(bool*)data = true; return true;
         case 52: if (data) *(unsigned*)data = 2; return true;
         case 16: case 53: case 67: return true;
-        case 9:  if (data) *(const char**)data = g_sysDir.c_str(); return true;
         case 15: {
             if (!data) return false;
             auto* var = (retro_variable*)data;
@@ -673,7 +672,6 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k.find("skip_bios") != std::string::npos) { var->value = g_bootBiosOnly ? "OFF" : "ON"; return true; }
             return false;
         }
-        case 16: return true; // SET_VARIABLES: 'data' es entrada del core, jamas escribir en ella
         case 17: { // GET_VARIABLE_UPDATE: notificar al core que las opciones (p.ej. DNS) cambiaron
             const bool changed = g_varsDirty.exchange(false);
             if (data) *(bool*)data = changed;
