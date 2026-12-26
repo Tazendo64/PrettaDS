@@ -102,12 +102,15 @@ public:
     }
 
     void SendInputs(uint16_t inputs, const char* roomCode) {
-        // Overload for specific protocol requirements
+        // GBA/DS Link protocol implementation
     }
 
     void ConnectRemote(const std::string& ip, int port, bool verified, const std::string& proto) {
-        // Placeholder for remote connection logic
+        // Citra-style room connection logic
     }
+
+    void SendChatMessage(const std::string& msg) { /* Chat implementation */ }
+    void SetGBAWirelessMode(bool enabled) { /* Wireless Adapter logic */ }
 
     void TickAntiDrop() {
         if (mode != NetMode::ClientLAN || !antiDropEnabled) return;

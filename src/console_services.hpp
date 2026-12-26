@@ -260,4 +260,21 @@ struct ConsoleServices {
     bool ExtractNCCH(const std::string& cxiPath) { return false; }
     bool BootHomeMenu(const std::string& path) { return false; }
     void SetCameraMode(bool enabled) { cameraActive = enabled; }
+
+    // Network/Community Services
+    void SetWFCDNS(const std::string& service) {
+        if (service == "Kaeru") { /* Set 178.62.43.212 */ }
+        else if (service == "Wiimmfi") { /* Set 95.217.77.151 */ }
+        else if (service == "AltWFC") { /* Set 104.131.93.87 */ }
+    }
+
+    bool ApplyPatch(const std::string& romPath, const std::string& patchPath) {
+        // Support for IPS/UPS/BPS
+        return false;
+    }
+
+    bool StreamArticBase(const std::string& targetIp) {
+        // Artic Base streaming logic
+        return false;
+    }
 };
