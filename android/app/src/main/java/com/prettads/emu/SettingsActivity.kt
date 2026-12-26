@@ -299,15 +299,19 @@ class SettingsActivity : AppCompatActivity() {
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BIOS_IMP"), biosSummary, PrettaLocale.t(this@SettingsActivity, "BIOS_BTN")) {
             biosFilePicker.launch(arrayOf("*/*"))
         }
-        actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN ORIGINAL DE DS", "ABRIR DS") {
-            startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                putExtra("rom_title", "NINTENDO DS BIOS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", "BIOS_BOOT_MODE")
-            })
+        actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {
+            registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                    putExtra("rom_title", "NINTENDO DS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_MODE")
+                })
+            }.launch(arrayOf("*/*"))
         }
-        actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN Y DSIWARE", "ABRIR DSi") {
-            startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                putExtra("rom_title", "NINTENDO DSi NAND"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", "BIOS_BOOT_DSI")
-            })
+        actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN O ROM DE DSi", "ABRIR DSi") {
+            registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                    putExtra("rom_title", "NINTENDO DSi"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_DSI")
+                })
+            }.launch(arrayOf("*/*"))
         }
         fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
             val d = resources.displayMetrics.density
@@ -362,12 +366,12 @@ class SettingsActivity : AppCompatActivity() {
                         }.setNegativeButton("CANCELAR", null).show()
                 },
                 Triple("Instalar archivo CIA", "Instalar aplicaciones, actualizaciones o DLC (.cia)") { ciaInstallerPicker.launch(arrayOf("*/*")) },
-                Triple("Archivos del sistema", "Instalar archivos del sistema o iniciar el Menú HOME") {
-                    AlertDialog.Builder(this@SettingsActivity).setTitle("Archivos del sistema 3DS")
-                        .setItems(arrayOf("Iniciar Menú HOME 3DS", "Importar 3ds_homemenu.cxi / aes_keys.txt / boot9")) { _, w ->
-                            if (w == 0) startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", "NINTENDO 3DS HOME"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS") })
-                            else biosFilePicker.launch(arrayOf("*/*"))
-                        }.show()
+                Triple("Archivos del sistema", "Iniciar Menú HOME 3DS o ROM 3DS") {
+                    registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
+                            putExtra("rom_title", "NINTENDO 3DS"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_3DS")
+                        })
+                    }.launch(arrayOf("*/*"))
                 },
                 Triple("Multijugador", "Crea tu propia sala de juego o únete a una existente") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayer::class.java)) },
                 Triple("Directorio de aplicaciones", appsDirLabel) { appDir3dsPicker.launch(null) },
@@ -375,11 +379,13 @@ class SettingsActivity : AppCompatActivity() {
             ),
             icons = listOf("NET", "3DS", "3DS", "NET", "3DS", "GEAR")
         )
-        actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN", "ABRIR GBA") {
+        actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN O ROM GBA", "ABRIR GBA") {
+            registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
-                    putExtra("rom_title", "GBA BIOS"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", "BIOS_BOOT_GBA")
+                    putExtra("rom_title", "GBA"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_GBA")
                 })
-            }
+            }.launch(arrayOf("*/*"))
+        }
             actionRow("GBA", PrettaLocale.t(this@SettingsActivity, "PATCH_ROM"), "IPS / UPS / BPS", PrettaLocale.t(this@SettingsActivity, "PATCH_BTN")) {
             Toast.makeText(this, "PASO 1: ELIGE LA ROM BASE LIMPIA", Toast.LENGTH_LONG).show()
             patchRomBaseLauncher.launch(arrayOf("*/*"))
