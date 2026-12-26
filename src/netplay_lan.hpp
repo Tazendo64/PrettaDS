@@ -118,8 +118,10 @@ public:
         this->verifiedMode = verified;
     }
 
-    void SendChatMessage(const std::string& msg) { /* Chat implementation */ }
-    void SetGBAWirelessMode(bool enabled) { /* Wireless Adapter logic */ }
+    std::vector<std::string> chatLog;
+    void SendChatMessage(const std::string& msg) { chatLog.push_back(msg); if (sock >= 0 && mode != NetMode::Offline) { NetPacket pkt{}; pkt.magic = 0x4D454C34; pkt.type = 99; sendto(sock, (const char*)&pkt, sizeof(pkt), 0, (sockaddr*)&hostAddr, sizeof(hostAddr)); } }
+    bool gbaWirelessAdapter = false;
+    void SetGBAWirelessMode(bool enabled) { gbaWirelessAdapter = enabled; if (enabled) InitSocket(6490); }
 
     void TickAntiDrop() {
         if (mode != NetMode::ClientLAN || !antiDropEnabled) return;
