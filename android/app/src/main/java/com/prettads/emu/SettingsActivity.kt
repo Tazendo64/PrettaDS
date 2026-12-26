@@ -208,6 +208,46 @@ class SettingsActivity : AppCompatActivity() {
         }.start()
     }
 
+    private val dsBootLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        startActivity(Intent(this, GamePlayActivity::class.java).apply {
+            putExtra("rom_title", "NINTENDO DS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_MODE")
+        })
+    }
+
+    private val dsiBootLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        startActivity(Intent(this, GamePlayActivity::class.java).apply {
+            putExtra("rom_title", "NINTENDO DSi"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_DSI")
+        })
+    }
+
+    private val scanDeviceLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        if (treeUri != null) {
+            try { contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            Thread {
+                val dir = DocumentFile.fromTreeUri(this, treeUri)
+                var added = 0
+                fun scan(d: DocumentFile?) {
+                    d?.listFiles()?.forEach { f ->
+                        if (f.isDirectory) scan(f)
+                        else if (f.name?.lowercase()?.let { it.endsWith(".nds") || it.endsWith(".3ds") || it.endsWith(".gba") || it.endsWith(".cia") } == true) {
+                            PrettaStore.addSingleFileUri(this, f.uri.toString())
+                            added++
+                        }
+                    }
+                }
+                scan(dir)
+                PrettaStore.saveLibrarySnapshot(this)
+                runOnUiThread { Toast.makeText(this, "Escaneo completo: $added juegos añadidos", Toast.LENGTH_LONG).show() }
+            }.start()
+        }
+    }
+
+    private val gbaBootLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
+            putExtra("rom_title", "GBA"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_GBA")
+        })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PrettaBiosManager.syncFromCommonFolders(this)
@@ -298,18 +338,10 @@ class SettingsActivity : AppCompatActivity() {
         actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { biosFilePicker.launch(arrayOf("*/*")) }
         actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {
-            registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                    putExtra("rom_title", "NINTENDO DS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_MODE")
-                })
-            }.launch(arrayOf("*/*"))
+            dsBootLauncher.launch(arrayOf("*/*"))
         }
         actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN O ROM DE DSi", "ABRIR DSi") {
-            registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                    putExtra("rom_title", "NINTENDO DSi"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_DSI")
-                })
-            }.launch(arrayOf("*/*"))
+            dsiBootLauncher.launch(arrayOf("*/*"))
         }
         fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
             val d = resources.displayMetrics.density
@@ -351,35 +383,11 @@ class SettingsActivity : AppCompatActivity() {
 
         list.addView(PrettaUiKit.sectionHeader(this, "BIBLIOTECA Y JUEGOS", "Gestión de ROMs y Multijugador"))
         actionRow("3DS", "Escanear Dispositivo", "Buscar ROMs en todo el almacenamiento", "BUSCAR") {
-            registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
-                if (treeUri != null) {
-                    try { contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-                    Thread {
-                        val dir = DocumentFile.fromTreeUri(this, treeUri)
-                        var added = 0
-                        fun scan(d: DocumentFile?) {
-                            d?.listFiles()?.forEach { f ->
-                                if (f.isDirectory) scan(f)
-                                else if (f.name?.lowercase()?.let { it.endsWith(".nds") || it.endsWith(".3ds") || it.endsWith(".gba") || it.endsWith(".cia") } == true) {
-                                    PrettaStore.addSingleFileUri(this, f.uri.toString())
-                                    added++
-                                }
-                            }
-                        }
-                        scan(dir)
-                        PrettaStore.saveLibrarySnapshot(this)
-                        runOnUiThread { Toast.makeText(this, "Escaneo completo: $added juegos añadidos", Toast.LENGTH_LONG).show() }
-                    }.start()
-                }
-            }.launch(null)
+            scanDeviceLauncher.launch(null)
         }
         actionRow("NET", "Multijugador", "Salas LAN, Online y Host Universal", "ENTRAR") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayer::class.java)) }
         actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN O ROM GBA", "ABRIR GBA") {
-            registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
-                    putExtra("rom_title", "GBA"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_GBA")
-                })
-            }.launch(arrayOf("*/*"))
+            gbaBootLauncher.launch(arrayOf("*/*"))
         }
             actionRow("GBA", PrettaLocale.t(this@SettingsActivity, "PATCH_ROM"), "IPS / UPS / BPS", PrettaLocale.t(this@SettingsActivity, "PATCH_BTN")) {
             Toast.makeText(this, "PASO 1: ELIGE LA ROM BASE LIMPIA", Toast.LENGTH_LONG).show()
