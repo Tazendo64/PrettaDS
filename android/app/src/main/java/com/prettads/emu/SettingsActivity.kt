@@ -292,13 +292,11 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        // 1. SISTEMA, BIOS Y ROM HACKS
-        actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "LANG_TITLE"), PrettaLocale.t(this@SettingsActivity, "LANG_SUB"), PrettaLocale.currentLangLabel(this)) { PrettaLocale.cycleLanguage(this); buildSettingsUi() }
-        list.addView(PrettaUiKit.sectionHeader(this, PrettaLocale.t(this@SettingsActivity, "SEC_1"), PrettaLocale.t(this@SettingsActivity, "SEC_1_SUB")))
-        val biosSummary = PrettaBiosManager.getCoresSummary(this)
-        actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BIOS_IMP"), biosSummary, PrettaLocale.t(this@SettingsActivity, "BIOS_BTN")) {
-            biosFilePicker.launch(arrayOf("*/*"))
-        }
+        // 1. SISTEMA Y BIOS
+        list.addView(PrettaUiKit.sectionHeader(this, "CONFIGURACIÓN DE SISTEMA", "Gestión de BIOS, Núcleos y Idioma"))
+        actionRow("STAR", "Idioma", "Cambiar idioma de la interfaz", PrettaLocale.currentLangLabel(this)) { PrettaLocale.cycleLanguage(this); buildSettingsUi() }
+        actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { biosFilePicker.launch(arrayOf("*/*")) }
+        actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 startActivity(Intent(this, GamePlayActivity::class.java).apply {
@@ -351,34 +349,31 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        list.addView(PrettaUiKit.sectionHeader(this, "CENTRO NINTENDO 3DS // CITRA", "INSTALADOR CIA, MENÚ HOME, ARTIC BASE Y CARPETAS DE SISTEMA"))
-        val appsDirLabel = getSharedPreferences("prettads_prefs", MODE_PRIVATE).getString("citra_apps_dir", "Seleccionar carpeta de juegos 3DS") ?: "Seleccionar carpeta de juegos 3DS"
-        val sysDataLabel = PrettaBiosManager.getCitraSysdataDir(this).absolutePath
-        addAzaharGrid(
-            items = listOf(
-                Triple("Conectar con Artic Base", "Conéctate a una consola 3DS real ejecutando Artic Base") {
-                    val input = android.widget.EditText(this@SettingsActivity).apply { hint = "IP de la consola 3DS"; setText(getSharedPreferences("prettads_prefs", MODE_PRIVATE).getString("artic_base_ip", "")) }
-                    AlertDialog.Builder(this@SettingsActivity).setTitle("Conectar con Artic Base").setView(input)
-                        .setPositiveButton("CONECTAR") { _, _ ->
-                            val ip = input.text.toString().trim()
-                            getSharedPreferences("prettads_prefs", MODE_PRIVATE).edit().putString("artic_base_ip", ip).apply()
-                            if (ip.isNotEmpty()) startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", "ARTIC BASE ($ip)"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "artic://$ip") })
-                        }.setNegativeButton("CANCELAR", null).show()
-                },
-                Triple("Instalar archivo CIA", "Instalar aplicaciones, actualizaciones o DLC (.cia)") { ciaInstallerPicker.launch(arrayOf("*/*")) },
-                Triple("Archivos del sistema", "Iniciar Menú HOME 3DS o ROM 3DS") {
-                    registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                        startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
-                            putExtra("rom_title", "NINTENDO 3DS"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_3DS")
-                        })
-                    }.launch(arrayOf("*/*"))
-                },
-                Triple("Multijugador", "Crea tu propia sala de juego o únete a una existente") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayer::class.java)) },
-                Triple("Directorio de aplicaciones", appsDirLabel) { appDir3dsPicker.launch(null) },
-                Triple("Carpeta de usuario (sysdata)", sysDataLabel) { Toast.makeText(this@SettingsActivity, "Carpeta sysdata: $sysDataLabel", Toast.LENGTH_LONG).show() }
-            ),
-            icons = listOf("NET", "3DS", "3DS", "NET", "3DS", "GEAR")
-        )
+        list.addView(PrettaUiKit.sectionHeader(this, "BIBLIOTECA Y JUEGOS", "Gestión de ROMs y Multijugador"))
+        actionRow("3DS", "Escanear Dispositivo", "Buscar ROMs en todo el almacenamiento", "BUSCAR") {
+            registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+                if (treeUri != null) {
+                    try { contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                    Thread {
+                        val dir = DocumentFile.fromTreeUri(this, treeUri)
+                        var added = 0
+                        fun scan(d: DocumentFile?) {
+                            d?.listFiles()?.forEach { f ->
+                                if (f.isDirectory) scan(f)
+                                else if (f.name?.lowercase()?.let { it.endsWith(".nds") || it.endsWith(".3ds") || it.endsWith(".gba") || it.endsWith(".cia") } == true) {
+                                    PrettaStore.addSingleFileUri(this, f.uri.toString())
+                                    added++
+                                }
+                            }
+                        }
+                        scan(dir)
+                        PrettaStore.saveLibrarySnapshot(this)
+                        runOnUiThread { Toast.makeText(this, "Escaneo completo: $added juegos añadidos", Toast.LENGTH_LONG).show() }
+                    }.start()
+                }
+            }.launch(null)
+        }
+        actionRow("NET", "Multijugador", "Salas LAN, Online y Host Universal", "ENTRAR") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayer::class.java)) }
         actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN O ROM GBA", "ABRIR GBA") {
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
