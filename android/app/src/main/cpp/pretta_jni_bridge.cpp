@@ -560,11 +560,13 @@ static bool cb_environment(unsigned cmd, void* data) {
             }
             if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
             if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
-                if (hasF(g_sysDir + "/firmware.bin")) { var->value = "firmware.bin"; return true; }
+                static std::string ndsFwPath;
+                if (hasF(g_sysDir + "/firmware.bin")) { ndsFwPath = g_sysDir + "/firmware.bin"; var->value = ndsFwPath.c_str(); return true; }
                 return false;
             }
             if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
-                if (hasF(g_sysDir + "/dsi_firmware.bin")) { var->value = "dsi_firmware.bin"; return true; }
+                static std::string dsiFwPath;
+                if (hasF(g_sysDir + "/dsi_firmware.bin")) { dsiFwPath = g_sysDir + "/dsi_firmware.bin"; var->value = dsiFwPath.c_str(); return true; }
                 return false;
             }
             if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {

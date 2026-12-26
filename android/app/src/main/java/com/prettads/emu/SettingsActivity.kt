@@ -30,10 +30,14 @@ class SettingsActivity : AppCompatActivity() {
                     val name = doc?.name ?: continue
                     val target = File(citraDir, name)
                     contentResolver.openInputStream(u)?.use { inp -> FileOutputStream(target).use { out -> inp.copyTo(out) } }
-                    val fileUri = Uri.fromFile(target)
-                    PrettaStore.addSingleFileUri(this, fileUri.toString())
-                    lastUri = fileUri
-                    lastTitle = target.nameWithoutExtension
+                    val tid = PrettaBiosManager.installSystemCiaToCitraNand(this, target)
+                    val isSysTid = tid != null && (tid.startsWith("00040010") || tid.startsWith("00040030") || tid.startsWith("0004009b") || tid.startsWith("000400db") || tid.startsWith("00040130") || tid.startsWith("00040138"))
+                    if (!isSysTid) {
+                        val fileUri = Uri.fromFile(target)
+                        PrettaStore.addSingleFileUri(this, fileUri.toString())
+                        lastUri = fileUri
+                        lastTitle = target.nameWithoutExtension
+                    }
                     count++
                 } catch (_: Exception) {}
             }
