@@ -512,16 +512,15 @@ static bool cb_environment(unsigned cmd, void* data) {
             // --- melonDS / melonDS DS (NDS/DSi) ---
             if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
             if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "DSi" : "DS"; return true; }
-            if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "Native" : "Built-in"; return true; }
+            const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
+            if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "Native" : "Built-in"; return true; }
             if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
-                // Boot firmware/BIOS when requested or when DS system files are present.
-                var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "Native" : "Direct";
+                // Boot native firmware only when real system files exist; otherwise use Built-in Direct with homebrew stub.
+                var->value = canNativeBios ? "Native" : "Direct";
                 return true;
             }
             if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
-                // "disabled" means go through firmware/menu (needed for BIOS boot).
-                bool hasRequired = wantDsi ? hasDsiBios : hasDsBios;
-                var->value = (g_bootBiosOnly || hasRequired) ? "disabled" : "enabled";
+                var->value = canNativeBios ? "disabled" : "enabled";
                 return true;
             }
             if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
