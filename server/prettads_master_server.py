@@ -17,6 +17,12 @@ def init_db():
         room_id TEXT PRIMARY KEY, console TEXT NOT NULL, game_title TEXT NOT NULL,
         host_id TEXT NOT NULL, host_ip TEXT NOT NULL, udp_port INTEGER NOT NULL,
         players_count INTEGER DEFAULT 1, max_players INTEGER DEFAULT 4, created_at INTEGER)''')
+        c.execute('''CREATE TABLE IF NOT EXISTS cloud_saves (
+        player_id TEXT, game_id TEXT, save_b64 TEXT, updated_at INTEGER,
+        PRIMARY KEY (player_id, game_id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS streetpass_box (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, sender_id TEXT, mii_name TEXT,
+        payload_b64 TEXT, created_at INTEGER)''')
     conn.commit()
     conn.close()
 
@@ -94,6 +100,22 @@ class MasterHandler(BaseHTTPRequestHandler):
             c.execute("INSERT INTO rooms VALUES (?,?,?,?,?,?,1,?,?)", (rid, con, game, hid, hip, UDP_RELAY_PORT, mx, now))
             conn.commit()
             self._json(200, {"ok": True, "room_id": rid, "udp_relay_port": UDP_RELAY_PORT})
+                elif self.path == "/api/saves/sync":
+            pid = str(body.get("player_id", "anon"))
+            gid = str(body.get("game_id", "default"))
+            b64 = str(body.get("save_b64", ""))
+            c.execute("INSERT INTO cloud_saves VALUES (?,?,?,?) ON CONFLICT(player_id,game_id) DO UPDATE SET save_b64=excluded.save_b64, updated_at=excluded.updated_at", (pid, gid, b64, now))
+            conn.commit()
+            self._json(200, {"ok": True, "synced": gid})
+        elif self.path == "/api/streetpass/exchange":
+            sid = str(body.get("player_id", "anon"))
+            mii = str(body.get("mii_name", "MiiPretta"))
+            pb64 = str(body.get("payload_b64", ""))
+            c.execute("INSERT INTO streetpass_box (sender_id, mii_name, payload_b64, created_at) VALUES (?,?,?,?)", (sid, mii, pb64, now))
+            c.execute("SELECT sender_id, mii_name, payload_b64 FROM streetpass_box WHERE sender_id != ? ORDER BY id DESC LIMIT 5", (sid,))
+            hits = [{"sender": r[0], "mii": r[1], "payload_b64": r[2]} for r in c.fetchall()]
+            conn.commit()
+            self._json(200, {"ok": True, "streetpass_hits": hits})
         else:
             self._json(404, {"error": "Invalid POST"})
         conn.close()
