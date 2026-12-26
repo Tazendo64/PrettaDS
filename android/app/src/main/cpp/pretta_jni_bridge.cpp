@@ -596,8 +596,12 @@ static bool cb_environment(unsigned cmd, void* data) {
                 if (out) fclose(out);
                 return hasF(dstPath);
             };
-            const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000, true) && matchCopy("bios9.bin", {"bios9"}, 4000, true) && matchCopy("firmware.bin", {"firmware"}, 250000, true);
-            const bool hasDsiBios = matchCopy("dsi_bios7.bin", {"dsi", "bios7"}, 60000) && matchCopy("dsi_bios9.bin", {"dsi", "bios9"}, 60000) && matchCopy("dsi_firmware.bin", {"dsi", "firmware"}, 128000) && matchCopy("dsi_nand.bin", {"dsi", "nand"}, 100000000L);
+            auto checkExactSize = [&](const std::string& name, long minSz, long maxSz) -> bool {
+        struct stat st{};
+        return stat((g_sysDir + "/" + name).c_str(), &st) == 0 && st.st_size >= minSz && st.st_size <= maxSz;
+    };
+    const bool hasDsBios = checkExactSize("bios7.bin", 16000, 32768) && checkExactSize("bios9.bin", 4000, 16384) && checkExactSize("firmware.bin", 250000, 1048576);
+            const bool hasDsiBios = checkExactSize("dsi_bios7.bin", 60000, 131072) && checkExactSize("dsi_bios9.bin", 60000, 131072) && checkExactSize("dsi_firmware.bin", 128000, 524288) && checkExactSize("dsi_nand.bin", 100000000L, 600000000L);
             matchCopy("gba_bios.bin", {"gba", "bios"}, 16000);
             struct stat gbaSt{};
             const bool hasGbaBios = (stat((g_sysDir + "/gba_bios.bin").c_str(), &gbaSt) == 0 && gbaSt.st_size == 16384);
