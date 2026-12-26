@@ -1989,3 +1989,25 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeS
 extern "C" JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeIsBookMode90(JNIEnv*, jobject) {
     return g_dsBookMode90.load() ? JNI_TRUE : JNI_FALSE;
 }
+
+
+// === MOTOR DE CHEATS LIBRETRO (ACTION REPLAY / GAMESHARK / GATEWAY 3DS) ===
+typedef void (*retro_cheat_reset_t)(void);
+typedef void (*retro_cheat_set_t)(unsigned index, bool enabled, const char* code);
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCheat(JNIEnv* env, jobject, jint index, jboolean enabled, jstring codeStr) {
+    if (!g_coreHandle) return;
+    auto fn = reinterpret_cast<retro_cheat_set_t>(dlsym(g_coreHandle, "retro_cheat_set"));
+    if (!fn) return;
+    const char* code = env->GetStringUTFChars(codeStr, nullptr);
+    if (code) {
+        fn(static_cast<unsigned>(index), enabled == JNI_TRUE, code);
+        env->ReleaseStringUTFChars(codeStr, code);
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeClearAllCheats(JNIEnv*, jobject) {
+    if (!g_coreHandle) return;
+    auto fn = reinterpret_cast<retro_cheat_reset_t>(dlsym(g_coreHandle, "retro_cheat_reset"));
+    if (fn) fn();
+}
