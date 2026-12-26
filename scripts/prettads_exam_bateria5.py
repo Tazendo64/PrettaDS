@@ -52,9 +52,9 @@ class TouchMockHandler(BaseHTTPRequestHandler):
 
 httpd = HTTPServer(("127.0.0.1", 18899), TouchMockHandler)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
-html_touch = urllib.request.urlopen("http://127.0.0", timeout=3).read().decode()
+html_touch = urllib.request.urlopen("http://localhost:18899/", timeout=3).read().decode()
 assert "PrettaDS Touch Companion" in html_touch
-urllib.request.urlopen("http://127.0.0", timeout=3).read()
+urllib.request.urlopen("http://localhost:18899/touch?x=128&y=96&d=1", timeout=3).read()
 httpd.shutdown()
 assert len(touch_events) == 1 and "x=128&y=96&d=1" in touch_events[0]
 ok("Pantalla Tactil Remota Wi-Fi (visor HTML + coordenadas stylus) verificada")
