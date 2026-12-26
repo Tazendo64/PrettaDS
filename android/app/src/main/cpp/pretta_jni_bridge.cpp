@@ -1838,6 +1838,4 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
     std::string msg = "Sala 3DS en puerto " + std::to_string(port);
     return env->NewStringUTF(msg.c_str());
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeJoin3dsRoom(JNIEnv* env, jobject, jstring, jint, jstring, jstring) {
-    return env->NewStringUTF("Conectado a sala 3DS");
-}
+
