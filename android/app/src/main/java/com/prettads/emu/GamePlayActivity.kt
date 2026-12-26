@@ -363,6 +363,9 @@ class GamePlayActivity : AppCompatActivity() {
                     if (turboAB) "DESACTIVAR TURBO AUTO (A/B)" else "ACTIVAR TURBO AUTO (A/B)",
                     if (lidClosed) "Abrir Tapa (Lid Open)" else "Cerrar Tapa (Lid Close)",
                     "Soplar Micrófono • Solar GBA ($solarLevel/10)",
+                    "RTC (Reloj en Tiempo Real Pokémon): ${if (PrettaStore.getBool(this@GamePlayActivity, "pg_rtc_$gameKey", true)) "Activado" else "Desactivado"}",
+                    "Filtro Gráfico Pantalla LCD/Sharp GBA",
+                    "Velocidad Rápida Fast Forward (1x / 2x / 4x)",
                     if (liveMicActive) "Desactivar Micrófono Real en Vivo" else "Activar Micrófono Real en Vivo (Voz/Soplido)",
                     "Base de Datos de Trucos (.cht / Casillas)",
                     if (customTex) "Texturas Personalizadas HD: Activadas" else "Texturas Personalizadas HD: Desactivadas",
@@ -418,10 +421,39 @@ class GamePlayActivity : AppCompatActivity() {
                                 PrettaCoreBridge.nativeSetMicBlow(true)
                                 solarLevel = (solarLevel + 3) % 11
                                 PrettaCoreBridge.nativeSetSolarLevel(solarLevel)
+                                PrettaCoreBridge.nativeSetGbaSolarLevel(solarLevel)
                                 Handler(Looper.getMainLooper()).postDelayed({ PrettaCoreBridge.nativeSetMicBlow(false) }, 1500L)
+                                Toast.makeText(this@GamePlayActivity, "Sensor Solar GBA (Boktai): $solarLevel/10", Toast.LENGTH_SHORT).show()
                                 setPausedState(false)
                             }
-                            12 -> {
+                            11.let { it + 1 } -> {
+                                val rtcEnabled = PrettaStore.getBool(this@GamePlayActivity, "pg_rtc_$gameKey", true).let { !it }
+                                PrettaStore.setBool(this@GamePlayActivity, "pg_rtc_$gameKey", rtcEnabled)
+                                PrettaCoreBridge.nativeSetGbaRtcEnabled(rtcEnabled)
+                                Toast.makeText(this@GamePlayActivity, if (rtcEnabled) "RTC (Reloj Pokémon) Activado" else "RTC Desactivado", Toast.LENGTH_SHORT).show()
+                                setPausedState(false)
+                            }
+                            11.let { it + 2 } -> {
+                                val filters = arrayOf("Normal", "Filtro LCD GBA", "Sharp Grid", "Smooth LCD")
+                                val curF = PrettaStore.getInt(this@GamePlayActivity, "pg_gba_filter_$gameKey", 0)
+                                val nextF = (curF + 1) % filters.size
+                                PrettaStore.setInt(this@GamePlayActivity, "pg_gba_filter_$gameKey", nextF)
+                                PrettaCoreBridge.nativeSetGbaLcdFilter(nextF)
+                                Toast.makeText(this@GamePlayActivity, "Filtro GBA: ${filters[nextF]}", Toast.LENGTH_SHORT).show()
+                                setPausedState(false)
+                            }
+                            11.let { it + 3 } -> {
+                                val speeds = intArrayOf(1, 2, 4)
+                                val curSIdx = PrettaStore.getInt(this@GamePlayActivity, "pg_gba_spd_idx_$gameKey", 0)
+                                val nextSIdx = (curSIdx + 1) % speeds.size
+                                PrettaStore.setInt(this@GamePlayActivity, "pg_gba_spd_idx_$gameKey", nextSIdx)
+                                val spd = speeds[nextSIdx]
+                                fastForward = spd > 1
+                                PrettaCoreBridge.nativeSetFastForwardSpeed(spd)
+                                Toast.makeText(this@GamePlayActivity, "Velocidad de Avance: ${spd}x", Toast.LENGTH_SHORT).show()
+                                setPausedState(false)
+                            }
+                            16 -> {
                                 liveMicActive = !liveMicActive
                                 if (liveMicActive) {
                                     if (androidx.core.content.ContextCompat.checkSelfPermission(this@GamePlayActivity, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -447,17 +479,17 @@ class GamePlayActivity : AppCompatActivity() {
                                 }
                                 setPausedState(false)
                             }
-                            13 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
-                            14 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
-                            15 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
-                            16 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
-                            17 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
-                            18 -> {
+                            17 -> PrettaProTools.showCheatsDatabaseDialog(this@GamePlayActivity, gameKey) { setPausedState(false) }
+                            18 -> { customTex = !customTex; PrettaStore.setBool(this@GamePlayActivity, "custom_tex", customTex); PrettaCoreBridge.nativeSetCustomTextures(customTex); Toast.makeText(this@GamePlayActivity, if (customTex) "Texturas HD activadas" else "Texturas HD desactivadas", Toast.LENGTH_SHORT).show(); setPausedState(false) }
+                            19 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
+                            20 -> { PrettaProTools.startWifiTransferServer(this@GamePlayActivity); setPausedState(false) }
+                            21 -> PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle)
+                            22 -> {
                                 Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start()
                                 Toast.makeText(this@GamePlayActivity, "Sincronizando partidas/estados...", Toast.LENGTH_SHORT).show()
                                 setPausedState(false)
                             }
-                            19 -> exitGameCleanly()
+                            23 -> exitGameCleanly()
                         }
                     }.show()
             }

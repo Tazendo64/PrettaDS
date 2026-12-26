@@ -60,6 +60,10 @@ object PrettaCoreBridge {
     external fun nativeLeave3dsRoom()
     external fun nativeDiscoverLan3ds(): String
     external fun nativeSetNetworkConfig(dnsIp: String)
+    external fun nativeSetGbaSolarLevel(level: Int)
+    external fun nativeSetGbaRtcEnabled(enabled: Boolean)
+    external fun nativeSetGbaLcdFilter(filterId: Int)
+    external fun nativeSetFastForwardSpeed(speed: Int)
 
     fun resolveCoreSo(ctx: Context, consoleTag: String): String {
         val baseNames = when (consoleTag.uppercase()) {
