@@ -66,7 +66,8 @@ class SettingsActivity : AppCompatActivity() {
             var added = 0
             dir?.listFiles()?.forEach { f ->
                 val nm = f.name?.lowercase() ?: ""
-                if (nm.endsWith(".3ds") || nm.endsWith(".cci") || nm.endsWith(".cia") || nm.endsWith(".cxi") || nm.endsWith(".3dsx") || nm.endsWith(".app")) {
+                val isSysTitle = nm.startsWith("00040010") || nm.startsWith("00040030") || nm.startsWith("0004009b") || nm.startsWith("000400db") || nm.startsWith("00040130") || nm.startsWith("00040138")
+                if (!isSysTitle && (nm.endsWith(".3ds") || nm.endsWith(".cci") || nm.endsWith(".cxi") || nm.endsWith(".3dsx"))) {
                     PrettaStore.addSingleFileUri(this, f.uri.toString())
                     added++
                 }
