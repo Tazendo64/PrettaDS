@@ -493,4 +493,18 @@ fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
             }
         } catch (_: Exception) { null }
     }
+
+    fun importUniversalBiosPackage(context: android.content.Context, uri: android.net.Uri): String {
+        val res = PrettaBiosAutoMapper.importAnyBios(context, uri)
+        return if (res.success) "Instalado: ${res.detectedType}" else "Aviso: ${res.detectedType}"
+    }
+
+    fun getBiosHealthSummary(context: android.content.Context): String {
+        val h = PrettaBiosAutoMapper.verifySystemHealth(context)
+        return "GBA: ${if (h["GBA"] == true) "OK" else "Falta"} | " +
+               "DS: ${if (h["DS"] == true) "OK" else "Falta"} | " +
+               "DSi: ${if (h["DSi"] == true) "OK" else "Falta"} | " +
+               "3DS: ${if (h["3DS"] == true) "OK" else "Falta"}"
+    }
+
 }

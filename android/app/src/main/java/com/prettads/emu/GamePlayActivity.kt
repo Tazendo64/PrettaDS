@@ -40,7 +40,7 @@ class GamePlayActivity : AppCompatActivity() {
     private var touchVisible = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val bootLog = File(filesDir, "last_boot.log")
         bootLog.writeText("START title=${intent.getStringExtra("rom_title")} tag=${intent.getStringExtra("rom_tag")} uri=${intent.getStringExtra("rom_uri")}\n")
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
@@ -739,7 +739,12 @@ class GamePlayActivity : AppCompatActivity() {
         finish()
     }
 
-    override fun onPause() { super.onPause(); paused = true; PrettaRealHardware.stopSensors(); PrettaCoreBridge.nativeSetMuted(true) }
+    override fun onPause() {
+        try {
+            val autoDir = java.io.File(getExternalFilesDir(null), "saves").apply { mkdirs() }
+            PrettaCoreBridge.nativeSaveState(java.io.File(autoDir, "prettads_autosave.state").absolutePath)
+        } catch (_: Exception) {}
+ super.onPause(); paused = true; PrettaRealHardware.stopSensors(); PrettaCoreBridge.nativeSetMuted(true) }
     override fun onResume() { super.onResume(); paused = false; PrettaRealHardware.requestPermissionsAndStart(this); PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true)) }
     override fun onDestroy() {
         running = false; liveMicActive = false

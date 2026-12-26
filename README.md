@@ -1,3 +1,8 @@
+[![Build APK](https://github.com)](https://github.com)
+![Platform](https://shields.io)
+![Architecture](https://shields.io)
+![C++](https://shields.io)
+
 <div align="center">
   <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="PrettaDS Logo" width="140" />
   <h1>PrettaDS</h1>
@@ -46,3 +51,15 @@
   <img src="docs/assets/thanks.gif" alt="Gracias por descargar PrettaDS" width="180" />
   <h3>¡GRACIAS POR DESCARGAR PRETTADS!</h3>
 </div>
+
+
+## Compatibilidad de BIOS, Firmwares y NAND (Auto-Detector Universal)
+
+PrettaDS identifica automáticamente cualquier archivo binario o paquete `.zip` por su firma y tamaño exacto:
+
+| Consola | Archivo(s) Requeridos | Tamaño Exacto | Funciones Desbloqueadas |
+| :--- | :--- | :--- | :--- |
+| **Game Boy Advance** | `gba_bios.bin` | `16 KB` | Logo oficial de arranque y llamadas SWI nativas |
+| **Nintendo DS** | `bios7.bin`, `bios9.bin`, `firmware.bin` | `16 KB` / `4 KB` / `256 KB` | Menú nativo DS, PictoChat, Descarga DS y perfil de usuario |
+| **Nintendo DSi** | `dsi_bios7.bin`, `dsi_bios9.bin`, `dsi_firmware.bin`, `dsi_nand.bin` | `64 KB` / `64 KB` / `128 KB` / `~240 MB` | Menú DSi completo, DSiWare, Cámara DSi y DSi Sound |
+| **Nintendo 3DS** | `boot9.bin`, `boot11.bin`, `aes_keys.txt` | `64 KB` / `64 KB` / Variable | Descifrado de títulos, Mii Maker, Plaza Mii y Amiibo NFC |
