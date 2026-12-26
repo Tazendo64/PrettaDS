@@ -2028,3 +2028,21 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeS
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetVerifiedOnline(JNIEnv*, jobject, jboolean verified) {
     g_verifiedOnline.store(verified == JNI_TRUE);
 }
+
+// === RUN-AHEAD (CERO INPUT LAG) Y CAMARA VIRTUAL QR/RA ===
+static std::atomic<int> g_runAheadFrames{0};
+static std::mutex g_vcamMutex;
+static std::vector<uint32_t> g_vcamFrame;
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAheadFrames(JNIEnv*, jobject, jint frames) {
+    g_runAheadFrames.store(frames < 0 ? 0 : (frames > 4 ? 4 : frames));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativePushVirtualCameraFrame(JNIEnv* env, jobject, jintArray rgba, jint w, jint h) {
+    jint* ptr = env->GetIntArrayElements(rgba, nullptr);
+    if (ptr) {
+        std::lock_guard<std::mutex> lock(g_vcamMutex);
+        g_vcamFrame.assign(reinterpret_cast<uint32_t*>(ptr), reinterpret_cast<uint32_t*>(ptr) + (w * h));
+        env->ReleaseIntArrayElements(rgba, ptr, JNI_ABORT);
+    }
+}

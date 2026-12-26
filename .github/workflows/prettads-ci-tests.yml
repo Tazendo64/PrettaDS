@@ -1,0 +1,30 @@
+name: PrettaDS Automated Test Bench
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+
+jobs:
+  run-full-test-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PrettaDS
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Ejecutar Bateria 1 (Ecosistema, JNI, Servidor y UDP Relay)
+        run: python3 scripts/prettads_full_benchmark.py
+
+      - name: Ejecutar Bateria 2 (Estres Extremo, Concurrencia y C++20)
+        run: python3 scripts/prettads_stress_and_compile_bench.py
+
+      - name: Compilar y Ejecutar Bateria 3 (Benchmark Nativo C++20 -O3)
+        run: |
+          g++ -std=c++20 -O3 scripts/prettads_native_cpp_bench.cpp -o /tmp/native_bench
+          /tmp/native_bench
