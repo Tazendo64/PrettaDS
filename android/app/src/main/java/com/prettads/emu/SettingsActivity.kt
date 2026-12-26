@@ -18,6 +18,65 @@ import java.io.FileOutputStream
 class SettingsActivity : AppCompatActivity() {
     private var pendingBaseRomUri: Uri? = null
 
+    private val ciaInstallerPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) {
+            val citraDir = PrettaBiosManager.getCitraSysdataDir(this)
+            var count = 0
+            var lastUri: Uri? = null
+            var lastTitle = ""
+            for (u in uris) {
+                try {
+                    val doc = DocumentFile.fromSingleUri(this, u)
+                    val name = doc?.name ?: continue
+                    val target = File(citraDir, name)
+                    contentResolver.openInputStream(u)?.use { inp -> FileOutputStream(target).use { out -> inp.copyTo(out) } }
+                    val fileUri = Uri.fromFile(target)
+                    PrettaStore.addSingleFileUri(this, fileUri.toString())
+                    lastUri = fileUri
+                    lastTitle = target.nameWithoutExtension
+                    count++
+                } catch (_: Exception) {}
+            }
+            if (count > 0) {
+                PrettaStore.saveLibrarySnapshot(this)
+                Toast.makeText(this, "$count ARCHIVO(S) CIA INSTALADOS EN 3DS", Toast.LENGTH_LONG).show()
+                if (lastUri != null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("CIA Instalado")
+                        .setMessage("Se instaló $lastTitle en Citra sysdata y se añadió a tu biblioteca.")
+                        .setPositiveButton("JUGAR") { _, _ ->
+                            startActivity(Intent(this, GamePlayActivity::class.java).apply {
+                                putExtra("rom_title", lastTitle)
+                                putExtra("rom_tag", "3DS")
+                                putExtra("rom_uri", lastUri.toString())
+                            })
+                        }
+                        .setNegativeButton("LISTO", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private val appDir3dsPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        if (treeUri != null) {
+            try { contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            PrettaStore.setString(this, "citra_apps_dir", treeUri.lastPathSegment ?: treeUri.toString())
+            val dir = DocumentFile.fromTreeUri(this, treeUri)
+            var added = 0
+            dir?.listFiles()?.forEach { f ->
+                val nm = f.name?.lowercase() ?: ""
+                if (nm.endsWith(".3ds") || nm.endsWith(".cci") || nm.endsWith(".cia") || nm.endsWith(".cxi") || nm.endsWith(".3dsx") || nm.endsWith(".app")) {
+                    PrettaStore.addSingleFileUri(this, f.uri.toString())
+                    added++
+                }
+            }
+            PrettaStore.saveLibrarySnapshot(this)
+            Toast.makeText(this, "Directorio 3DS vinculado ($added títulos)", Toast.LENGTH_LONG).show()
+            buildSettingsUi()
+        }
+    }
+
     private val biosFilePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
             val sysDir = PrettaBiosManager.getSystemDir(this)
@@ -206,11 +265,72 @@ class SettingsActivity : AppCompatActivity() {
                 putExtra("rom_title", "NINTENDO DSi NAND"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", "BIOS_BOOT_DSI")
             })
         }
-        actionRow("3DS", PrettaLocale.t(this@SettingsActivity, "BOOT_3DS"), "INICIA ENTORNO 3DS DESDE CITRA SYSDATA", "ABRIR 3DS") {
-            startActivity(Intent(this, GamePlayActivity::class.java).apply {
-                putExtra("rom_title", "NINTENDO 3DS HOME"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS")
-            })
+        fun addAzaharGrid(items: List<Triple<String, String, () -> Unit>>, icons: List<String>) {
+            val d = resources.displayMetrics.density
+            fun dp(v: Int) = (v * d).toInt()
+            for (i in items.indices step 2) {
+                val row = LinearLayout(this@SettingsActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                for (col in 0..1) {
+                    val idx = i + col
+                    if (idx < items.size) {
+                        val (title, sub, onClick) = items[idx]
+                        val card = LinearLayout(this@SettingsActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(14), dp(14), dp(14), dp(14))
+                            background = GradientDrawable().apply { setColor(Color.parseColor("#2B2B30")); cornerRadius = 16f * d }
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (col == 0 && idx + 1 < items.size) rightMargin = dp(10) }
+                        }
+                        val iconView = android.widget.ImageView(this@SettingsActivity).apply {
+                            setImageDrawable(PrettaPixelIcons.iconForTag(this@SettingsActivity, icons.getOrElse(idx) { "3DS" }, 22))
+                            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) }
+                        }
+                        val txtCol = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+                        txtCol.addView(android.widget.TextView(this@SettingsActivity).apply { text = title; setTextColor(Color.parseColor("#F2F2F7")); textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD) })
+                        txtCol.addView(android.widget.TextView(this@SettingsActivity).apply { text = sub; setTextColor(Color.parseColor("#A8A8B3")); textSize = 11.5f; setPadding(0, dp(2), 0, 0) })
+                        card.addView(iconView); card.addView(txtCol)
+                        PrettaUiKit.attachPressBounce(card)
+                        card.setOnClickListener { onClick() }
+                        row.addView(card)
+                    } else {
+                        row.addView(android.view.View(this@SettingsActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+                    }
+                }
+                list.addView(row)
+            }
         }
+
+        list.addView(PrettaUiKit.sectionHeader(this, "CENTRO NINTENDO 3DS // CITRA", "INSTALADOR CIA, MENÚ HOME, ARTIC BASE Y CARPETAS DE SISTEMA"))
+        val appsDirLabel = PrettaStore.getString(this, "citra_apps_dir", "Seleccionar carpeta de juegos 3DS")
+        val sysDataLabel = PrettaBiosManager.getCitraSysdataDir(this).absolutePath
+        addAzaharGrid(
+            items = listOf(
+                Triple("Conectar con Artic Base", "Conéctate a una consola 3DS real ejecutando Artic Base") {
+                    val input = android.widget.EditText(this@SettingsActivity).apply { hint = "IP de la consola 3DS"; setText(PrettaStore.getString(this@SettingsActivity, "artic_base_ip", "")) }
+                    AlertDialog.Builder(this@SettingsActivity).setTitle("Conectar con Artic Base").setView(input)
+                        .setPositiveButton("CONECTAR") { _, _ ->
+                            val ip = input.text.toString().trim()
+                            PrettaStore.setString(this@SettingsActivity, "artic_base_ip", ip)
+                            if (ip.isNotEmpty()) startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", "ARTIC BASE ($ip)"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "artic://$ip") })
+                        }.setNegativeButton("CANCELAR", null).show()
+                },
+                Triple("Instalar archivo CIA", "Instalar aplicaciones, actualizaciones o DLC (.cia)") { ciaInstallerPicker.launch(arrayOf("*/*")) },
+                Triple("Archivos del sistema", "Instalar archivos del sistema o iniciar el Menú HOME") {
+                    AlertDialog.Builder(this@SettingsActivity).setTitle("Archivos del sistema 3DS")
+                        .setItems(arrayOf("Iniciar Menú HOME 3DS", "Importar 3ds_homemenu.cxi / aes_keys.txt / boot9")) { _, w ->
+                            if (w == 0) startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply { putExtra("rom_title", "NINTENDO 3DS HOME"); putExtra("rom_tag", "3DS"); putExtra("rom_uri", "BIOS_BOOT_3DS") })
+                            else biosFilePicker.launch(arrayOf("*/*"))
+                        }.show()
+                },
+                Triple("Multijugador", "Crea tu propia sala de juego o únete a una existente") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayerActivity::class.java)) },
+                Triple("Directorio de aplicaciones", appsDirLabel) { appDir3dsPicker.launch(null) },
+                Triple("Carpeta de usuario (sysdata)", sysDataLabel) { Toast.makeText(this@SettingsActivity, "Carpeta sysdata: $sysDataLabel", Toast.LENGTH_LONG).show() }
+            ),
+            icons = listOf("NET", "3DS", "3DS", "NET", "3DS", "GEAR")
+        )
         actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN", "ABRIR GBA") {
                 startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
                     putExtra("rom_title", "GBA BIOS"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", "BIOS_BOOT_GBA")
