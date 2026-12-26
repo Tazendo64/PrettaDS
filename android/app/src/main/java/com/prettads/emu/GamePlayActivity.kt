@@ -595,29 +595,37 @@ class GamePlayActivity : AppCompatActivity() {
     }
 
     private fun open3dsNetUi() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
-        val hIn = EditText(this).apply { hint = "IP LAN o Dominio"; setText("127.0.0.1") }
-        val pIn = EditText(this).apply { hint = "Puerto"; setText("24872"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
-        val rIn = EditText(this).apply { hint = "Sala"; setText("PUBLIC_3DS") }
-        val nIn = EditText(this).apply { hint = "Apodo"; setText("Jugador3DS") }
-        box.addView(hIn); box.addView(pIn); box.addView(rIn); box.addView(nIn)
-        AlertDialog.Builder(this).setTitle("Multijugador Híbrido").setView(box)
-            .setNeutralButton("Crear Host Real") { _, _ -> 
-                Thread { 
-                    PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
-                    val s = PrettaCoreBridge.nativeHost3dsRoom(pIn.text.toString().toIntOrNull() ?: 24872, rIn.text.toString())
-                    runOnUiThread { Toast.makeText(this, "Host: $s", Toast.LENGTH_LONG).show() }
-                }.start()
+        val opts = arrayOf(
+            "Multijugador (LAN / Online / Local)",
+            "Descargar DLCs / Extras (Protocolo Comunidad)",
+            "Configurar Servidor Proxy / Custom API"
+        )
+        AlertDialog.Builder(this).setTitle("Servicios de Red y Comunidad").setItems(opts) { _, which ->
+            when (which) {
+                0 -> {
+                    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
+                    val hIn = EditText(this).apply { hint = "IP / Host"; setText("127.0.0.1") }
+                    val pIn = EditText(this).apply { hint = "Puerto"; setText("24872"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+                    val rIn = EditText(this).apply { hint = "Sala"; setText("PUBLIC_ROOM") }
+                    box.addView(hIn); box.addView(pIn); box.addView(rIn)
+                    AlertDialog.Builder(this).setTitle("Multijugador").setView(box)
+                        .setPositiveButton("Host") { _, _ -> Thread { PrettaCoreBridge.nativeHost3dsRoom(pIn.text.toString().toIntOrNull() ?: 24872, rIn.text.toString()) }.start() }
+                        .setNeutralButton("Unirse") { _, _ -> Thread { PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString(), pIn.text.toString().toIntOrNull() ?: 24872, "Player", rIn.text.toString()) }.start() }
+                        .show()
+                }
+                1 -> {
+                    AlertDialog.Builder(this).setTitle("Descargas Comunidad").setMessage("¿Conectar al servidor de DLCs y parches?")
+                        .setPositiveButton("Conectar") { _, _ -> PrettaCatalogClient.openCatalogBrowser(this) }
+                        .show()
+                }
+                2 -> {
+                    val input = EditText(this).apply { hint = "URL API / Proxy"; setText(PrettaStore.getStr(this, "custom_api", "https://api.prettads.com")) }
+                    AlertDialog.Builder(this).setTitle("API Personalizada").setView(input)
+                        .setPositiveButton("Guardar") { _, _ -> PrettaStore.setStr(this, "custom_api", input.text.toString()) }
+                        .show()
+                }
             }
-            .setPositiveButton("Conectar") { _, _ -> 
-                Thread { 
-                    PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
-                    val s = PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString().trim(), pIn.text.toString().toIntOrNull() ?: 24872, nIn.text.toString(), rIn.text.toString())
-                    runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() } 
-                }.start() 
-            }
-            .setNegativeButton("Desconectar") { _, _ -> PrettaCoreBridge.nativeLeave3dsRoom(); Toast.makeText(this, "Desconectado", Toast.LENGTH_SHORT).show() }
-            .show()
+        }.show()
     }
 
 
