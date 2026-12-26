@@ -251,7 +251,7 @@ class MainActivity : AppCompatActivity() {
             setHasFixedSize(true)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             adapter = object : RecyclerView.Adapter<GameVH>() {
-                private fun currentItems(): List<PrettaStore.GameItem> {
+                private fun currentItems(): List<PrettaStore.GameRom> {
                     val baseList = when {
                         historyOnly -> PrettaStore.historyGames(this@MainActivity)
                         favoritesOnly -> PrettaStore.games.filter { it.isFavorite }
@@ -379,5 +379,4 @@ class MainActivity : AppCompatActivity() {
 
     class GameVH(val card: LinearLayout, val badge: TextView, val name: TextView, val meta: TextView, val playBtn: TextView) : RecyclerView.ViewHolder(card)
 
-    class GameVH(val card: LinearLayout, val badge: TextView, val name: TextView, val meta: TextView) : RecyclerView.ViewHolder(card)
-}
+    }

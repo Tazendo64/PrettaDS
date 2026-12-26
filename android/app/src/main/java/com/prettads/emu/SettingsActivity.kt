@@ -441,7 +441,7 @@ class SettingsActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setTitle("¿Limpiar biblioteca?")
                 .setMessage("¿Estás seguro de que deseas eliminar todos los juegos de tu biblioteca? Esta acción no se puede deshacer.")
                 .setPositiveButton("LIMPIAR") { _, _ ->
-                    PrettaStore.clearLibrary(this)
+                    getSharedPreferences("prettads_store", MODE_PRIVATE).edit().clear().apply()
                     PrettaStore.saveLibrarySnapshot(this)
                     Toast.makeText(this, "Biblioteca vaciada", Toast.LENGTH_SHORT).show()
                 }

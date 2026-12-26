@@ -29,7 +29,7 @@ object PrettaCoreBridge {
     external fun nativePushRewindSnapshot()
     external fun nativePopRewindSnapshot(): Boolean
     external fun nativeSetCpuClockPercent(percent: Int)
-    external fun nativeSetSlot2Gba(gbaPath: String)
+    external fun nativeSetSlot2Gba(gbaPath: String? = null)
     external fun nativeSetMiiNickname(nick: String)
     external fun nativeSetCameraMode(mode: Int)
     external fun nativeLoadAmiibo(binPath: String): Boolean
@@ -67,9 +67,6 @@ object PrettaCoreBridge {
     external fun nativeSet3dsResolutionScale(scale: Int)
     external fun nativeSet3dsStereoDepth(depth: Int)
     external fun nativePress3dsHome()
-    external fun nativeSetSlot2Gba(gbaPath: String)
-    external fun nativeSetMicLevel(amp: Int)
-    external fun nativeSetLidClosed(closed: Boolean)
 
     fun resolveCoreSo(ctx: Context, consoleTag: String): String {
         val baseNames = when (consoleTag.uppercase()) {
@@ -153,4 +150,6 @@ object PrettaCoreBridge {
             }
         } catch (_: Exception) {}
     }
+    external fun nativeStartUniversalHost(port: Int): String
+    external fun nativeHost3dsRoom(port: Int, roomName: String): String
 }

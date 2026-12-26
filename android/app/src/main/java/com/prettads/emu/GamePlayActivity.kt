@@ -785,7 +785,7 @@ class GamePlayActivity : AppCompatActivity() {
                 }
                 2 -> {
                     val input = EditText(this).apply { hint = "URL API / Proxy"; setText(PrettaStore.getStr(this, "custom_api", "https://api.prettads.com")) }
-                    AlertDialog.Builder(this).setTitle("API Personalizada").setView(input)
+                    AlertDialog.Builder(this@GamePlayActivity).setTitle("API Personalizada").setView(input)
                         .setPositiveButton("Guardar") { _, _ -> PrettaStore.setStr(this, "custom_api", input.text.toString()) }
                         .show()
                 }
