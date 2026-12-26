@@ -34,6 +34,7 @@ public:
 
     void* handle = nullptr;
     bool loaded = false, gameRunning = false;
+    void Reset() { if (handle && gameRunning) { auto fn = (void(*)())dlsym(handle, "retro_reset"); if (fn) fn(); } }
     std::string currentRomStem;
     std::vector<uint8_t> romBuffer;
     std::recursive_mutex coreMtx;
