@@ -122,6 +122,15 @@ public:
             case 15: // RETRO_ENVIRONMENT_GET_VARIABLE
             {
                 struct retro_variable* var = (struct retro_variable*)data;
+        if (var && var->key) {
+            std::string k(var->key);
+            if (k == "citra_cpu_jit" || k == "citra_use_hw_shaders" || k == "citra_use_shader_jit" || k == "citra_is_new_3ds" || k == "citra_use_virtual_sd" || k == "citra_skip_slow_draw") { var->value = "enabled"; return true; }
+            if (k == "citra_use_acc_mul") { var->value = "disabled"; return true; }
+            if (k == "melonds_jit_enable" || k == "melonds_jit_fastmem" || k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations") { var->value = "enabled"; return true; }
+            if (k == "melonds_net_mode") { var->value = "slirp"; return true; }
+            if (k == "mgba_interframe_blending") { var->value = "smart"; return true; }
+            if (k == "mgba_audio_low_pass_filter") { var->value = "enabled"; return true; }
+        }
                 if (std::string(var->key) == "melonds_use_hle_bios") var->value = "enabled";
                 else if (std::string(var->key) == "mgba_use_bios") var->value = "OFF";
                 else return false;

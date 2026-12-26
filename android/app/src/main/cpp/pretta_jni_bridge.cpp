@@ -501,6 +501,11 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto* var = (retro_variable*)data;
             if (!var || !var->key) return false;
             std::string k(var->key);
+            if (k == "citra_use_acc_mul") { var->value = "disabled"; return true; }
+            if (k == "citra_skip_slow_draw" || k == "citra_skip_cpu_access" || k == "citra_use_shader_jit" || k == "citra_use_hw_shaders") { var->value = "enabled"; return true; }
+            if (k == "melonds_jit_fastmem" || k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations") { var->value = "enabled"; return true; }
+            if (k == "mgba_interframe_blending") { var->value = "smart"; return true; }
+            if (k == "mgba_audio_low_pass_filter") { var->value = "enabled"; return true; }
             auto hasF = [](const std::string& p) -> bool {
                 struct stat st{}; return stat(p.c_str(), &st) == 0 && st.st_size > 0;
             };
