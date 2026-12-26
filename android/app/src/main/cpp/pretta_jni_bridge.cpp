@@ -506,22 +506,26 @@ static bool cb_environment(unsigned cmd, void* data) {
                 std::string dstPath = g_sysDir + "/" + dstName;
                 struct stat dstSt{};
                 if (stat(dstPath.c_str(), &dstSt) == 0 && dstSt.st_size >= minSz) return true;
-                DIR* d = opendir(g_sysDir.c_str());
-                if (!d) return false;
+                std::vector<std::string> searchDirs = {g_sysDir, g_sysDir + "/sysdata", g_sysDir + "/melonDS DS", g_sysDir + "/citra"};
                 std::string found;
-                while (struct dirent* e = readdir(d)) {
-                    std::string nm = e->d_name, low = nm;
-                    for (char& ch : low) ch = (char)tolower((unsigned char)ch);
-                    if (low.size() < 5 || low.substr(low.size() - 4) != ".bin") continue;
-                    if (forbidDsi && low.find("dsi") != std::string::npos) continue;
-                    bool okAll = true;
-                    for (const auto& kw : keys) if (low.find(kw) == std::string::npos) { okAll = false; break; }
-                    if (!okAll) continue;
-                    std::string full = g_sysDir + "/" + nm;
-                    struct stat st{};
-                    if (stat(full.c_str(), &st) == 0 && st.st_size >= minSz) { found = full; break; }
+                for (const auto& baseDir : searchDirs) {
+                    DIR* d = opendir(baseDir.c_str());
+                    if (!d) continue;
+                    while (struct dirent* e = readdir(d)) {
+                        std::string nm = e->d_name, low = nm;
+                        for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+                        if (low.size() < 5 || low.substr(low.size() - 4) != ".bin") continue;
+                        if (forbidDsi && low.find("dsi") != std::string::npos) continue;
+                        bool okAll = true;
+                        for (const auto& kw : keys) if (low.find(kw) == std::string::npos) { okAll = false; break; }
+                        if (!okAll) continue;
+                        std::string full = baseDir + "/" + nm;
+                        struct stat st{};
+                        if (stat(full.c_str(), &st) == 0 && st.st_size >= minSz) { found = full; break; }
+                    }
+                    closedir(d);
+                    if (!found.empty()) break;
                 }
-                closedir(d);
                 if (found.empty()) return false;
                 FILE* in = fopen(found.c_str(), "rb");
                 FILE* out = fopen(dstPath.c_str(), "wb");
