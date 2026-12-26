@@ -1,0 +1,4 @@
+prettads_transfer_v1
+rom=Pokemon - Edicion Negra (Spain) (NDSi Enhanced).dsi
+stem=Pokemon - Edicion Negra (Spain) (NDSi Enhanced)
+files=0
