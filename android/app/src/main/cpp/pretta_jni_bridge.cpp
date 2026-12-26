@@ -111,6 +111,7 @@ static bool initHwContext(int w, int h) {
     if (g_eglSurf == EGL_NO_SURFACE) return false;
     if (!eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx)) return false;
     bool ok = ensureHwFboSize(g_hwW, g_hwH);
+    // El contexto se usara desde el hilo de renderizado; no lo dejamos ligado a este hilo.
     eglMakeCurrent(g_eglDisp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     return ok;
 }
@@ -171,10 +172,12 @@ static void setWfcDns(const std::string& dns) {
     const bool changed = (d != g_dnsPrimary);
     g_dnsPrimary = d;
     snprintf(g_dnsVarBuf, sizeof(g_dnsVarBuf), "%s", g_dnsPrimary.c_str());
-    setenv("PRETTADS_WFC_DNS", g_dnsVarBuf, 1);
-    if (changed) g_varsDirty = true;
+    setenv("PRETTADS_WFC_DNS", g_dnsVarBuf, 1); // mantener siempre el valor efectivo
+    if (changed) g_varsDirty = true; // RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: aplicar DNS en caliente
 }
 
+// Valida un volcado NTAG215 (540 B, primer byte 0x04) y lo monta en los sdmc emulados.
+// Si aun no se ha llamado a nativeLoadGame, queda pendiente y se monta al arrancar el core.
 static bool mountAmiiboFromFile(const std::string& src) {
     if (src.empty()) return false;
     FILE* f = fopen(src.c_str(), "rb");
@@ -227,6 +230,7 @@ static bool mountAmiiboFromFile(const std::string& src) {
 static std::string g_screenLayout = "Left/Right", g_consoleMode = "DS";
 static bool g_bootBiosOnly = false, g_gameLoaded = false, g_builtinFallback = false;
 
+// Audio OpenSL ES sincronizado a la frecuencia exacta del nucleo
 static SLObjectItf slEngineObj = nullptr, slOutMix = nullptr, slPlayerObj = nullptr;
 static SLEngineItf slEngine = nullptr;
 static SLPlayItf slPlay = nullptr;
@@ -397,6 +401,7 @@ static void android_retro_log(int level, const char* fmt, ...) {
     va_end(ap);
 }
 
+// Carga libpretta_shim.so con RTLD_GLOBAL para que los nucleos encuentren std::__ndk1::__hash_memory.
 static void loadShimGlobal() {
     static bool done = false;
     if (done) return;
@@ -452,6 +457,8 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 14: {
             if (!data) return false;
             auto* hw = (retro_hw_render_callback*)data;
+            // Citra exige OpenGL ES 3 (RETRO_HW_CONTEXT_OPENGLES3 = 4); solo podemos
+            // ofrecer un contexto EGL ES3 propio si el core lo solicita.
             if (hw->context_type != 3 && hw->context_type != 4) {
                 g_lastError = "El nucleo solicita un contexto HW no soportado (context_type=" + std::to_string(hw->context_type) + ")";
                 __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str());
@@ -502,14 +509,17 @@ static bool cb_environment(unsigned cmd, void* data) {
             for (auto &c : cm) c = (char)tolower((unsigned char)c);
             const bool wantDsi = (cm == "dsi");
 
+            // --- melonDS / melonDS DS (NDS/DSi) ---
             if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
             if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "DSi" : "DS"; return true; }
             if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "Native" : "Built-in"; return true; }
             if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
+                // Boot firmware/BIOS when requested or when DS system files are present.
                 var->value = (g_bootBiosOnly || hasDsBios || (wantDsi && hasDsiBios)) ? "Native" : "Direct";
                 return true;
             }
             if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
+                // "disabled" means go through firmware/menu (needed for BIOS boot).
                 bool hasRequired = wantDsi ? hasDsiBios : hasDsBios;
                 var->value = (g_bootBiosOnly || hasRequired) ? "disabled" : "enabled";
                 return true;
@@ -567,6 +577,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_dldi_sd_card" || k == "melonds_dsi_sd_card" || k == "melonds_dsi_sdcard" || k == "melondsds_dldi_sdcard" || k == "melondsds_dsi_sdcard") { var->value = g_sdCardEnabled ? "enabled" : "disabled"; return true; }
             if (k == "melonds_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
 
+            // --- mGBA (GBA) ---
             if (k == "mgba_use_bios") { var->value = hasGbaBios ? "ON" : "OFF"; return true; }
             if (k == "mgba_skip_bios") { var->value = hasGbaBios ? "OFF" : "ON"; return true; }
             if (k == "mgba_gb_model") { var->value = "Autodetect"; return true; }
@@ -580,16 +591,17 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "mgba_solar_sensor_level") { static char sb[8]; snprintf(sb, sizeof(sb), "%d", g_solarLevel); var->value = sb; return true; }
             if (k == "mgba_frameskip") { var->value = "disabled"; return true; }
 
-            if (k == "citra_use_cpu_jit") { var->value = "enabled"; return true; }
+            // --- Citra (3DS) ---
+            if (k == "citra_use_cpu_jit") { var->value = "enabled"; return true; } // avoid W^X/JIT issues on Android
             if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
             if (k == "citra_use_shader_jit") { var->value = "enabled"; return true; }
             if (k == "citra_use_hw_shaders") { var->value = "disabled"; return true; }
             if (k == "citra_use_acc_geo_shaders") { var->value = "disabled"; return true; }
             if (k == "citra_use_acc_mul") { var->value = "enabled"; return true; }
             if (k == "citra_use_disk_shader_cache") { var->value = "enabled"; return true; }
-            if (k == "citra_cpu_clock_percentage") { static char clkBuf[16]; snprintf(clkBuf, sizeof(clkBuf), "%d%%", g_cpuClockPercent); var->value = clkBuf; return true; }
-            if (k == "citra_custom_textures") { var->value = "enabled"; return true; }
-            if (k == "citra_async_custom_loading") { var->value = "enabled"; return true; }
+                if (k == "citra_cpu_clock_percentage") { static char clkBuf[16]; snprintf(clkBuf, sizeof(clkBuf), "%d%%", g_cpuClockPercent); var->value = clkBuf; return true; }
+                if (k == "citra_custom_textures") { var->value = "enabled"; return true; }
+                if (k == "citra_async_custom_loading") { var->value = "enabled"; return true; }
             if (k == "citra_use_virtual_sd") { var->value = "enabled"; return true; }
             if (k == "citra_is_new_3ds") { var->value = "New 3DS"; return true; }
             if (k == "citra_region_value") { var->value = "Auto"; return true; }
@@ -598,6 +610,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_touch_touchscreen") { var->value = "enabled"; return true; }
             if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
             if (k == "citra_resolution_factor") { var->value = (g_res3dScale <= 1) ? "1x (Native)" : ((g_res3dScale >= 3) ? "3x" : "2x"); return true; }
+            if (k == "citra_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
             if (k == "citra_texture_filter") { var->value = "none"; return true; }
             if (k == "citra_analog_function") { var->value = "C-Stick and Touchscreen Pointer"; return true; }
             if (k == "citra_deadzone") { var->value = "15"; return true; }
@@ -605,12 +618,13 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_swap_screen") { var->value = "Top"; return true; }
             if (k == "citra_mouse_touchscreen") { var->value = "enabled"; return true; }
 
+            // --- generic ---
             if (k.find("boot_mode") != std::string::npos) { var->value = (g_bootBiosOnly || hasDsBios) ? "native" : "direct"; return true; }
             if (k.find("skip_bios") != std::string::npos) { var->value = g_bootBiosOnly ? "OFF" : "ON"; return true; }
             return false;
         }
-        case 16: return true;
-        case 17: {
+        case 16: return true; // SET_VARIABLES: 'data' es entrada del core, jamas escribir en ella
+        case 17: { // GET_VARIABLE_UPDATE: notificar al core que las opciones (p.ej. DNS) cambiaron
             const bool changed = g_varsDirty.exchange(false);
             if (data) *(bool*)data = changed;
             return true;
@@ -682,7 +696,7 @@ static void cb_video_refresh(const void* data, unsigned width, unsigned height, 
 }
 
 static inline int16_t softClamp(int32_t v) {
-    v = (v * 3) / 4;
+    v = (v * 3) / 4; // Ganancia controlada al 75% para evitar saturacion y proteger timpanos
     if (v > 30000) return 30000;
     if (v < -30000) return -30000;
     return (int16_t)v;
@@ -733,8 +747,11 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
     if (device == 5 && index == 0) { if (id == 0) return g_analogX; if (id == 1) return g_analogY; }
     if (device == 6) { if (id == 0) return g_touchX; if (id == 1) return g_touchY; if (id == 2) return g_touchPressed ? 1 : 0; }
     return 0;
+
 }
 
+// Citra libretro usa <saveDir>/Citra/ como directorio de usuario (UserPath), no system/.
+// Sincronizamos los datos 3DS importados por PrettaBiosManager a esa ubicacion sin sobrescribir datos del usuario.
 static void copyFileIfMissing(const std::string& src, const std::string& dst) {
     struct stat st{};
     if (stat(src.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) return;
@@ -861,6 +878,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
         if (aspectView > aspectTex) sx = aspectTex / aspectView; else sy = aspectView / aspectTex;
         drawPanel(-sx, -sy, sx, sy, 0.f, 0.f, 1.f, 1.f);
     } else if (g_screenLayout == "Left/Right") {
+        // Dos pantallas lado a lado con espacio central de bisagra
         float gap = 0.032f;
         float panelAsp = (float)g_frameW / ((float)g_frameH * 0.5f);
         float totalAsp = (panelAsp * 2.0f);
@@ -872,6 +890,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGlDraw(JNIEn
         drawPanel(-sx, -sy, -gap * 0.5f, sy, 0.f, vTop0, 1.f, vTop1);
         drawPanel(gap * 0.5f, -sy, sx, sy, 0.f, vBot0, 1.f, vBot1);
     } else {
+        // Dos pantallas verticales (arriba/abajo) con espacio central de bisagra
         float gap = 0.042f;
         float panelAsp = (float)g_frameW / ((float)g_frameH * 0.5f);
         float totalAsp = panelAsp * 0.5f;
@@ -936,13 +955,14 @@ static void installCrashHandlers() {
     struct sigaction sa{};
     sa.sa_handler = pretta_sig_handler;
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_NODEFER;
+    sa.sa_flags = SA_NODEFER; // permite recuperarse y volver a instalar proteccion
     sigaction(SIGSEGV, &sa, nullptr);
     sigaction(SIGABRT, &sa, nullptr);
     sigaction(SIGBUS, &sa, nullptr);
     sigaction(SIGFPE, &sa, nullptr);
 }
 
+// Interfaz opcional del shim NFC (inyeccion directa en Service::NFC::NfcDevice de Citra).
 extern "C" {
     void pretta_nfc_bind_core(void*);
     void pretta_nfc_reset();
@@ -978,6 +998,7 @@ static bool tryInjectNfcAmiibo() {
     if (!fn) return false;
     const std::string p = amiiboStagePath();
     if (p.empty()) return false;
+    // Solo 3DS usa Service::NFC; en NDS/GBA no hay modulo NFC.
     if (g_consoleMode != "3DS") return false;
     const bool ok = fn(p.c_str());
     if (ok) __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "Amiibo inyectado en Service::NFC: %s", p.c_str());
@@ -993,6 +1014,7 @@ static void nfcRetryThread() {
     }
 }
 
+// Punto de recuperacion para cargar un core/ROM sin abortar el proceso si el core falla.
 static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::string& romStr,
                                    const std::string& sysDirStr, const std::string& saveDirStr);
 static jboolean nativeLoadGameRecover(const std::string& corePath, const std::string& romPath,
@@ -1043,110 +1065,410 @@ struct CoreLock {
 
 static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::string& romStr,
                                    const std::string& sysDirStr, const std::string& saveDirStr) {
-    g_sysDir = sysDirStr;
-    g_saveDir = saveDirStr;
+    const char* corePath = corePathStr.empty() ? "" : corePathStr.c_str();
+    const char* romPath = romStr.empty() ? "" : romStr.c_str();
+    const char* sysDir = sysDirStr.empty() ? "" : sysDirStr.c_str();
+    const char* saveDir = saveDirStr.empty() ? "" : saveDirStr.c_str();
+
+    g_sysDir = sysDir ? sysDir : "";
     setenv("PRETTADS_SYS_DIR", g_sysDir.c_str(), 1);
-    setenv("PRETTADS_SAVE_DIR", g_saveDir.c_str(), 1);
     g_bootLogPath = g_sysDir + "/../last_boot.log";
     installCrashHandlers();
-
-    CoreLock coreLk;
-    if (g_gameLoaded) {
-        if (p_retro_unload_game) p_retro_unload_game();
-        if (p_retro_deinit) p_retro_deinit();
-        if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
-        destroyHwContext();
-        g_gameLoaded = false;
-    }
-
+    g_saveDir = saveDir ? saveDir : "";
+    setenv("PRETTADS_SAVE_DIR", g_saveDir.c_str(), 1);
     g_gameLoaded = false; g_builtinFallback = false; g_lastError.clear();
     g_bootBiosOnly = (romStr.rfind("BIOS_BOOT", 0) == 0);
+    if (g_bootBiosOnly) {
+        if (romStr == "BIOS_BOOT_GBA") g_consoleMode = "GBA";
+        else if (romStr == "BIOS_BOOT_DSI") g_consoleMode = "DSi";
+        else if (romStr == "BIOS_BOOT_3DS") g_consoleMode = "3DS";
+        else if (romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT") {
+            // keep current console mode (DS/DSi selected by UI)
+        }
+    } else {
+        std::string low = romStr;
+        for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+        if (low.size() >= 4 && low.substr(low.size() - 4) == ".gba") g_consoleMode = "GBA";
+        else if (low.size() >= 4 && low.substr(low.size() - 4) == ".dsi") g_consoleMode = "DSi";
+        else if ((low.size() >= 4 && (low.substr(low.size() - 4) == ".3ds" || low.substr(low.size() - 4) == ".cci"))) g_consoleMode = "3DS";
+        else if (low.size() >= 4 && low.substr(low.size() - 4) == ".nds") g_consoleMode = "DS";
+    }
     g_sampleRate = 32768.0;
     g_rewindRing.clear(); g_rewindTick = 0;
     { std::lock_guard<std::mutex> lk(slMtx); slRing.clear(); }
 
+    CoreLock coreLk;
     g_whiteBootFrames = 0; g_slot2Swapped = false;
     g_haveSubsys = false; g_subGbaOk = false; g_subGbaNoSavOk = false;
-    
-    if (!corePathStr.empty()) {
+    if (corePath) {
+        std::string cp(corePath);
+        size_t sl = cp.find_last_of('/');
+        if (sl != std::string::npos) g_mgbaCorePath = cp.substr(0, sl + 1) + "libmgba_libretro_android.so";
+    }
+    destroyHwContext();
+    if (g_gameLoaded && p_retro_unload_game) { p_retro_unload_game(); }
+    g_gameLoaded = false;
+    if (p_retro_deinit) { p_retro_deinit(); }
+    if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    p_retro_init = nullptr; p_retro_deinit = nullptr;
+    p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
+    p_retro_unload_game = nullptr; p_retro_run = nullptr;
+    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
+    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
+    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
+    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
+    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
+    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
+
+    if (corePath && strlen(corePath) > 0) {
         loadShimGlobal();
-        g_coreHandle = dlopen(corePathStr.c_str(), RTLD_LAZY);
-        if (!g_coreHandle) { g_lastError = std::string("dlopen fallo: ") + dlerror(); return JNI_FALSE; }
-    } else return JNI_FALSE;
+        g_coreHandle = dlopen(corePath, RTLD_LAZY);
+        if (!g_coreHandle) { const char* e = dlerror(); g_lastError = std::string("dlopen fallo: ") + (e ? e : "?");
+            if (g_lastError.find("libssl.so") != std::string::npos || g_lastError.find("libcrypto.so") != std::string::npos || g_lastError.find("libboost") != std::string::npos)
+                g_lastError = "Este nucleo de 3DS (Citra) se compilo en Termux y necesita OpenSSL/Boost que no vienen en el APK. Hay que recompilarlo con esas librerias estaticas. Detalle: " + g_lastError;
+            __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str()); }
+    } else g_lastError = "No se encontro el nucleo (core .so)";
+    bool ok = false;
+    if (g_coreHandle) {
+        p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init"); p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
+        p_retro_set_environment = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
+        p_retro_set_video_refresh = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
+        p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
+        p_retro_set_audio_sample_batch = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
+        p_retro_set_input_poll = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
+        p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
+        p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
+        p_retro_load_game_special = (bool(*)(unsigned, const struct retro_game_info*, size_t))dlsym(g_coreHandle, "retro_load_game_special");
+        p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game"); p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
+        p_retro_get_system_av_info = (void(*)(struct retro_system_av_info*))dlsym(g_coreHandle, "retro_get_system_av_info");
+        p_retro_serialize_size = (size_t(*)())dlsym(g_coreHandle, "retro_serialize_size"); p_retro_serialize = (bool(*)(void*, size_t))dlsym(g_coreHandle, "retro_serialize");
+        p_retro_unserialize = (bool(*)(const void*, size_t))dlsym(g_coreHandle, "retro_unserialize");
+        p_retro_cheat_reset = (void(*)())dlsym(g_coreHandle, "retro_cheat_reset"); p_retro_cheat_set = (void(*)(unsigned, bool, const char*))dlsym(g_coreHandle, "retro_cheat_set");
 
-    p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
-    p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
-    p_retro_set_environment = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
-    p_retro_set_video_refresh = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
-    p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
-    p_retro_set_audio_sample_batch = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
-    p_retro_set_input_poll = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
-    p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
-    p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
-    p_retro_load_game_special = (bool(*)(unsigned, const struct retro_game_info*, size_t))dlsym(g_coreHandle, "retro_load_game_special");
-    p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
-    p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
-    p_retro_get_system_av_info = (void(*)(struct retro_system_av_info*))dlsym(g_coreHandle, "retro_get_system_av_info");
-    p_retro_serialize_size = (size_t(*)())dlsym(g_coreHandle, "retro_serialize_size");
-    p_retro_serialize = (bool(*)(void*, size_t))dlsym(g_coreHandle, "retro_serialize");
-    p_retro_unserialize = (bool(*)(const void*, size_t))dlsym(g_coreHandle, "retro_unserialize");
-    p_retro_cheat_reset = (void(*)())dlsym(g_coreHandle, "retro_cheat_reset");
-    p_retro_cheat_set = (void(*)(unsigned, bool, const char*))dlsym(g_coreHandle, "retro_cheat_set");
-
-    if (!p_retro_init || !p_retro_load_game || !p_retro_run) return JNI_FALSE;
-
-    p_retro_set_environment(cb_environment);
-    p_retro_set_video_refresh(cb_video_refresh);
-    p_retro_set_audio_sample(cb_audio_sample);
-    p_retro_set_audio_sample_batch(cb_audio_batch);
-    p_retro_set_input_poll(cb_input_poll);
-    p_retro_set_input_state(cb_input_state);
-
-    mkdir((g_sysDir + "/sdmc").c_str(), 0777);
+        if (p_retro_init && p_retro_load_game && p_retro_run) {
+            p_retro_set_environment(cb_environment); p_retro_set_video_refresh(cb_video_refresh);
+            p_retro_set_audio_sample(cb_audio_sample); p_retro_set_audio_sample_batch(cb_audio_batch);
+            p_retro_set_input_poll(cb_input_poll); p_retro_set_input_state(cb_input_state);
+            mkdir((g_sysDir + "/sdmc").c_str(), 0777);
     mkdir((g_sysDir + "/nand").c_str(), 0777);
     mkdir((g_sysDir + "/sysdata").c_str(), 0777);
     mkdir((g_saveDir + "/sdmc").c_str(), 0777);
     mkdir((g_saveDir + "/nand").c_str(), 0777);
     sync3dsSystemFiles();
-
+    if (g_amiiboPending) {
+        const std::string pending = g_amiiboPendingPath;
+        g_amiiboPending = false; g_amiiboPendingPath.clear();
+        mountAmiiboFromFile(pending);
+    }
+    if (g_amiiboMounted) __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "Amiibo activo: %s", g_amiiboPath.c_str());
+    // Pre-init DSi detection
     for (auto& ch : g_consoleMode) ch = (char)toupper((unsigned char)ch);
-    if (romStr.size() >= 4) {
-        std::string ext = romStr.substr(romStr.size() - 4);
-        if (ext == ".3ds" || ext == ".cci") g_consoleMode = "3DS";
-        else if (ext == ".gba") g_consoleMode = "GBA";
-        else if (ext == ".dsi") g_consoleMode = "DSI";
+    if (g_consoleMode == "NDSI") g_consoleMode = "DSI";
+    if (romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT") g_consoleMode = "DS";
+    if (romStr == "BIOS_BOOT_DSI") g_consoleMode = "DSI";
+    if (romPath && !g_bootBiosOnly) {
+        if (romStr.size() >= 4 && (romStr.substr(romStr.size() - 4) == ".dsi" || romStr.substr(romStr.size() - 4) == ".DSI")) {
+            g_consoleMode = "DSI";
+        } else {
+            FILE* rf = fopen(romPath, "rb");
+            if (rf) {
+                uint8_t hdr[0x20] = {0};
+                if (fread(hdr, 1, sizeof(hdr), rf) == sizeof(hdr) && (hdr[0x12] == 0x02 || hdr[0x12] == 0x03)) {
+                    g_consoleMode = "DSI";
+                }
+                fclose(rf);
+            }
+        }
     }
-
+        auto copyPackFile = [](const std::string& src, const std::string& dst) {
+        FILE* in = fopen(src.c_str(), "rb");
+        if (!in) return;
+        FILE* out = fopen(dst.c_str(), "wb");
+        if (out) {
+            char buf[65536];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+            fclose(out);
+        }
+        fclose(in);
+    };
+    if (g_consoleMode == "DSI") {
+        copyPackFile(g_sysDir + "/dsi_pack/bios7.bin", g_sysDir + "/bios7.bin");
+        copyPackFile(g_sysDir + "/dsi_pack/bios9.bin", g_sysDir + "/bios9.bin");
+        copyPackFile(g_sysDir + "/dsi_pack/firmware.bin", g_sysDir + "/firmware.bin");
+        struct stat stN{};
+        if (stat((g_sysDir + "/dsi_pack/dsi_nand.bin").c_str(), &stN) == 0 && stN.st_size > 0) {
+            symlink((g_sysDir + "/dsi_pack/dsi_nand.bin").c_str(), (g_sysDir + "/dsi_nand.bin").c_str());
+            symlink((g_sysDir + "/dsi_pack/dsi_nand.bin").c_str(), (g_sysDir + "/nand.bin").c_str());
+        }
+    } else if (g_consoleMode == "DS" || g_consoleMode == "NDS") {
+        copyPackFile(g_sysDir + "/ds_pack/bios7.bin", g_sysDir + "/bios7.bin");
+        copyPackFile(g_sysDir + "/ds_pack/bios9.bin", g_sysDir + "/bios9.bin");
+        copyPackFile(g_sysDir + "/ds_pack/firmware.bin", g_sysDir + "/firmware.bin");
+    }
     p_retro_init();
-    
-    bool ok = false;
-    std::string ext = romStr.substr(romStr.find_last_of(".") + 1);
-    if (ext == "3ds" || ext == "cci") {
-        retro_game_info gi{romStr.c_str(), nullptr, 0, nullptr};
-        ok = p_retro_load_game(&gi);
+            auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
+        if (p.empty()) return false;
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz <= 0 || (size_t)sz > maxBytes) { fclose(f); return false; }
+        out.resize((size_t)sz);
+        size_t rd = fread(out.data(), 1, (size_t)sz, f);
+        fclose(f);
+        out.resize(rd);
+        return !out.empty();
+    };
+
+    auto fileExists = [](const std::string& p) -> bool {
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        fseek(f, 0, SEEK_END);
+        long s = ftell(f);
+        fclose(f);
+        return s > 0;
+    };
+    if (g_bootBiosOnly && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
+        const bool wantDsi = (romStr == "BIOS_BOOT_DSI");
+        const char* need[] = {"bios7.bin", "bios9.bin", "firmware.bin"};
+        const char* needDsi[] = {"dsi_bios7.bin", "dsi_bios9.bin", "dsi_firmware.bin", "dsi_nand.bin"};
+        std::string missing;
+        if (wantDsi) { for (const char* f : needDsi) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
+        else { for (const char* f : need) if (!fileExists(g_sysDir + "/" + f)) missing += std::string(missing.empty() ? "" : ", ") + f; }
+        if (!missing.empty()) g_lastError = std::string("Faltan en system/: ") + missing;
+    }
+    if (g_bootBiosOnly) {
+        static const uint8_t kNintendoLogo[156] = {
+            0x24,0xFF,0xAE,0x51,0x69,0x9A,0xA2,0x21,0x3D,0x84,0x82,0x0A,0x84,0xE4,0x09,0xAD,0x11,0x24,0x8B,0x98,0xC0,0x81,0x7F,0x21,
+            0xA3,0x52,0xBE,0x19,0x93,0x09,0xCE,0x20,0x10,0x46,0x4A,0x4A,0xF8,0x27,0x31,0xEC,0x58,0xC7,0xE8,0x33,0x82,0xE3,0xCE,0xBF,
+            0x85,0xF4,0xDF,0x94,0xCE,0x4B,0x09,0xC1,0x94,0x56,0x8A,0xC0,0x13,0x72,0xA7,0xFC,0x9F,0x84,0x4D,0x73,0xA3,0xCA,0x9A,0x61,
+            0x58,0x97,0xA3,0x27,0xFC,0x03,0x98,0x76,0x23,0x1D,0xC7,0x61,0x03,0x04,0xAE,0x56,0xBF,0x38,0x84,0x00,0x40,0xA7,0x0E,0xFD,
+            0xFF,0x52,0xFE,0x03,0x6F,0x95,0x30,0xF1,0x97,0xFB,0xC0,0x85,0x60,0xD6,0x80,0x25,0xA9,0x63,0xBE,0x03,0x01,0x4E,0x38,0xE2,
+            0xF9,0xA2,0x34,0xFF,0xBB,0x3E,0x03,0x44,0x78,0x00,0x90,0xCB,0x88,0x11,0x3A,0x94,0x65,0xC0,0x7C,0x63,0x87,0xF0,0x3C,0xAF,
+            0xD6,0x25,0xE4,0x8B,0x38,0x0A,0xAC,0x72,0x21,0xD4,0xF8,0x07 };
+        std::vector<uint8_t> nLogo(kNintendoLogo, kNintendoLogo + 156), gBios;
+        readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536);
+        // Cartucho GBA minimo valido (logo + checksum + bucle infinito): mGBA no admite retro_load_game(NULL)
+        auto makeGbaStub = [&]() -> std::vector<uint8_t> {
+            std::vector<uint8_t> r(0x1000, 0);
+            r[0] = 0x2E; r[1] = 0x00; r[2] = 0x00; r[3] = 0xEA;            // b 0xC0
+            for (int i = 0; i < 156; i++) r[4 + i] = nLogo[i];
+            memcpy(&r[0xA0], "PRETTADS", 8);
+            memcpy(&r[0xAC], "PRTA", 4);
+            memcpy(&r[0xB0], "01", 2);
+            r[0xB2] = 0x96;
+            int sum = 0; for (int i = 0xA0; i <= 0xBC; i++) sum += r[i];
+            r[0xBD] = (uint8_t)(-(sum + 0x19));
+            r[0xC0] = 0xFE; r[0xC1] = 0xFF; r[0xC2] = 0xFF; r[0xC3] = 0xEA; // b .
+            return r;
+        };
+        auto ndsCrc16 = [](const uint8_t* d, int len) -> uint16_t {
+            uint16_t crc = 0xFFFF;
+            const uint16_t val[8] = {0xC0C1, 0xC181, 0xC301, 0xC601, 0xCC01, 0xD801, 0xF001, 0xA001};
+            for (int i = 0; i < len; i++) {
+                crc ^= d[i];
+                for (int b = 0; b < 8; b++) { bool c = (crc & 1) != 0; crc >>= 1; if (c) crc ^= (val[b] << (7 - b)); }
+            }
+            return crc;
+        };
+        auto makeDsStub = [&](bool isDsi) -> std::vector<uint8_t> {
+            std::vector<uint8_t> stub(0x4000, 0);
+            memcpy(stub.data(), "PRETTADS", 8);
+            stub[0x12] = 0x00;
+            stub[0x14] = 0x09;
+            for (int i = 0; i < 156; i++) stub[0xC0 + i] = nLogo[i];
+            uint16_t lc = ndsCrc16(stub.data() + 0xC0, 156);
+            stub[0x15C] = lc & 0xFF; stub[0x15D] = (lc >> 8) & 0xFF;
+            uint16_t hc = ndsCrc16(stub.data(), 0x15E);
+            stub[0x15E] = hc & 0xFF; stub[0x15F] = (hc >> 8) & 0xFF;
+            return stub;
+        };
+        if (romStr == "BIOS_BOOT_GBA") {
+            if (gBios.empty()) readFileBytes(g_sysDir + "/gba_bios.bin", gBios, 65536);
+            if (!gBios.empty()) {
+                // Carga directa sin cartucho: mGBA usa skip_bios según opción env (la dejamos en OFF si hay BIOS).
+                    mkdir((g_saveDir + "/Citra").c_str(), 0777);
+        mkdir((g_saveDir + "/Citra/sdmc").c_str(), 0777);
+    mkdir((g_saveDir + "/Citra/sdmc/3ds").c_str(), 0777);
+    mkdir((g_saveDir + "/Citra/nand").c_str(), 0777);
+    mkdir((g_saveDir + "/melonDS").c_str(), 0777);
+    mkdir((g_saveDir + "/mGBA").c_str(), 0777);
+            {
+                std::vector<uint8_t> gstub = makeGbaStub();
+                std::string gsp = g_saveDir + "/_boot_gba.gba";
+                if (FILE* gf = fopen(gsp.c_str(), "wb")) { fwrite(gstub.data(), 1, gstub.size(), gf); fclose(gf); }
+                retro_game_info gi{gsp.c_str(), gstub.data(), gstub.size(), nullptr};
+                ok = p_retro_load_game(&gi);
+            }
+                if (!ok) {
+                    g_lastError = "mGBA no pudo arrancar la BIOS de GBA (verifica gba_bios.bin en system/)";
+                }
+            } else { g_lastError = "Falta gba_bios.bin en system/"; }
+        } else if (romStr == "BIOS_BOOT_3DS") {
+            std::string hm;
+            const std::string bases[] = {g_sysDir, g_saveDir + "/Citra"};
+            const char* roots[] = {"/nand", "/Citra/nand", "/citra/nand"};
+            const char* tids[] = {"00008f02", "00009802", "00008202", "0000a102", "0000a902", "0000b102"};
+            for (const std::string& base : bases) {
+                for (const char* root : roots) {
+                    if (!hm.empty()) break;
+                    DIR* dn = opendir((base + root).c_str());
+                    if (!dn) continue;
+                    while (struct dirent* e = readdir(dn)) {
+                        if (e->d_name[0] == '.') continue;
+                        for (const char* tid : tids) {
+                            std::string cdir = base + root + "/" + e->d_name + "/title/00040030/" + tid + "/content";
+                            DIR* dc = opendir(cdir.c_str());
+                            if (!dc) continue;
+                            std::string best;
+                            while (struct dirent* c = readdir(dc)) {
+                                std::string nm = c->d_name;
+                                if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".app" && nm > best) best = nm;
+                            }
+                            closedir(dc);
+                            if (!best.empty()) { hm = cdir + "/" + best; break; }
+                        }
+                        if (!hm.empty()) break;
+                    }
+                    closedir(dn);
+                }
+            }
+            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app"};
+            if (hm.empty()) for (const std::string& base : bases) {
+                for (const char* r : cands) { if (fileExists(base + r)) { hm = base + r; break; } }
+                if (!hm.empty()) break;
+            }
+            if (!hm.empty()) {
+                std::vector<uint8_t> hmBuf;
+                readFileBytes(hm, hmBuf, 256L * 1024L * 1024L);
+                retro_game_info hi{hm.c_str(), hmBuf.empty() ? nullptr : hmBuf.data(), hmBuf.size(), nullptr};
+                ok = p_retro_load_game(&hi);
+                if (!ok) g_lastError = "Citra no pudo iniciar Home Menu/firmware (" + hm + "). Requiere NAND descifrada, aes_keys.txt y sysdata reales (no placeholders).";
+            } else {
+                // Citra libretro no tiene boot firmware real sin titulo; requiere Home Menu.
+                ok = false;
+                g_lastError = "3DS: Citra no puede arrancar BIOS/menu sin Home Menu. Coloca 3ds_homemenu.cxi en system/ o un volcado NAND con Home Menu (ademas de boot9/11 y aes_keys).";
+            }
+        } else {
+            bool isDsi = (romStr == "BIOS_BOOT_DSI");
+            bool ready = isDsi
+                ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
+                : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
+            if (ready) {
+                // Prefer native firmware boot without game (melonDS/DS supports this when boot_directly=disabled + boot_mode=native).
+                ok = p_retro_load_game(nullptr);
+                if (!ok) {
+                    std::vector<uint8_t> stub = makeDsStub(isDsi);
+                    std::string sp = g_saveDir + (isDsi ? "/_boot_dsi.nds" : "/_boot_ds.nds");
+                    FILE* f = fopen(sp.c_str(), "wb");
+                    if (f) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
+                    retro_game_info di{sp.c_str(), stub.data(), stub.size(), nullptr};
+                    if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
+                        std::vector<uint8_t> gbaBuf;
+                        if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                            unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                            unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                            if (useCnt < 2) useCnt = 2;
+                            if (useCnt > 3) useCnt = 3;
+                            retro_game_info infos3[3]{};
+                            // Slot-1 vacio para que melonDS DS arranque el Menu DS con el cartucho GBA listo en Slot-2
+                            infos3[1].path = g_gbaSlotPath.c_str();
+                            infos3[1].data = gbaBuf.data();
+                            infos3[1].size = gbaBuf.size();
+                            ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                        }
+                    }
+                    if (!ok) ok = p_retro_load_game(&di);
+                }
+                if (!ok) g_lastError = isDsi ? "melonDS DS no pudo iniciar el firmware DSi (revisa dsi_bios7/9, dsi_firmware.bin y dsi_nand.bin reales en system/)" : "melonDS DS no pudo iniciar el firmware DS (revisa bios7.bin, bios9.bin y firmware.bin en system/)";
+            } else {
+                if (g_lastError.empty()) g_lastError = isDsi ? "Faltan dsi_bios7/9/firmware/nand en system/" : "Faltan bios7/bios9/firmware en system/";
+            }
+        }
     } else {
-        std::vector<uint8_t> romBuf;
-        FILE* f = fopen(romStr.c_str(), "rb");
-        if (f) {
-            fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-            romBuf.resize(sz); fread(romBuf.data(), 1, sz, f); fclose(f);
-            retro_game_info gi{romStr.c_str(), romBuf.data(), romBuf.size(), nullptr};
-            ok = p_retro_load_game(&gi);
+        // Carga normal de juego con soporte simultaneo de cartucho GBA en Slot-2 (data + size en memoria)
+        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys && (g_consoleMode == "NDS" || g_consoleMode == "DS")) {
+            std::vector<uint8_t> ndsBuf, gbaBuf;
+            std::string ndsStr = romPath ? romPath : "";
+            bool hasNds = readFileBytes(ndsStr, ndsBuf, 512L * 1024L * 1024L);
+            bool hasGba = readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L);
+            if (hasNds && hasGba) {
+                retro_game_info infos[2]{};
+                infos[0].path = ndsStr.c_str();
+                infos[0].data = ndsBuf.data();
+                infos[0].size = ndsBuf.size();
+                infos[1].path = g_gbaSlotPath.c_str();
+                infos[1].data = gbaBuf.data();
+                infos[1].size = gbaBuf.size();
+                unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                if (useCnt < 2) useCnt = 2;
+                if (useCnt > 3) useCnt = 3;
+                retro_game_info infos3[3]{};
+                infos3[0] = infos[0];
+                infos3[1] = infos[1];
+                ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
+            }
+        }
+        if (!ok) {
+            std::vector<uint8_t> romBuf;
+            std::string rStr = romPath ? romPath : "";
+            readFileBytes(rStr, romBuf, 512L * 1024L * 1024L);
+            retro_game_info info{};
+            info.path = romPath;
+            if (!romBuf.empty()) {
+                info.data = romBuf.data();
+                info.size = romBuf.size();
+            }
+            if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+                eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+            }
+            ok = p_retro_load_game(&info);
         }
     }
 
-    if (ok) {
-        g_gameLoaded = true;
-        if (p_retro_get_system_av_info) {
-            retro_system_av_info av{}; p_retro_get_system_av_info(&av);
-            if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
+    if (!ok) {
+        if (g_lastError.empty()) g_lastError = std::string("Core rechazo ROM: ") + (romPath ? romPath : "null");
+        return JNI_FALSE;
+    }
+
+    // Inicializar el renderizador HW despues de cargar el juego (Citra lo exige para crear GL renderer).
+    if (g_hwRenderOk && g_hwCb.context_reset) {
+        if (g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
         }
-        initOpenSL((int)g_sampleRate);
+        g_hwCb.context_reset();
+        if (g_eglDisp != EGL_NO_DISPLAY) eglMakeCurrent(g_eglDisp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
+    g_gameLoaded = ok;
+    if (p_retro_get_system_av_info) {
+        retro_system_av_info av{}; p_retro_get_system_av_info(&av);
+        if (av.timing.sample_rate > 8000.0) g_sampleRate = av.timing.sample_rate;
+    }
+    slMuted = false;
+    initOpenSL((int)g_sampleRate);
+    if (auto bind = (void(*)(void*))pretta_shim_sym("pretta_nfc_bind_core")) bind(g_coreHandle);
+    if (g_amiiboPending && !g_amiiboPendingPath.empty()) mountAmiiboFromFile(g_amiiboPendingPath);
+    if (!g_amiiboPath.empty() && g_consoleMode == "3DS") {
+        std::thread(nfcRetryThread).detach();
     }
     return ok ? JNI_TRUE : JNI_FALSE;
+    }
+    // El nucleo no tiene retro_init/retro_load_game/retro_run (el .so no es un nucleo libretro valido)
+    if (g_lastError.empty()) g_lastError = "El nucleo no exporta retro_init/retro_load_game/retro_run";
+    }
+    // dlopen fallo o no hay nucleo: g_lastError ya tiene el motivo. Sin este return la funcion terminaba sin valor (comportamiento indefinido).
+    if (g_lastError.empty()) g_lastError = "No se pudo abrir el nucleo";
+    return JNI_FALSE;
 }
 
 static void nativeStepFrameImpl();
+
+// Si un core falla durante retro_run (BIOS/ROM incompatible), se detiene el frame y se mantiene
+// la app abierta en lugar de abortar el proceso con _exit().
 static void nativeStepFrameRecover() {
     sigjmp_buf jb;
     sigjmp_buf* prevJmp = g_recoverJmp;
@@ -1159,8 +1481,9 @@ static void nativeStepFrameRecover() {
     } else {
         if (g_coreMtxHeld) { g_coreMtx.unlock(); g_coreMtxHeld = false; }
         g_gameLoaded = false;
-        g_lastError = "El nucleo fallo durante la emulacion";
-        __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s", g_lastError.c_str());
+        g_lastError = "El nucleo fallo durante la emulacion; sesion detenida sin cerrar la app";
+        if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
+        __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s (sig=%d)", g_lastError.c_str(), g_lastSignal.load());
     }
     g_recoverJmp = prevJmp;
     g_recoverActive = prevActive;
@@ -1173,19 +1496,117 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JN
 static void nativeStepFrameImpl() {
     CoreLock coreLk;
     if (!g_gameLoaded) return;
-    if (p_retro_run) p_retro_run();
+    EGLDisplay prevDisp = EGL_NO_DISPLAY;
+    EGLSurface prevDraw = EGL_NO_SURFACE, prevRead = EGL_NO_SURFACE;
+    EGLContext prevCtx = EGL_NO_CONTEXT;
+    bool switchedHw = false;
+    if (g_hwEnabled && g_eglCtx != EGL_NO_CONTEXT) {
+        prevDisp = eglGetCurrentDisplay();
+        prevDraw = eglGetCurrentSurface(EGL_DRAW);
+        prevRead = eglGetCurrentSurface(EGL_READ);
+        prevCtx = eglGetCurrentContext();
+        if (prevCtx != g_eglCtx) {
+            switchedHw = eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        }
+    }
+    if (!g_builtinFallback && p_retro_run) {
+        if (!g_hwEnabled && g_runAheadFrames > 0 && p_retro_serialize_size && p_retro_serialize && p_retro_unserialize) {
+            size_t rsz = p_retro_serialize_size();
+            if (rsz > 0 && rsz < 4 * 1024 * 1024) {
+                static std::vector<uint8_t> raBuf;
+                raBuf.resize(rsz);
+                if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+            eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+        }
+        p_retro_run();
+                if (p_retro_serialize(raBuf.data(), rsz)) {
+                    for (int i = 0; i < g_runAheadFrames; ++i) p_retro_run();
+                    p_retro_unserialize(raBuf.data(), rsz);
+                }
+            } else {
+                p_retro_run();
+            }
+        } else {
+            g_skipVideo = false;
+            p_retro_run();
+        }
+        if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_videoBuf.empty()) {
+        bool allWhite = true;
+        size_t step = g_videoBuf.size() / 64 + 1;
+        for (size_t i = 0; i < g_videoBuf.size(); i += step) {
+            uint32_t px = g_videoBuf[i];
+            if ((px & 0xF8F8F8) != 0xF8F8F8) { allWhite = false; break; }
+        }
+        if (allWhite) g_whiteBootFrames++; else g_whiteBootFrames = 0;
+        if (g_whiteBootFrames > 40) {
+            g_slot2Swapped = true;
+            g_bootBiosOnly = false;
+            g_consoleMode = "GBA";
+            if (p_retro_unload_game) p_retro_unload_game();
+            if (p_retro_deinit) p_retro_deinit();
+            dlclose(g_coreHandle);
+            g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_LAZY);
+            if (g_coreHandle) {
+                p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
+                p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
+                p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
+                p_retro_load_game = (bool(*)(const retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
+                p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
+                auto s_env = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
+                auto s_vid = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
+                auto s_aud = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
+                auto s_inp = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
+                auto s_ist = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
+                if (s_env) s_env(cb_environment);
+                if (s_vid) s_vid(cb_video_refresh);
+                if (s_aud) s_aud(cb_audio_batch);
+                if (s_inp) s_inp(cb_input_poll);
+                if (s_ist) s_ist(cb_input_state);
+                if (p_retro_init) p_retro_init();
+                retro_game_info gi{}; gi.path = g_gbaSlotPath.c_str();
+                std::vector<uint8_t> gbaBuf;
+                FILE* gf = fopen(g_gbaSlotPath.c_str(), "rb");
+                if (gf) {
+                    fseek(gf, 0, SEEK_END); long gsz = ftell(gf); fseek(gf, 0, SEEK_SET);
+                    if (gsz > 0 && gsz < 64 * 1024 * 1024) {
+                        gbaBuf.resize((size_t)gsz);
+                        if (fread(gbaBuf.data(), 1, (size_t)gsz, gf) == (size_t)gsz) { gi.data = gbaBuf.data(); gi.size = gbaBuf.size(); }
+                    }
+                    fclose(gf);
+                }
+                if (p_retro_load_game) p_retro_load_game(&gi);
+            }
+        }
+    }
+    if (!g_hwEnabled && g_consoleMode != "3DS" && ++g_rewindTick >= 15 && p_retro_serialize_size && p_retro_serialize) {
+            g_rewindTick = 0; size_t sz = p_retro_serialize_size();
+            if (sz > 0 && sz < 8 * 1024 * 1024) {
+                std::vector<uint8_t> snap(sz);
+                if (p_retro_serialize(snap.data(), sz)) { if (g_rewindRing.size() >= 40) g_rewindRing.pop_front(); g_rewindRing.push_back(std::move(snap)); }
+            }
+        }
+    }
+    if (switchedHw && prevDisp != EGL_NO_DISPLAY && prevCtx != EGL_NO_CONTEXT) eglMakeCurrent(prevDisp, prevDraw, prevRead, prevCtx);
 }
-
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeRewindStep(JNIEnv*, jobject) {
-    if (!g_gameLoaded || g_rewindRing.empty() || !p_retro_unserialize) return JNI_FALSE;
+    if (!g_gameLoaded || g_builtinFallback || g_rewindRing.empty() || !p_retro_unserialize) return JNI_FALSE;
     auto snap = std::move(g_rewindRing.back()); g_rewindRing.pop_back();
     return p_retro_unserialize(snap.data(), snap.size()) ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetButton(JNIEnv*, jobject, jint id, jboolean p) { if (p) g_joypadMask |= (1u << id); else g_joypadMask &= ~(1u << id); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetAnalog(JNIEnv*, jobject, jint x, jint y) { g_analogX = (int16_t)x; g_analogY = (int16_t)y; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetTouch(JNIEnv*, jobject, jint x, jint y, jboolean p) { g_touchX = (int16_t)x; g_touchY = (int16_t)y; g_touchPressed = p; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetPadMask(JNIEnv*, jobject, jint mask) { g_padMask.store((uint32_t)mask, std::memory_order_relaxed); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeTouch(JNIEnv*, jobject, jboolean pressed, jfloat x, jfloat y) {
+
+// Mascara de botones fisicos / teclado / receptores Wi-Fi (3DSController, DS2Win).
+// Se combina con g_joypadMask en cb_input_state sin borrar los botones de pantalla.
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetPadMask(JNIEnv*, jobject, jint mask) {
+    g_padMask.store((uint32_t)mask, std::memory_order_relaxed);
+}
+
+// Touch normalizado [0..1] de receptores Wi-Fi, convertido al mismo espacio de
+// coordenadas que nativeSetTouch (libretro RETRO_DEVICE_POINTER: -32767..32767).
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeTouch(
+        JNIEnv*, jobject, jboolean pressed, jfloat x, jfloat y) {
     if (!pressed) { g_touchX = 0; g_touchY = 0; g_touchPressed = false; return; }
     auto toPointer = [](jfloat v) -> int16_t {
         if (std::isnan(v)) return 0;
@@ -1193,41 +1614,46 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeTouch(JNIEnv
         if (v > 1.f) return 32767;
         return (int16_t)((v * 2.f - 1.f) * 32767.f);
     };
-    g_touchX = toPointer(x); g_touchY = toPointer(y); g_touchPressed = true;
+    g_touchX = toPointer(x);
+    g_touchY = toPointer(y);
+    g_touchPressed = true;
 }
-JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadAmiibo(JNIEnv* env, jobject, jstring jBinPath) {
+
+// Amiibo virtual NFC (.bin 540B): valida el volcado y lo monta en el sdmc emulado
+// para que el core de 3DS / NFC pueda encontrarlo, tanto en caliente como en el proximo arranque.
+JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadAmiibo(
+        JNIEnv* env, jobject, jstring jBinPath) {
     if (!jBinPath) return JNI_FALSE;
     const char* raw = env->GetStringUTFChars(jBinPath, nullptr);
+    if (!raw) return JNI_FALSE;
     const std::string src(raw);
     env->ReleaseStringUTFChars(jBinPath, raw);
-    return mountAmiiboFromFile(src) ? JNI_TRUE : JNI_FALSE;
+    if (!mountAmiiboFromFile(src)) return JNI_FALSE;
+    if (!g_amiiboPending && g_gameLoaded && g_consoleMode == "3DS" && !tryInjectNfcAmiibo()) {
+        std::thread(nfcRetryThread).detach();
+    }
+    return JNI_TRUE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetLidClosed(JNIEnv*, jobject, jboolean c) { g_lidClosed = c; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b; g_varsDirty = true; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicBlow(JNIEnv*, jobject, jboolean b) { g_micBlow = b;  g_varsDirty = true; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMicLevel(JNIEnv*, jobject, jint amp) { g_micBlow = (amp > 1800); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl; g_varsDirty = true; }
+JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSolarLevel(JNIEnv*, jobject, jint lvl) { g_solarLevel = lvl;  g_varsDirty = true; }
 JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeConsumeRumble(JNIEnv*, jobject) { jint v = (jint)g_rumbleStrength; g_rumbleStrength = 0; return v; }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) {
     if (!jD) return;
     const char* p = env->GetStringUTFChars(jD, nullptr);
     if (p && strlen(p) > 0) setWfcDns(p);
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetDualSlotGba(JNIEnv* env, jobject, jstring jG) { const char* p = env->GetStringUTFChars(jG, nullptr); g_gbaSlotPath = p ? p : ""; env->ReleaseStringUTFChars(jG, p); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetNetworkConfig(JNIEnv* env, jobject, jstring jD) {
-    if (!jD) return;
-    const char* p = env->GetStringUTFChars(jD, nullptr);
-    if (p && strlen(p) > 0) setWfcDns(p);
     env->ReleaseStringUTFChars(jD, p);
 }
-
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetWfcDns(JNIEnv* env, jobject, jstring jDns) {
     if (!jDns) return;
     const char* p = env->GetStringUTFChars(jDns, nullptr);
     if (p && strlen(p) > 0) setWfcDns(p);
-    env->ReleaseStringUTFChars(jD, p);
+    env->ReleaseStringUTFChars(jDns, p);
 }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveState(JNIEnv* env, jobject, jstring jP) {
-    if (!g_gameLoaded || !p_retro_serialize_size || !p_retro_serialize) return JNI_FALSE;
+    if (!g_gameLoaded || g_builtinFallback || !p_retro_serialize_size || !p_retro_serialize) return JNI_FALSE;
     size_t sz = p_retro_serialize_size(); if (sz == 0) return JNI_FALSE;
     std::vector<uint8_t> buf(sz); if (!p_retro_serialize(buf.data(), sz)) return JNI_FALSE;
     const char* p = env->GetStringUTFChars(jP, nullptr); FILE* f = fopen(p, "wb"); bool ok = false;
@@ -1235,31 +1661,127 @@ JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSaveStat
     env->ReleaseStringUTFChars(jP, p); return ok ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLoadState(JNIEnv* env, jobject, jstring jP) {
-    if (!g_gameLoaded || !p_retro_unserialize) return JNI_FALSE;
+    if (!g_gameLoaded || g_builtinFallback || !p_retro_unserialize) return JNI_FALSE;
     const char* p = env->GetStringUTFChars(jP, nullptr); FILE* f = fopen(p, "rb"); bool ok = false;
     if (f) { fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); if (sz > 0) { std::vector<uint8_t> buf((size_t)sz); if (fread(buf.data(), 1, (size_t)sz, f) == (size_t)sz) ok = p_retro_unserialize(buf.data(), (size_t)sz); } fclose(f); }
     env->ReleaseStringUTFChars(jP, p); return ok ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(JNIEnv* env, jobject, jstring jC) {
-    if (!g_gameLoaded || !p_retro_cheat_set) return;
+    if (!g_gameLoaded || g_builtinFallback || !p_retro_cheat_set) return;
     if (p_retro_cheat_reset) p_retro_cheat_reset();
     const char* c = env->GetStringUTFChars(jC, nullptr); p_retro_cheat_set(0, true, c); env->ReleaseStringUTFChars(jC, c);
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     CoreLock coreLk;
-    g_gameLoaded = false;
+    g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
+    if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
     if (g_coreHandle) { if (p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    p_retro_init = nullptr; p_retro_deinit = nullptr; p_retro_load_game = nullptr;
+    p_retro_load_game_special = nullptr; p_retro_unload_game = nullptr; p_retro_run = nullptr;
+    p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
+    p_retro_set_audio_sample = nullptr; p_retro_set_audio_sample_batch = nullptr;
+    p_retro_set_input_poll = nullptr; p_retro_set_input_state = nullptr;
+    p_retro_get_system_av_info = nullptr; p_retro_serialize_size = nullptr;
+    p_retro_serialize = nullptr; p_retro_unserialize = nullptr;
+    p_retro_cheat_reset = nullptr; p_retro_cheat_set = nullptr;
 }
+
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetRunAhead(JNIEnv*, jobject, jint frames) { g_runAheadFrames = frames; }
-JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetAudioFill(JNIEnv*, jobject) { std::lock_guard<std::mutex> lk(slMtx); return (jint)slRing.size(); }
-JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeJoin3dsRoom(JNIEnv* env, jobject, jstring jH, jint jP, jstring jN, jstring jR) { return env->NewStringUTF(""); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLeave3dsRoom(JNIEnv*, jobject) {}
-JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDiscoverLan3ds(JNIEnv* env, jobject) { return env->NewStringUTF(""); }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s; g_varsDirty = true; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE); g_varsDirty = true; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativePushRewindSnapshot(JNIEnv*, jobject) {}
-JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativePopRewindSnapshot(JNIEnv*, jobject) { return JNI_FALSE; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCpuClockPercent(JNIEnv*, jobject, jint pct) { g_cpuClockPercent = pct; g_varsDirty = true; }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSlot2Gba(JNIEnv* env, jobject, jstring jPath) { if (!jPath) { g_slot2GbaPath.clear(); return; } const char* s = env->GetStringUTFChars(jPath, nullptr); if (s) { g_slot2GbaPath = s; env->ReleaseStringUTFChars(jPath, s); } }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMiiNickname(JNIEnv* env, jobject, jstring jNick) { if (!jNick) return; const char* s = env->GetStringUTFChars(jNick, nullptr); if (s) { snprintf(g_miiNick, sizeof(g_miiNick), "%s", s); env->ReleaseStringUTFChars(jNick, s); } }
-JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetCameraMode(JNIEnv*, jobject, jint mode) { g_camMode = mode; g_varsDirty = true; }
+
+JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetAudioFill(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lk(slMtx);
+    return (jint)slRing.size();
+}
+}
+
+static int g_3dsSock = -1;
+extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeJoin3dsRoom(JNIEnv* env, jobject, jstring jH, jint jP, jstring jN, jstring jR) {
+    const char *h = env->GetStringUTFChars(jH, 0), *n = env->GetStringUTFChars(jN, 0), *r = env->GetStringUTFChars(jR, 0);
+    std::string host = h ? h : "127.0.0.1", nick = n ? n : "Player3DS", room = r ? r : "PUBLIC_3DS";
+    if (h) env->ReleaseStringUTFChars(jH, h); if (n) env->ReleaseStringUTFChars(jN, n); if (r) env->ReleaseStringUTFChars(jR, r);
+    if (g_coreHandle) { auto fn = (bool(*)(const char*,uint16_t,const char*,const char*))dlsym(g_coreHandle, "pretta_3ds_net_join"); if (fn) fn(host.c_str(), (uint16_t)jP, nick.c_str(), room.c_str()); }
+    if (g_3dsSock >= 0) close(g_3dsSock);
+    g_3dsSock = socket(AF_INET, SOCK_DGRAM, 0);
+    std::string msg = "Sala lista: " + host + ":" + std::to_string((int)jP) + " [" + room + "]";
+    if (g_3dsSock >= 0) {
+        struct timeval tv{1, 300000}; setsockopt(g_3dsSock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        sockaddr_in dst{}; dst.sin_family = AF_INET; dst.sin_port = htons((uint16_t)jP);
+        if (inet_pton(AF_INET, host.c_str(), &dst.sin_addr) <= 0) { hostent* he = gethostbyname(host.c_str()); if (he && he->h_addr_list[0]) memcpy(&dst.sin_addr, he->h_addr_list[0], he->h_length); }
+        std::string hi = "PRETTA3DS_HELLO|" + room + "|" + nick;
+        sendto(g_3dsSock, hi.c_str(), hi.size(), 0, (sockaddr*)&dst, sizeof(dst));
+        char b[128]{}; sockaddr_in src{}; socklen_t sl = sizeof(src);
+        ssize_t l = recvfrom(g_3dsSock, b, 127, 0, (sockaddr*)&src, &sl);
+        if (l > 0) msg = "Conectado: " + std::string(b, l);
+    }
+    return env->NewStringUTF(msg.c_str());
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeLeave3dsRoom(JNIEnv*, jobject) {
+    if (g_coreHandle) { auto fn = (void(*)())dlsym(g_coreHandle, "pretta_3ds_net_leave"); if (fn) fn(); }
+    if (g_3dsSock >= 0) { close(g_3dsSock); g_3dsSock = -1; }
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeDiscoverLan3ds(JNIEnv* env, jobject) {
+    int s = socket(AF_INET, SOCK_DGRAM, 0); std::string out = "";
+    if (s >= 0) {
+        int bc = 1; setsockopt(s, SOL_SOCKET, SO_BROADCAST, &bc, sizeof(bc));
+        struct timeval tv{1, 0}; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        sockaddr_in ba{}; ba.sin_family = AF_INET; ba.sin_port = htons(55436); ba.sin_addr.s_addr = INADDR_BROADCAST;
+        sendto(s, "DISCOVER_PRETTADS_AP", 20, 0, (sockaddr*)&ba, sizeof(ba));
+        char b[128]{}; sockaddr_in src{}; socklen_t sl = sizeof(src);
+        if (recvfrom(s, b, 127, 0, (sockaddr*)&src, &sl) > 0) { char ip[INET_ADDRSTRLEN]{}; inet_ntop(AF_INET, &src.sin_addr, ip, sizeof(ip)); out = ip; }
+        close(s);
+    }
+    return env->NewStringUTF(out.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dScale(JNIEnv*, jobject, jint s) { g_res3dScale = s < 1 ? 1 : (s > 3 ? 3 : (int)s);   g_varsDirty = true; }
+
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetSdCardEnabled(JNIEnv*, jobject, jboolean e) { g_sdCardEnabled = (e == JNI_TRUE);   g_varsDirty = true; }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativePushRewindSnapshot(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lk(g_coreMtx);
+    if (!p_retro_serialize_size || !p_retro_serialize) return;
+    size_t sz = p_retro_serialize_size();
+    if (sz == 0 || sz > 16 * 1024 * 1024) return;
+    std::vector<uint8_t> snap(sz);
+    if (p_retro_serialize(snap.data(), sz)) {
+        if (g_rewindRing.size() >= 30) g_rewindRing.pop_front();
+        g_rewindRing.push_back(std::move(snap));
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativePopRewindSnapshot(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lk(g_coreMtx);
+    if (!p_retro_unserialize || g_rewindRing.empty()) return JNI_FALSE;
+    auto snap = std::move(g_rewindRing.back());
+    g_rewindRing.pop_back();
+    return p_retro_unserialize(snap.data(), snap.size()) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetCpuClockPercent(JNIEnv*, jobject, jint pct) {
+    g_cpuClockPercent = (pct < 50) ? 50 : ((pct > 150) ? 150 : (int)pct);
+    g_varsDirty = true;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetSlot2Gba(JNIEnv* env, jobject, jstring jPath) {
+    if (!jPath) { g_slot2GbaPath.clear(); return; }
+    const char* s = env->GetStringUTFChars(jPath, nullptr);
+    if (s) { g_slot2GbaPath = s; env->ReleaseStringUTFChars(jPath, s); }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetMiiNickname(JNIEnv* env, jobject, jstring jNick) {
+    if (!jNick) return;
+    const char* s = env->GetStringUTFChars(jNick, nullptr);
+    if (s) { snprintf(g_miiNick, sizeof(g_miiNick), "%s", s); env->ReleaseStringUTFChars(jNick, s); }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeSetCameraMode(JNIEnv*, jobject, jint mode) {
+    g_camMode = (int)mode;
+    g_varsDirty = true;
+}
