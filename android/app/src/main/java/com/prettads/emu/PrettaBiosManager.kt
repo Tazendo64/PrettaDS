@@ -218,6 +218,13 @@ object PrettaBiosManager {
             sb.append("$mark $fileName ($desc)\n")
         }
         val hm = File(citraDir, "3ds_homemenu.cxi")
+        if (!hm.exists() || hm.length() < 100000L) {
+            val azNand = File(android.os.Environment.getExternalStorageDirectory(), "AzaharData/nand/00000000000000000000000000000000/title/00040030")
+            for (hid in listOf("00008202", "00008f02", "00009802", "0000a102", "0000a902", "0000b102")) {
+                val appFile = File(azNand, "$hid/content").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".app") && it.length() > 500000L }
+                if (appFile != null) { hm.parentFile?.mkdirs(); appFile.copyTo(hm, overwrite = true); break }
+            }
+        }
         sb.append("\n3DS Home Menu: ${if (hm.exists() && hm.length() > 0L) "[OK] sysdata/3ds_homemenu.cxi" else "[Falta] sysdata/3ds_homemenu.cxi (necesario para arrancar BIOS/menu 3DS)"}\n")
         sb.append("Nota: Citra lee system/../saves/Citra/ como su carpeta de usuario; los archivos 3DS se sincronizan automaticamente al cargar.\n")
         return sb.toString()

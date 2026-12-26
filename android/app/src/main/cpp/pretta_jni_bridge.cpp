@@ -539,7 +539,9 @@ static bool cb_environment(unsigned cmd, void* data) {
             };
             const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000, true) && matchCopy("bios9.bin", {"bios9"}, 4000, true) && matchCopy("firmware.bin", {"firmware"}, 250000, true);
             const bool hasDsiBios = matchCopy("dsi_bios7.bin", {"dsi", "bios7"}, 60000) && matchCopy("dsi_bios9.bin", {"dsi", "bios9"}, 60000) && matchCopy("dsi_firmware.bin", {"dsi", "firmware"}, 128000) && matchCopy("dsi_nand.bin", {"dsi", "nand"}, 100000000L);
-            const bool hasGbaBios = hasF(g_sysDir + "/gba_bios.bin");
+            matchCopy("gba_bios.bin", {"gba", "bios"}, 16000);
+            struct stat gbaSt{};
+            const bool hasGbaBios = (stat((g_sysDir + "/gba_bios.bin").c_str(), &gbaSt) == 0 && gbaSt.st_size == 16384);
             std::string cm = g_consoleMode;
             for (auto &c : cm) c = (char)tolower((unsigned char)c);
             const bool wantDsi = (cm == "dsi");
@@ -550,23 +552,20 @@ static bool cb_environment(unsigned cmd, void* data) {
             const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
             if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "Native" : "Built-in"; return true; }
             if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
-                // Boot native firmware only when real system files exist; otherwise use Built-in Direct with homebrew stub.
                 var->value = canNativeBios ? "Native" : "Direct";
                 return true;
             }
             if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
-                var->value = canNativeBios ? "disabled" : "enabled";
+                var->value = (g_bootBiosOnly && canNativeBios) ? "disabled" : "enabled";
                 return true;
             }
             if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
             if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
-                static std::string ndsFwPath;
-                if (hasF(g_sysDir + "/firmware.bin")) { ndsFwPath = g_sysDir + "/firmware.bin"; var->value = ndsFwPath.c_str(); return true; }
+                if (hasF(g_sysDir + "/firmware.bin")) { var->value = "firmware.bin"; return true; }
                 return false;
             }
             if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
-                static std::string dsiFwPath;
-                if (hasF(g_sysDir + "/dsi_firmware.bin")) { dsiFwPath = g_sysDir + "/dsi_firmware.bin"; var->value = dsiFwPath.c_str(); return true; }
+                if (hasF(g_sysDir + "/dsi_firmware.bin")) { var->value = "dsi_firmware.bin"; return true; }
                 return false;
             }
             if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
