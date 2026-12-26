@@ -1843,3 +1843,39 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMultiplayerMode(JNIEnv*, jobject, jint) {}
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetAudioLatency(JNIEnv*, jobject, jint) {}
 extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetMultiplayerOptions(JNIEnv*, jobject, jboolean, jint) {}
+
+// --- Extras de Hardware/Software GBA y 3DS enlazados desde PrettaCoreBridge ---
+static int g_gbaSolarLevel = 0;
+static bool g_gbaRtcEnabled = true;
+static int g_gbaLcdFilter = 0;
+static int g_fastForwardSpeed = 1;
+static int g_3dsResScale = 1;
+static int g_3dsStereoDepth = 0;
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetGbaSolarLevel(JNIEnv*, jobject, jint level) {
+    g_gbaSolarLevel = level;
+    setenv("MGBA_SOLAR_LEVEL", std::to_string(level).c_str(), 1);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetGbaRtcEnabled(JNIEnv*, jobject, jboolean enabled) {
+    g_gbaRtcEnabled = (enabled == JNI_TRUE);
+    setenv("MGBA_RTC_ENABLED", g_gbaRtcEnabled ? "1" : "0", 1);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetGbaLcdFilter(JNIEnv*, jobject, jint mode) {
+    g_gbaLcdFilter = mode;
+    setenv("MGBA_LCD_FILTER", std::to_string(mode).c_str(), 1);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetFastForwardSpeed(JNIEnv*, jobject, jint speed) {
+    g_fastForwardSpeed = speed > 0 ? speed : 1;
+    setenv("PRETTADS_FF_SPEED", std::to_string(g_fastForwardSpeed).c_str(), 1);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dsResolutionScale(JNIEnv*, jobject, jint scale) {
+    g_3dsResScale = scale > 0 ? scale : 1;
+    setenv("CITRA_RES_FACTOR", std::to_string(g_3dsResScale).c_str(), 1);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSet3dsStereoDepth(JNIEnv*, jobject, jint depth) {
+    g_3dsStereoDepth = depth;
+    setenv("CITRA_STEREO_DEPTH", std::to_string(depth).c_str(), 1);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativePress3dsHome(JNIEnv*, jobject) {
+    setenv("CITRA_HOME_PRESSED", "1", 1);
+}
