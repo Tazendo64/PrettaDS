@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+import sqlite3, threading, socket, json, time, uuid
+from http.server import HTTPServer, BaseHTTPRequestHandler
+
+DB_PATH = "prettads_registry.db"
+HTTP_PORT = 8080
+UDP_RELAY_PORT = 8081
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute('''CREATE TABLE IF NOT EXISTS players (
+        player_id TEXT PRIMARY KEY, nickname TEXT NOT NULL,
+        friend_code TEXT UNIQUE NOT NULL, favorite_console TEXT DEFAULT '3DS',
+        total_playtime_sec INTEGER DEFAULT 0, last_seen INTEGER)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS rooms (
+        room_id TEXT PRIMARY KEY, console TEXT NOT NULL, game_title TEXT NOT NULL,
+        host_id TEXT NOT NULL, host_ip TEXT NOT NULL, udp_port INTEGER NOT NULL,
+        players_count INTEGER DEFAULT 1, max_players INTEGER DEFAULT 4, created_at INTEGER)''')
+    conn.commit()
+    conn.close()
+
+def generate_friend_code(pid: str) -> str:
+    d = str(abs(hash(pid)))[:12].ljust(12, '0')
+    return f"{d[0:4]}-{d[4:8]}-{d[8:12]}"
+
+def udp_relay_worker():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("0.0.0.0", UDP_RELAY_PORT))
+    peers = {}
+    while True:
+        try:
+            data, addr = sock.recvfrom(4096)
+            now = time.time()
+            peers[addr] = now
+            for p in [k for k, ts in peers.items() if now - ts > 30]:
+                del peers[p]
+            for peer_addr in list(peers.keys()):
+                if peer_addr != addr:
+                    sock.sendto(data, peer_addr)
+        except Exception:
+            pass
+
+class MasterHandler(BaseHTTPRequestHandler):
+    def _json(self, code: int, payload: dict):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+    def do_GET(self):
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        if self.path == "/api/status":
+            c.execute("SELECT COUNT(*) FROM players")
+            tp = c.fetchone()[0]
+            c.execute("SELECT COUNT(*) FROM rooms")
+            ar = c.fetchone()[0]
+            self._json(200, {"server": "PrettaDS Master", "consoles": ["GBA", "DS", "DSi", "3DS"], "players": tp, "rooms": ar, "udp_port": UDP_RELAY_PORT})
+        elif self.path.startswith("/api/rooms"):
+            c.execute("SELECT room_id, console, game_title, host_ip, udp_port, players_count, max_players FROM rooms")
+            rows = [{"room_id": r[0], "console": r[1], "game": r[2], "ip": r[3], "port": r[4], "players": r[5], "max": r[6]} for r in c.fetchall()]
+            self._json(200, {"rooms": rows})
+        elif self.path.startswith("/api/players"):
+            c.execute("SELECT nickname, friend_code, favorite_console, total_playtime_sec FROM players ORDER BY last_seen DESC LIMIT 100")
+            rows = [{"nickname": r[0], "friend_code": r[1], "console": r[2], "playtime": r[3]} for r in c.fetchall()]
+            self._json(200, {"players": rows})
+        else:
+            self._json(404, {"error": "Not found"})
+        conn.close()
+
+    def do_POST(self):
+        ln = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(ln).decode("utf-8")) if ln > 0 else {}
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        now = int(time.time())
+        if self.path == "/api/register":
+            pid = body.get("player_id") or str(uuid.uuid4())
+            nick = str(body.get("nickname", "JugadorPretta"))[:20]
+            con = str(body.get("console", "3DS")).upper()
+            fc = generate_friend_code(pid)
+            c.execute("INSERT INTO players VALUES (?,?,?,?,0,?) ON CONFLICT(player_id) DO UPDATE SET nickname=excluded.nickname, favorite_console=excluded.favorite_console, last_seen=excluded.last_seen", (pid, nick, fc, con, now))
+            conn.commit()
+            self._json(200, {"ok": True, "player_id": pid, "nickname": nick, "friend_code": fc})
+        elif self.path == "/api/rooms/create":
+            rid = str(uuid.uuid4())[:8].upper()
+            con = str(body.get("console", "DS")).upper()
+            game = str(body.get("game_title", "Sala PrettaDS"))[:60]
+            hid = str(body.get("player_id", "anon"))
+            hip = self.client_address[0]
+            mx = int(body.get("max_players", 4))
+            c.execute("INSERT INTO rooms VALUES (?,?,?,?,?,?,1,?,?)", (rid, con, game, hid, hip, UDP_RELAY_PORT, mx, now))
+            conn.commit()
+            self._json(200, {"ok": True, "room_id": rid, "udp_relay_port": UDP_RELAY_PORT})
+        else:
+            self._json(404, {"error": "Invalid POST"})
+        conn.close()
+
+if __name__ == "__main__":
+    init_db()
+    threading.Thread(target=udp_relay_worker, daemon=True).start()
+    print(f"PrettaDS Master Server activo en HTTP {HTTP_PORT} / UDP {UDP_RELAY_PORT}")
+    HTTPServer(("0.0.0.0", HTTP_PORT), MasterHandler).serve_forever()
