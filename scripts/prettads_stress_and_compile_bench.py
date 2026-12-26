@@ -17,7 +17,7 @@ if compiler:
     tmp_cpp = tempfile.NamedTemporaryFile(suffix=".cpp", delete=False)
     tmp_cpp.write(b'#include "android/app/src/main/cpp/pretta_elite_features.hpp"\n#include "android/app/src/main/cpp/pretta_ram_and_tas.hpp"\nint main(){ PrettaRewindBuffer r; PrettaRamScanner s; PrettaTasEngine t; return 0; }\n')
     tmp_cpp.close()
-    res = subprocess.run([compiler, "-std=c++20", "-fsyntax-only", tmp_cpp.name], capture_output=True, text=True)
+    res = subprocess.run([compiler, "-std=c++20", "-I.", "-fsyntax-only", tmp_cpp.name], capture_output=True, text=True)
     os.unlink(tmp_cpp.name)
     assert res.returncode == 0, f"Error C++: {res.stderr}"
     ok(f"Compilacion C++20 verificada con {os.path.basename(compiler)} (0 errores)")
