@@ -251,7 +251,7 @@ public:
         
         handle = DynOpen(corePath.c_str());
         if (!handle) {
-            std::cerr << "Failed to load core: " << DynError() << std::endl;
+            std::cerr << "Failed to load core: " << DynErr() << std::endl;
             return false;
         }
 
