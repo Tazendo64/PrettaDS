@@ -75,7 +75,10 @@ object PrettaBiosManager {
             low.contains("bios9") && sz in 3500..8000 -> File(rootSys, "bios9.bin")
             low.contains("firmware") && sz >= 250000 -> File(rootSys, "firmware.bin")
             low.contains("gba") && low.contains("bios") && sz == 16384L -> File(rootSys, "gba_bios.bin")
-            low == "boot.3dsx" || low.endsWith(".3dsx") -> File(sysDir, "boot.3dsx")
+            low == "boot.3dsx" || low.endsWith(".3dsx") -> File(File(rootSys, "Citra/sysdata"), "boot.3dsx")
+            low == "cacert.pem" -> File(File(rootSys, "Citra/sdmc/config/ssl"), "cacert.pem")
+            low in listOf("secureinfo_a", "secureinfo_b", "movable.sed", "localfriendcodeseed_b", "localfriendcodeseed_a") -> File(File(rootSys, "Citra/nand/rw/sys"), src.name)
+            low in listOf("config", "gamecoin.dat", "cfl_db.dat", "ubll.lst", "00000000.app.romfs") -> File(File(rootSys, "Citra/nand/data/00000000000000000000000000000000/sysdata"), src.name)
             else -> null
         }
         if (rootDst != null) { src.copyTo(rootDst, overwrite = true) }
