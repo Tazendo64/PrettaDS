@@ -783,10 +783,10 @@ class GamePlayActivity : AppCompatActivity() {
                         .setPositiveButton("Conectar") { _, _ -> PrettaCatalogClient.openCatalogBrowser(this@GamePlayActivity) }
                         .show()
                 }
-                2 -> {
-                    val input = EditText(this).apply { hint = "URL API / Proxy"; setText(PrettaStore.getStr(this, "custom_api", "https://api.prettads.com")) }
+                3 -> {
+                    val input = EditText(this@GamePlayActivity).apply { hint = "URL API / Proxy"; setText(PrettaStore.getStr(this@GamePlayActivity, "custom_api", "https://api.prettads.com")) }
                     AlertDialog.Builder(this@GamePlayActivity).setTitle("API Personalizada").setView(input)
-                        .setPositiveButton("Guardar") { _, _ -> PrettaStore.setStr(this, "custom_api", input.text.toString()) }
+                        .setPositiveButton("Guardar") { _, _ -> PrettaStore.setStr(this@GamePlayActivity, "custom_api", input.text.toString()) }
                         .show()
                 }
             }
