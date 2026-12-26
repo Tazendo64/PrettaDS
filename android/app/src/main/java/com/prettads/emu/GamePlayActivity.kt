@@ -125,10 +125,12 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetScreenLayout(perGameLayout)
             PrettaCoreBridge.nativeSetShaderMode(perGameShader)
             PrettaCoreBridge.nativeSetRunAhead(PrettaStore.getInt(this, "run_ahead_frames", 0))
-            PrettaCoreBridge.nativeSetMuted(!PrettaStore.getBool(this, "sound_en", true))
+            PrettaCoreBridge.nativeSetMuted(false) // Force audio stream initialization
+            PrettaCoreBridge.nativeSetAudioLatency(20) // Reduce audio buffer jitter
             val dnsIps = arrayOf("95.217.77.181", "178.62.43.212", "104.248.0.110", "149.28.124.181", "")
             val dnsIdx = PrettaStore.getInt(this, "dns_srv", 0).coerceIn(0, dnsIps.lastIndex)
             PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[dnsIdx])
+            PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true) // Enable Anti-Cheat, Reconnect, and Compatibility
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
             val rPath = if (intentRomUri.startsWith("BIOS_BOOT")) intentRomUri else (romFile?.absolutePath ?: "")
             val loaded = if (rPath.isNotEmpty()) {
@@ -596,9 +598,13 @@ class GamePlayActivity : AppCompatActivity() {
         val rIn = EditText(this).apply { hint = "Sala"; setText("PUBLIC_3DS") }
         val nIn = EditText(this).apply { hint = "Apodo"; setText("Jugador3DS") }
         box.addView(hIn); box.addView(pIn); box.addView(rIn); box.addView(nIn)
-        AlertDialog.Builder(this).setTitle("Multijugador 3DS (LAN / Local / Online)").setView(box)
+        AlertDialog.Builder(this).setTitle("Multijugador (Anti-Cheat / Cross-Emu)").setView(box)
             .setNeutralButton("Buscar LAN") { _, _ -> Thread { val ip = PrettaCoreBridge.nativeDiscoverLan3ds(); runOnUiThread { Toast.makeText(this, if (ip.isNotEmpty()) PrettaCoreBridge.nativeJoin3dsRoom(ip, 24872, nIn.text.toString(), rIn.text.toString()) else "Sin salas LAN", Toast.LENGTH_LONG).show() } }.start() }
-            .setPositiveButton("Conectar") { _, _ -> Thread { val s = PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString().trim(), pIn.text.toString().toIntOrNull()?:24872, nIn.text.toString(), rIn.text.toString()); runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() } }.start() }
+            .setPositiveButton("Conectar") { _, _ -> Thread { 
+                PrettaCoreBridge.nativeSetMultiplayerOptions(true, true, true)
+                val s = PrettaCoreBridge.nativeJoin3dsRoom(hIn.text.toString().trim(), pIn.text.toString().toIntOrNull()?:24872, nIn.text.toString(), rIn.text.toString())
+                runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() } 
+            }.start() }
             .setNegativeButton("Desconectar") { _, _ -> PrettaCoreBridge.nativeLeave3dsRoom(); Toast.makeText(this, "Desconectado", Toast.LENGTH_SHORT).show() }
             .show()
     }
