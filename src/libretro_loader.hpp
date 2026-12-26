@@ -155,7 +155,12 @@ public:
     }
 
     static size_t AudioSampleBatchCallback(const int16_t* data, size_t frames) {
-        if (!audioDev) {
+        static bool audioInitAttempted = false;
+        if (!audioInitAttempted) {
+            audioInitAttempted = true;
+            if (!(SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO)) {
+                SDL_InitSubSystem(SDL_INIT_AUDIO);
+            }
             SDL_AudioSpec want;
             SDL_zero(want);
             want.freq = 32768;
@@ -164,7 +169,8 @@ public:
             audioDev = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
             if (audioDev) SDL_PauseAudioDevice(audioDev, 0);
         }
-        if (audioDev && SDL_GetQueuedAudioSize(audioDev) < 16384) {
+
+        if (audioDev && data && frames > 0 && SDL_GetQueuedAudioSize(audioDev) < 16384) {
             std::vector<int16_t> buf(frames * 2);
             for (size_t i = 0; i < frames * 2; ++i) {
                 buf[i] = static_cast<int16_t>(data[i] * 0.7f);
