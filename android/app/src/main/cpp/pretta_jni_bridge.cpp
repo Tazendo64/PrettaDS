@@ -504,7 +504,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             };
             auto matchCopy = [&](const std::string& dstName, const std::vector<std::string>& keys, long minSz, bool forbidDsi = false) -> bool {
                 std::string dstPath = g_sysDir + "/" + dstName;
-                if (hasF(dstPath)) return true;
+                struct stat dstSt{};
+                if (stat(dstPath.c_str(), &dstSt) == 0 && dstSt.st_size >= minSz) return true;
                 DIR* d = opendir(g_sysDir.c_str());
                 if (!d) return false;
                 std::string found;
@@ -532,7 +533,7 @@ static bool cb_environment(unsigned cmd, void* data) {
                 if (out) fclose(out);
                 return hasF(dstPath);
             };
-            const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000, true) && matchCopy("bios9.bin", {"bios9"}, 4000, true) && matchCopy("firmware.bin", {"firmware"}, 128000, true);
+            const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000, true) && matchCopy("bios9.bin", {"bios9"}, 4000, true) && matchCopy("firmware.bin", {"firmware"}, 250000, true);
             const bool hasDsiBios = matchCopy("dsi_bios7.bin", {"dsi", "bios7"}, 60000) && matchCopy("dsi_bios9.bin", {"dsi", "bios9"}, 60000) && matchCopy("dsi_firmware.bin", {"dsi", "firmware"}, 128000) && matchCopy("dsi_nand.bin", {"dsi", "nand"}, 100000000L);
             const bool hasGbaBios = hasF(g_sysDir + "/gba_bios.bin");
             std::string cm = g_consoleMode;
@@ -555,13 +556,11 @@ static bool cb_environment(unsigned cmd, void* data) {
             }
             if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
             if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
-                static std::string fw; fw = findFirmwareName(g_sysDir, false);
-                if (!fw.empty()) { var->value = fw.c_str(); return true; }
+                if (hasF(g_sysDir + "/firmware.bin")) { var->value = "firmware.bin"; return true; }
                 return false;
             }
             if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
-                static std::string fw; fw = findFirmwareName(g_sysDir, true);
-                if (!fw.empty()) { var->value = fw.c_str(); return true; }
+                if (hasF(g_sysDir + "/dsi_firmware.bin")) { var->value = "dsi_firmware.bin"; return true; }
                 return false;
             }
             if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
