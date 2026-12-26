@@ -502,8 +502,37 @@ static bool cb_environment(unsigned cmd, void* data) {
             auto hasF = [](const std::string& p) -> bool {
                 struct stat st{}; return stat(p.c_str(), &st) == 0 && st.st_size > 0;
             };
-            const bool hasDsBios = hasF(g_sysDir + "/bios7.bin") && hasF(g_sysDir + "/bios9.bin") && hasF(g_sysDir + "/firmware.bin");
-            const bool hasDsiBios = hasF(g_sysDir + "/dsi_bios7.bin") && hasF(g_sysDir + "/dsi_bios9.bin") && hasF(g_sysDir + "/dsi_firmware.bin") && hasF(g_sysDir + "/dsi_nand.bin");
+            auto matchCopy = [&](const std::string& dstName, const std::vector<std::string>& keys, long minSz) -> bool {
+                std::string dstPath = g_sysDir + "/" + dstName;
+                if (hasF(dstPath)) return true;
+                DIR* d = opendir(g_sysDir.c_str());
+                if (!d) return false;
+                std::string found;
+                while (struct dirent* e = readdir(d)) {
+                    std::string nm = e->d_name, low = nm;
+                    for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+                    if (low.size() < 5 || low.substr(low.size() - 4) != ".bin") continue;
+                    bool okAll = true;
+                    for (const auto& kw : keys) if (low.find(kw) == std::string::npos) { okAll = false; break; }
+                    if (!okAll) continue;
+                    std::string full = g_sysDir + "/" + nm;
+                    struct stat st{};
+                    if (stat(full.c_str(), &st) == 0 && st.st_size >= minSz) { found = full; break; }
+                }
+                closedir(d);
+                if (found.empty()) return false;
+                FILE* in = fopen(found.c_str(), "rb");
+                FILE* out = fopen(dstPath.c_str(), "wb");
+                if (in && out) {
+                    char buf[65536]; size_t n;
+                    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+                }
+                if (in) fclose(in);
+                if (out) fclose(out);
+                return hasF(dstPath);
+            };
+            const bool hasDsBios = matchCopy("bios7.bin", {"bios7"}, 16000) && matchCopy("bios9.bin", {"bios9"}, 4000) && matchCopy("firmware.bin", {"firmware"}, 128000);
+            const bool hasDsiBios = matchCopy("dsi_bios7.bin", {"dsi", "bios7"}, 60000) && matchCopy("dsi_bios9.bin", {"dsi", "bios9"}, 60000) && matchCopy("dsi_firmware.bin", {"dsi", "firmware"}, 128000) && matchCopy("dsi_nand.bin", {"dsi", "nand"}, 100000000L);
             const bool hasGbaBios = hasF(g_sysDir + "/gba_bios.bin");
             std::string cm = g_consoleMode;
             for (auto &c : cm) c = (char)tolower((unsigned char)c);
