@@ -12,3 +12,10 @@ system/
 .aider*
 build_x11/
 bench_env/
+
+*.tmp
+*.log
+false
+imgui.ini
+.gradle/
+local.properties

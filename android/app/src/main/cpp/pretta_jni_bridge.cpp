@@ -20,6 +20,12 @@ static std::atomic<float> g_gyroX{0.0f}, g_gyroY{0.0f}, g_gyroZ{0.0f};
 #include <setjmp.h>
 
 #include <sys/stat.h>
+
+static bool isValidFileSize(const std::string& path, long minBytes) {
+    struct stat st{};
+    return (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= minBytes);
+}
+
 #include <dirent.h>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
