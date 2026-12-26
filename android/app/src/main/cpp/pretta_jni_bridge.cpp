@@ -14,6 +14,36 @@ static std::atomic<float> g_gyroX{0.0f}, g_gyroY{0.0f}, g_gyroZ{0.0f};
 #include <cstdarg>
 #include <jni.h>
 #include <GLES3/gl3.h>
+
+static const char* g_fsHDShader = R"GLSL(
+#version 300 es
+precision highp float;
+in vec2 vTex;
+uniform sampler2D uTex;
+uniform int uShaderMode;
+out vec4 fragColor;
+void main() {
+    vec2 texSize = vec2(textureSize(uTex, 0));
+    vec4 col = texture(uTex, vTex);
+    if (uShaderMode == 4) {
+        vec2 px = 1.0 / texSize;
+        vec4 n = texture(uTex, vTex + vec2(0.0, -px.y));
+        vec4 s = texture(uTex, vTex + vec2(0.0,  px.y));
+        vec4 e = texture(uTex, vTex + vec2( px.x, 0.0));
+        vec4 w = texture(uTex, vTex + vec2(-px.x, 0.0));
+        float edge = length(n.rgb - s.rgb) + length(e.rgb - w.rgb);
+        col = mix(col, (col * 2.0 + n + s + e + w) / 6.0, clamp(edge * 0.65, 0.0, 0.65));
+    }
+    if (uShaderMode == 2) {
+        col.rgb -= sin(vTex.y * texSize.y * 6.2831853) * 0.14;
+    } else if (uShaderMode == 3) {
+        vec2 grid = abs(fract(vTex * texSize) - 0.5);
+        col.rgb *= (1.0 - smoothstep(0.42, 0.5, max(grid.x, grid.y)) * 0.25);
+    }
+    fragColor = vec4(clamp(col.rgb, 0.0, 1.0), 1.0);
+}
+)GLSL";
+
 #include <EGL/egl.h>
 
 #include <signal.h>
