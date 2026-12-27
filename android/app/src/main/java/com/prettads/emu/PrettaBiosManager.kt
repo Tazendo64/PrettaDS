@@ -371,6 +371,15 @@ fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
     }
 
     fun normalizeExistingFiles(ctx: Context) {
+        val sysDir = getSystemDir(ctx)
+        val sysdata = getCitraSysdataDir(ctx)
+        // Mantener copia sincronizada de 3ds_homemenu.cxi entre system/ y system/sysdata/
+        val hmRoot = File(sysDir, "3ds_homemenu.cxi")
+        val hmSys = File(sysdata, "3ds_homemenu.cxi")
+        if (hmRoot.exists() && hmRoot.length() > 100000L && !hmSys.exists()) hmRoot.copyTo(hmSys, overwrite = true)
+        if (hmSys.exists() && hmSys.length() > 100000L && !hmRoot.exists()) hmSys.copyTo(hmRoot, overwrite = true)
+        return // No mover ni renombrar archivos ya colocados en system/
+
         try {
             val sysDir = getSystemDir(ctx)
             sysDir.listFiles()?.forEach { f ->
