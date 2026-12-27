@@ -106,7 +106,31 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { false }
     }
 
+    private fun syncCustomBiosFolders() {
+        val sysDir = java.io.File(getExternalFilesDir(null), "sysdata").apply { mkdirs() }
+        val gbaBiosDir = java.io.File("/storage/emulated/0/GBA Bios")
+        if (gbaBiosDir.exists() && gbaBiosDir.isDirectory) {
+            val bin = gbaBiosDir.listFiles()?.firstOrNull { it.isFile && (it.extension.lowercase() == "bin" || it.extension.lowercase() == "rom") }
+            if (bin != null) {
+                val dst = java.io.File(sysDir, "gba_bios.bin")
+                if (!dst.exists() || dst.length() != bin.length()) bin.copyTo(dst, overwrite = true)
+            }
+        }
+    }
+
+    private fun isDsiEnhancedHeader(f: java.io.File): Boolean {
+        return try {
+            java.io.RandomAccessFile(f, "r").use { raf ->
+                if (raf.length() < 0x20) return false
+                raf.seek(0x12)
+                val unitCode = raf.read()
+                unitCode == 0x02 || unitCode == 0x03
+            }
+        } catch (_: Exception) { false }
+    }
+
     private fun scanRealStorageFolders() {
+        syncCustomBiosFolders()
         syncCustomBiosFolders()
         val folders = listOf(
             "/storage/emulated/0/3DS Games" to "3DS",
@@ -130,6 +154,7 @@ class MainActivity : AppCompatActivity() {
                     ext in setOf("3ds", "cci", "cia", "cxi", "app") -> "3DS"
                     ext in setOf("dsi", "srl") -> "DSi"
                     ext in setOf("gba", "gb", "gbc") -> "GBA"
+                    ext == "nds" && isDsiEnhancedHeader(f) -> "DSi"
                     ext == "nds" && isDsiEnhancedHeader(f) -> "DSi"
                     else -> "NDS"
                 }
@@ -394,6 +419,8 @@ class MainActivity : AppCompatActivity() {
                             putExtra("rom_title", customName)
                             putExtra("rom_tag", PrettaStore.detectConsole(item.fileName) ?: item.consoleTag)
                             putExtra("rom_uri", item.uriString)
+                val linkedS2 = getSharedPreferences("prettads_prefs", android.content.Context.MODE_PRIVATE).getString("slot2_${item.id}", "") ?: ""
+                if (linkedS2.isNotEmpty()) putExtra("slot2_uri", linkedS2)
                             putExtra("slot2_uri", PrettaStore.getStr(this@MainActivity, "slot2_${item.fileName}", ""))
                         })
                     }
@@ -407,7 +434,8 @@ class MainActivity : AppCompatActivity() {
                             "RENOMBRAR TÍTULO",
                             "INSPECCIONAR CABECERA",
                             "CREAR ACCESO DIRECTO",
-                            "ELIMINAR ROM"
+                            "ELIMINAR ROM",
+                            "VINCULAR CARTUCHO GBA (2DA RANURA / SLOT-2)"
                         )
                         AlertDialog.Builder(this@MainActivity).setTitle(customName).setItems(opts) { _, which ->
                             when (which) {
@@ -434,7 +462,26 @@ class MainActivity : AppCompatActivity() {
                                     PrettaStore.saveLibrarySnapshot(this@MainActivity)
                                     buildSketchUi()
                                 }
+                            
+                            5 -> {
+                                val gbaList = PrettaStore.games.filter { it.consoleTag == "GBA" || it.fileName.lowercase().endsWith(".gba") }
+                                if (gbaList.isNotEmpty()) {
+                                    val gNames = gbaList.map { it.title }.toTypedArray()
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("Elegir Cartucho GBA para Slot-2")
+                                        .setItems(gNames) { _, gIdx ->
+                                            val chosenGba = gbaList[gIdx]
+                                            val realPath = android.net.Uri.parse(chosenGba.uriString).path ?: chosenGba.uriString
+                                            getSharedPreferences("prettads_prefs", android.content.Context.MODE_PRIVATE)
+                                                .edit().putString("slot2_${item.id}", realPath).apply()
+                                            android.widget.Toast.makeText(this@MainActivity, "Slot-2 vinculado: ${chosenGba.title}", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                        .setNegativeButton("Cancelar", null).show()
+                                } else {
+                                    android.widget.Toast.makeText(this@MainActivity, "No hay ROMs de GBA en la biblioteca", android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             }
+}
                         }.show()
                         true
                     }

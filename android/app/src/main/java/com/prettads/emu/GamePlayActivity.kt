@@ -606,6 +606,16 @@ class GamePlayActivity : AppCompatActivity() {
                         15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
                         16 -> {
                             setPausedState(false)
+                            val preLinked = intent.getStringExtra("slot2_uri") ?: ""
+                            if (preLinked.isNotEmpty() && java.io.File(preLinked).exists()) {
+                                startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
+                                    putExtra("rom_title", java.io.File(preLinked).name)
+                                    putExtra("rom_tag", "GBA")
+                                    putExtra("rom_uri", preLinked)
+                                })
+                                finish()
+                                return@setItems
+                            }
                             val gbaFiles = mutableListOf<java.io.File>()
                             listOf(
                                 java.io.File(getExternalFilesDir(null), "roms"),
