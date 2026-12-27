@@ -2077,16 +2077,21 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nat
     g_coreInited = true;
 
     std::vector<uint8_t> gbaBuf;
-    readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L);
+    if (FILE* gf = fopen(g_gbaSlotPath.c_str(), "rb")) {
+        fseek(gf, 0, SEEK_END);
+        long sz = ftell(gf);
+        fseek(gf, 0, SEEK_SET);
+        if (sz > 0 && sz <= 64L * 1024L * 1024L) {
+            gbaBuf.resize((size_t)sz);
+            if (fread(gbaBuf.data(), 1, (size_t)sz, gf) != (size_t)sz) gbaBuf.clear();
+        }
+        fclose(gf);
+    }
     retro_game_info info{};
     info.path = g_gbaSlotPath.c_str();
     if (!gbaBuf.empty()) { info.data = gbaBuf.data(); info.size = gbaBuf.size(); }
     if (!p_retro_load_game(&info)) return JNI_FALSE;
 
-    retro_system_av_info av{};
-    if (p_retro_get_system_av_info) p_retro_get_system_av_info(&av);
-    g_videoW = av.geometry.base_width > 0 ? av.geometry.base_width : 240;
-    g_videoH = av.geometry.base_height > 0 ? av.geometry.base_height : 160;
     g_gameLoaded = true;
     slMuted = false;
     return JNI_TRUE;
