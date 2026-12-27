@@ -607,24 +607,18 @@ class GamePlayActivity : AppCompatActivity() {
                         15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
                         16 -> {
                             setPausedState(false)
-                            Thread {
-                                val okSwap = PrettaCoreBridge.nativeSwapToSlot2Gba()
-                                runOnUiThread {
-                                    if (okSwap) {
-                                        Toast.makeText(this@GamePlayActivity, "Hot-Swap Slot-2 GBA activo (gba_bios.bin)", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val s2 = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
-                                        if (s2.isNotEmpty()) {
-                                            startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
-                                                putExtra("rom_title", "Slot-2 GBA"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", s2)
-                                            })
-                                            finish()
-                                        } else {
-                                            Toast.makeText(this@GamePlayActivity, "No hay cartucho GBA vinculado en Slot-2", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }.start()
+                            val s2 = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
+                            if (s2.isNotEmpty()) {
+                                startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
+                                    putExtra("rom_title", java.io.File(s2).name)
+                                    putExtra("rom_tag", "GBA")
+                                    putExtra("rom_uri", s2)
+                                })
+                                overridePendingTransition(0, 0)
+                                finish()
+                            } else {
+                                Toast.makeText(this@GamePlayActivity, "No hay cartucho GBA vinculado en Slot-2", Toast.LENGTH_SHORT).show()
+                            }
                         }
                         17 -> {
                             val opts = arrayOf(
