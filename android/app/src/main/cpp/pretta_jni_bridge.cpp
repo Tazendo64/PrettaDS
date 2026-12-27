@@ -1396,7 +1396,21 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
             bool ready = isDsi
                 ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
                 : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
-            if (ready) {
+            if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
+                std::vector<uint8_t> gbaBuf;
+                if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                    unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                    unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                    if (useCnt < 2) useCnt = 2;
+                    if (useCnt > 3) useCnt = 3;
+                    retro_game_info infos3[3]{};
+                    infos3[1].path = g_gbaSlotPath.c_str();
+                    infos3[1].data = gbaBuf.data();
+                    infos3[1].size = gbaBuf.size();
+                    ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                }
+            }
+            if (!ok && ready) {
                 ok = p_retro_load_game(nullptr);
             }
             if (!ok) {

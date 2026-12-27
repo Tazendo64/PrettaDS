@@ -329,7 +329,13 @@ class GameConfigActivity : AppCompatActivity() {
                 when (romTag.uppercase()) {
                     "GBA" -> "BIOS_BOOT_GBA"
                     "DSI" -> "BIOS_BOOT_DSI"
-                    "3DS" -> "BIOS_BOOT_3DS"
+                    "3DS" -> {
+                        val f = java.io.File(romUri)
+                        if (f.exists() && f.name.endsWith(".cia", ignoreCase = true)) {
+                            PrettaBiosManager.installCiaToSdmcTitle(this, f)
+                        }
+                        "BIOS_BOOT_3DS"
+                    }
                     else -> "BIOS_BOOT_MODE"
                 }
             } else romUri)
