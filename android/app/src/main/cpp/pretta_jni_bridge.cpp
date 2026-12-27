@@ -1080,7 +1080,7 @@ static jboolean nativeLoadGameRecover(const std::string& corePath, const std::st
         if (g_coreMtxHeld) { g_coreMtx.unlock(); g_coreMtxHeld = false; }
         g_gameLoaded = false;
         g_lastError = "El nucleo fallo al cargar (BIOS/ROM incompatible; senal " + std::to_string(g_lastSignal.load()) + "); la app sigue abierta"; g_coreInited = false;
-        if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
+        if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; dlclose(g_coreHandle); g_coreHandle = nullptr; }
         if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
         __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s (sig=%d)", g_lastError.c_str(), g_lastSignal.load());
     }
@@ -1141,7 +1141,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     g_gameLoaded = false;
     if (g_coreHandle && g_coreInited && p_retro_deinit) { p_retro_deinit(); }
     g_coreInited = false;
-    if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; dlclose(g_coreHandle); g_coreHandle = nullptr; }
     p_retro_init = nullptr; p_retro_deinit = nullptr;
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
