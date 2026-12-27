@@ -614,7 +614,7 @@ class GamePlayActivity : AppCompatActivity() {
                                     putExtra("rom_uri", preLinked)
                                 })
                                 finish()
-                                return@setItems
+                                return@setOnItemClickListener
                             }
                             val gbaFiles = mutableListOf<java.io.File>()
                             listOf(
