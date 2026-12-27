@@ -50,7 +50,7 @@ class GamePlayActivity : AppCompatActivity() {
         val title = intent.getStringExtra("rom_title") ?: "PrettaDS Game"
         val tag = intent.getStringExtra("rom_tag") ?: "NDS"
         val uriStr = intent.getStringExtra("rom_uri") ?: ""
-        val slot2Uri = intent.getStringExtra("slot2_rom_uri") ?: ""
+        val slot2Uri = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_rom_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
         val hostSkin = intent.getStringExtra("host_console_skin") ?: ""
         currentRomTitle = title
         romFileName = android.net.Uri.parse(uriStr).lastPathSegment?.substringAfterLast('/') ?: title
@@ -109,7 +109,17 @@ class GamePlayActivity : AppCompatActivity() {
             val romFile = PrettaCoreBridge.prepareLocalRom(this, uriStr, tag)
             val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
             val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
-            val normTag = when (realTag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> if (romFile?.name?.endsWith(".nds", ignoreCase = true) == true) "DS" else "DSi"; else -> "NDS" }
+            val isDsiExclusive = (romFile?.name?.endsWith(".dsi", ignoreCase = true) == true) ||
+                uriStr.lowercase().endsWith(".dsi") ||
+                (romFile != null && romFile.length() > 0x20L && runCatching {
+                    java.io.RandomAccessFile(romFile, "r").use { raf -> raf.seek(0x12L); raf.readByte().toInt() == 0x03 }
+                }.getOrDefault(false))
+            val normTag = when (realTag.uppercase()) {
+                "3DS" -> "3DS"
+                "GBA" -> "GBA"
+                "DSI" -> if (isDsiExclusive || uriStr == "BIOS_BOOT_DSI") "DSi" else "DS"
+                else -> "NDS"
+            }
             val coresDir = File(getExternalFilesDir(null), "cores")
             val coreSo = PrettaCoreBridge.resolveCoreSo(this, normTag)
             val customCore = File(coresDir, "lib${normTag.lowercase()}_libretro_android.so")

@@ -541,4 +541,27 @@ fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
         } catch (_: Exception) { null }
     }
 
+
+    fun installCiaToSdmcTitle(ctx: Context, ciaFile: File): String? {
+        return try {
+            val bytes = ciaFile.readBytes()
+            if (bytes.size < 0x2040) return null
+            fun u32le(off: Int) = (bytes[off].toInt() and 0xFF) or ((bytes[off+1].toInt() and 0xFF) shl 8) or ((bytes[off+2].toInt() and 0xFF) shl 16) or ((bytes[off+3].toInt() and 0xFF) shl 24)
+            fun a64(v: Int) = (v + 63) and 63.inv()
+            val hdrSz = u32le(0x00); val certSz = u32le(0x08); val tikSz = u32le(0x0C); val tmdSz = u32le(0x10)
+            val contentSz = u32le(0x18).toLong() and 0xFFFFFFFFL
+            val offTmd = a64(hdrSz) + a64(certSz) + a64(tikSz)
+            val offCnt = offTmd + a64(tmdSz)
+            if (offTmd + tmdSz > bytes.size || offCnt + contentSz > bytes.size) return null
+            val tmd = bytes.copyOfRange(offTmd, offTmd + tmdSz)
+            val tidHex = (0 until 8).joinToString("") { "%02x".format(tmd[0x18C + it]) }
+            val cid = ((tmd[0xB04].toInt() and 0xFF) shl 24) or ((tmd[0xB05].toInt() and 0xFF) shl 16) or ((tmd[0xB06].toInt() and 0xFF) shl 8) or (tmd[0xB07].toInt() and 0xFF)
+            val sysDir = getSystemDir(ctx)
+            val tDir = File(sysDir, "sdmc/Nintendo 3DS/0000000000000000/0000000000000000/title/${tidHex.substring(0, 8)}/${tidHex.substring(8)}/content").apply { mkdirs() }
+            File(tDir, "00000000.tmd").writeBytes(tmd)
+            File(tDir, "%08x.app".format(cid)).writeBytes(bytes.copyOfRange(offCnt, (offCnt + contentSz).toInt()))
+            tidHex
+        } catch (_: Exception) { null }
+    }
+
 }
