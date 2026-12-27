@@ -161,7 +161,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private val patchFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { patchUri ->
+    private val patchFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { patchUri ->
         val baseUri = pendingBaseRomUri
         if (baseUri != null && patchUri != null) {
             Thread {
@@ -186,11 +186,11 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private val patchRomBaseLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { baseUri ->
+    private val patchRomBaseLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { baseUri ->
         if (baseUri != null) {
             pendingBaseRomUri = baseUri
             Toast.makeText(this, "PASO 2: ELIGE EL PARCHE (.IPS, .UPS, .BPS)", Toast.LENGTH_LONG).show()
-            patchFileLauncher.launch(arrayOf("*/*"))
+            patchFileLauncher.launch("*/*")
         }
     }
 
@@ -201,20 +201,20 @@ class SettingsActivity : AppCompatActivity() {
         }.start()
     }
 
-    private val restoreBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val restoreBackupLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) Thread {
             val n = PrettaBackupManager.restoreFullBackup(this, uri)
             runOnUiThread { Toast.makeText(this, "BACKUP RESTAURADO ($n ARCHIVOS)", Toast.LENGTH_LONG).show(); buildSettingsUi() }
         }.start()
     }
 
-    private val dsBootLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val dsBootLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         startActivity(Intent(this, GamePlayActivity::class.java).apply {
             putExtra("rom_title", "NINTENDO DS"); putExtra("rom_tag", "NDS"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_MODE")
         })
     }
 
-    private val dsiBootLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val dsiBootLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         startActivity(Intent(this, GamePlayActivity::class.java).apply {
             putExtra("rom_title", "NINTENDO DSi"); putExtra("rom_tag", "DSi"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_DSI")
         })
@@ -242,7 +242,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private val gbaBootLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val gbaBootLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
             putExtra("rom_title", "GBA"); putExtra("rom_tag", "GBA"); putExtra("rom_uri", uri?.toString() ?: "BIOS_BOOT_GBA")
         })
@@ -397,12 +397,12 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Cerrar", null)
                 .show() }
-        actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
+        actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch("*/*") }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {
-            dsBootLauncher.launch(arrayOf("*/*"))
+            dsBootLauncher.launch("*/*")
         }
         actionRow("DSi", PrettaLocale.t(this@SettingsActivity, "BOOT_DSI"), "INICIA DSI_NAND.BIN O ROM DE DSi", "ABRIR DSi") {
-            dsiBootLauncher.launch(arrayOf("*/*"))
+            dsiBootLauncher.launch("*/*")
         }
         actionRow("3DS", "BOOT NINTENDO 3DS MENU", "INICIA 3DS_HOMEMENU.CXI O NAND", "ABRIR 3DS") {
             startActivity(Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
@@ -473,14 +473,14 @@ class SettingsActivity : AppCompatActivity() {
         }
         actionRow("NET", "Multijugador", "Salas LAN, Online y Host Universal", "ENTRAR") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayer::class.java)) }
         actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN O ROM GBA", "ABRIR GBA") {
-            gbaBootLauncher.launch(arrayOf("*/*"))
+            gbaBootLauncher.launch("*/*")
         }
             actionRow("GBA", PrettaLocale.t(this@SettingsActivity, "PATCH_ROM"), "IPS / UPS / BPS", PrettaLocale.t(this@SettingsActivity, "PATCH_BTN")) {
             Toast.makeText(this, "PASO 1: ELIGE LA ROM BASE LIMPIA", Toast.LENGTH_LONG).show()
-            patchRomBaseLauncher.launch(arrayOf("*/*"))
+            patchRomBaseLauncher.launch("*/*")
         }
         actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "CORE_IMP"), "INSTALA MOTORES EXTERNOS ACTUALIZADOS", "CARGAR .SO") {
-            coreSoPicker.launch(arrayOf("*/*"))
+            coreSoPicker.launch("*/*")
         }
 
         // 2. GRAFICOS Y RENDIMIENTO

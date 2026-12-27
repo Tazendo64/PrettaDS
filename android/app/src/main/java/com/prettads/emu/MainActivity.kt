@@ -119,23 +119,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val dsBiosDir = java.io.File("/storage/emulated/0/NDS Bios + Firmware")
-        if (dsBiosDir.exists() && dsBiosDir.isDirectory) {
-            dsBiosDir.listFiles()?.forEach { f ->
-                if (!f.isFile) return@forEach
-                val low = f.name.lowercase()
-                val dstName = when {
-                    "bios7" in low -> "bios7.bin"
-                    "bios9" in low -> "bios9.bin"
-                    "firmware" in low -> "firmware.bin"
-                    else -> ""
-                }
-                if (dstName.isNotEmpty()) {
-                    val dst = java.io.File(sysDir, dstName)
-                    if (!dst.exists() || dst.length() != f.length()) f.copyTo(dst, overwrite = true)
-                }
-            }
-        }
     }
 
     private fun isDsiEnhancedHeader(f: java.io.File): Boolean {
