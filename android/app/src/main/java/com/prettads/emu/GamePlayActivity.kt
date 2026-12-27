@@ -131,7 +131,7 @@ class GamePlayActivity : AppCompatActivity() {
             val perGameShader = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
             val perGameLayout = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
             PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
-            val isNdsExt = (romFile?.name?.endsWith(".nds", ignoreCase = true) == true) || (intentRomUri.endsWith(".nds", ignoreCase = true)) || (tag.uppercase() == "NDS")
+            val isNdsExt = (romFile?.name?.endsWith(".nds", ignoreCase = true) == true) || (uriStr.endsWith(".nds", ignoreCase = true)) || (tag.uppercase() == "NDS")
             PrettaCoreBridge.nativeSetConsoleMode(when { isNdsExt -> "DS"; tag.uppercase() == "3DS" -> "3DS"; tag.uppercase() == "GBA" -> "GBA"; tag.uppercase() == "DSI" -> "DSi"; else -> "DS" })
             if (intent.getBooleanExtra("multiplayer_enabled", false)) {
                 PrettaCoreBridge.nativeSetMultiplayerMode(1)
@@ -145,8 +145,8 @@ class GamePlayActivity : AppCompatActivity() {
             val dnsIdx = PrettaStore.getInt(this, "dns_srv", 0).coerceIn(0, dnsIps.lastIndex)
             PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[dnsIdx])
             PrettaCoreBridge.nativeSetMultiplayerOptions(true, 0)
-            val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
-            val rawRPath = if (intentRomUri.startsWith("BIOS_BOOT")) intentRomUri else (romFile?.absolutePath ?: "")
+            val uriStr = intent.getStringExtra("rom_uri") ?: ""
+            val rawRPath = if (uriStr.startsWith("BIOS_BOOT")) uriStr else (romFile?.absolutePath ?: "")
                 val rPath = if (rawRPath.endsWith(".cia", ignoreCase = true)) {
                     PrettaBiosManager.extractCiaToTempCxi(this, java.io.File(rawRPath))?.absolutePath ?: rawRPath
                 } else rawRPath
