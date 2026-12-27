@@ -549,115 +549,50 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "mgba_interframe_blending") { var->value = "smart"; return true; }
             if (k == "mgba_audio_low_pass_filter") { var->value = "enabled"; return true; }
             auto hasF = [](const std::string& p) -> bool {
-                struct stat st{}; return stat(p.c_str(), &st) == 0 && st.st_size > 0;
-            };
-            auto matchCopy = [&](const std::string& dstName, const std::vector<std::string>& keys, long minSz, bool forbidDsi = false) -> bool {
-                std::string dstPath = g_sysDir + "/" + dstName;
-                struct stat dstSt{};
-                if (stat(dstPath.c_str(), &dstSt) == 0 && dstSt.st_size >= minSz) return true;
-                std::vector<std::string> searchDirs = {g_sysDir, g_sysDir + "/sysdata", g_sysDir + "/melonDS DS", g_sysDir + "/citra", g_sysDir + "/Citra/sysdata"};
-                for (const auto& subParent : {g_sysDir, g_sysDir + "/sysdata"}) {
-                    DIR* pd = opendir(subParent.c_str());
-                    if (pd) {
-                        while (struct dirent* pe = readdir(pd)) {
-                            if (pe->d_name[0] == '.') continue;
-                            searchDirs.push_back(subParent + "/" + pe->d_name);
-                        }
-                        closedir(pd);
-                    }
-                }
-                std::string found;
-                for (const auto& baseDir : searchDirs) {
-                    DIR* d = opendir(baseDir.c_str());
-                    if (!d) continue;
-                    while (struct dirent* e = readdir(d)) {
-                        std::string nm = e->d_name, low = nm;
-                        for (char& ch : low) ch = (char)tolower((unsigned char)ch);
-                        if (low.size() < 5 || low.substr(low.size() - 4) != ".bin") continue;
-                        if (forbidDsi && low.find("dsi") != std::string::npos) continue;
-                        bool okAll = true;
-                        for (const auto& kw : keys) if (low.find(kw) == std::string::npos) { okAll = false; break; }
-                        if (!okAll) continue;
-                        std::string full = baseDir + "/" + nm;
-                        struct stat st{};
-                        if (stat(full.c_str(), &st) == 0 && st.st_size >= minSz) { found = full; break; }
-                    }
-                    closedir(d);
-                    if (!found.empty()) break;
-                }
-                if (found.empty()) return false;
-                FILE* in = fopen(found.c_str(), "rb");
-                FILE* out = fopen(dstPath.c_str(), "wb");
-                if (in && out) {
-                    char buf[65536]; size_t n;
-                    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
-                }
-                if (in) fclose(in);
-                if (out) fclose(out);
-                return hasF(dstPath);
-            };
-            auto checkExactSize = [&](const std::string& name, long minSz, long maxSz) -> bool {
+        struct stat st{};
+        return stat(p.c_str(), &st) == 0 && st.st_size > 0;
+    };
+    auto checkExactSize = [&](const std::string& name, long minSz, long maxSz) -> bool {
         struct stat st{};
         return stat((g_sysDir + "/" + name).c_str(), &st) == 0 && st.st_size >= minSz && st.st_size <= maxSz;
     };
     const bool hasDsBios = checkExactSize("bios7.bin", 16000, 32768) && checkExactSize("bios9.bin", 4000, 16384) && checkExactSize("firmware.bin", 250000, 1048576);
-            const bool hasDsiBios = checkExactSize("dsi_bios7.bin", 60000, 131072) && checkExactSize("dsi_bios9.bin", 60000, 131072) && checkExactSize("dsi_firmware.bin", 128000, 524288) && checkExactSize("dsi_nand.bin", 100000000L, 600000000L);
-            matchCopy("gba_bios.bin", {"gba", "bios"}, 16000);
-            struct stat gbaSt{};
-            const bool hasGbaBios = (stat((g_sysDir + "/gba_bios.bin").c_str(), &gbaSt) == 0 && gbaSt.st_size == 16384);
-            std::string cm = g_consoleMode;
-            for (auto &c : cm) c = (char)tolower((unsigned char)c);
-            const bool wantDsi = (cm == "dsi");
+    const bool hasDsiBios = checkExactSize("dsi_bios7.bin", 60000, 131072) && checkExactSize("dsi_bios9.bin", 60000, 131072) && checkExactSize("dsi_firmware.bin", 128000, 524288) && checkExactSize("dsi_nand.bin", 100000000L, 600000000L);
+    struct stat gbaSt{};
+    const bool hasGbaBios = (stat((g_sysDir + "/gba_bios.bin").c_str(), &gbaSt) == 0 && gbaSt.st_size == 16384);
+    std::string cm = g_consoleMode;
+    for (auto &c : cm) c = (char)tolower((unsigned char)c);
+    std::string rpLow = g_currentRomPath;
+    for (auto &c : rpLow) c = (char)tolower((unsigned char)c);
+    const bool wantDsi = (cm == "dsi") || (rpLow.find("dsi") != std::string::npos);
 
-            // --- melonDS / melonDS DS (NDS/DSi) ---
-            if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
-            if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsBios && hasDsiBios) ? "DSi" : "DS"; return true; }
-            const bool canNativeBios = wantDsi ? (hasDsBios && hasDsiBios) : hasDsBios;
-            if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "Native" : "Built-in"; return true; }
-            if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
-                var->value = canNativeBios ? "Native" : "Direct";
-                return true;
-            }
-            if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
-                var->value = (g_bootBiosOnly && canNativeBios) ? "disabled" : "enabled";
-                return true;
-            }
-            if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
-            if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
-                if (hasF(g_sysDir + "/firmware.bin")) { var->value = "firmware.bin"; return true; }
-                return false;
-            }
-            if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
-                if (hasF(g_sysDir + "/dsi_firmware.bin")) { var->value = "dsi_firmware.bin"; return true; }
-                return false;
-            }
-            if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
-                static std::string nandName; nandName.clear();
-                if (hasF(g_sysDir + "/dsi_nand.bin")) nandName = "dsi_nand.bin";
-                else if (DIR* d = opendir(g_sysDir.c_str())) {
-                    while (struct dirent* e = readdir(d)) {
-                        std::string nm = e->d_name;
-                        std::string lowNm = nm;
-                        for (auto &c : lowNm) c = (char)tolower((unsigned char)c);
-                        if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && lowNm.find("nand") != std::string::npos && lowNm.find("dsi") != std::string::npos) { nandName = nm; break; }
-                    }
-                    closedir(d);
-                }
-                if (nandName.empty()) {
-                    if (DIR* d = opendir(g_sysDir.c_str())) {
-                        while (struct dirent* e = readdir(d)) {
-                            std::string nm = e->d_name;
-                            std::string lowNm = nm;
-                            for (auto &c : lowNm) c = (char)tolower((unsigned char)c);
-                            if (nm.size() > 4 && nm.substr(nm.size() - 4) == ".bin" && lowNm.find("nand") != std::string::npos) { nandName = nm; break; }
-                        }
-                        closedir(d);
-                    }
-                }
-                if (!nandName.empty()) { var->value = nandName.c_str(); return true; }
-                return false;
-            }
-            if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "disabled"; return true; }
+    // --- melonDS / melonDS DS (NDS/DSi) ---
+    if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
+    if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "DSi" : "DS"; return true; }
+    const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
+    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "Native" : "Built-in"; return true; }
+    if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
+        var->value = canNativeBios ? "Native" : "Direct";
+        return true;
+    }
+    if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
+        var->value = (g_biosBootOnly && canNativeBios) ? "disabled" : "enabled";
+        return true;
+    }
+    if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
+    if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
+        if (hasDsBios) { var->value = "firmware.bin"; return true; }
+        return false;
+    }
+    if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
+        if (hasDsiBios) { var->value = "dsi_firmware.bin"; return true; }
+        return false;
+    }
+    if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
+        if (hasDsiBios) { var->value = "dsi_nand.bin"; return true; }
+        return false;
+    }
+    if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "disabled"; return true; }
             if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_threaded_renderer" || k == "melondsds_threaded_renderer") { var->value = "disabled"; return true; }
