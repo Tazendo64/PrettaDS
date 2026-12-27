@@ -55,7 +55,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+                super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager()) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:$packageName")))
+                android.widget.Toast.makeText(this, "Activa 'Permitir acceso para administrar todos los archivos' y regresa", android.widget.Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        }
         val scUri = intent.getStringExtra("shortcut_uri") ?: ""
         if (scUri.isNotEmpty()) {
             startActivity(Intent(this, GamePlayActivity::class.java).apply {
@@ -195,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
         })
         titleStack.addView(TextView(this).apply {
-            text = "V1.4.1 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
+            text = "V1.4.2 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
             textSize = 10.5f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
