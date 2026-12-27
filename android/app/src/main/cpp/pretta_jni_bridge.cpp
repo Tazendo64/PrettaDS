@@ -1450,7 +1450,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         }
     } else {
         // Carga normal de juego con soporte simultaneo de cartucho GBA en Slot-2 (data + size en memoria)
-        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DS")) {
+        if (false && !g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DS")) {
             std::vector<uint8_t> ndsBuf, gbaBuf;
             std::string ndsStr = romPath ? romPath : "";
             bool hasNds = readFileBytes(ndsStr, ndsBuf, 512L * 1024L * 1024L);
