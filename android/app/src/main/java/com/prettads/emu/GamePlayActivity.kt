@@ -608,7 +608,7 @@ class GamePlayActivity : AppCompatActivity() {
                         15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
                         16 -> {
                             setPausedState(false)
-                            val savedS2 = PrettaStore.getString(this@GamePlayActivity, "slot2_${gameKey}", "")
+                            val savedS2 = getSharedPreferences("prettads_prefs", android.content.Context.MODE_PRIVATE).getString("slot2_${gameKey}", "") ?: ""
                             val s2 = (intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: savedS2).trim()
                             fun launchGbaCart(uriOrPath: String) {
                                 skipUnloadOnDestroy = true
@@ -638,7 +638,7 @@ class GamePlayActivity : AppCompatActivity() {
                                         .setTitle("Insertar Cartucho GBA en Slot-2")
                                         .setItems(names) { _, idx ->
                                             val chosen = gbaFiles[idx].absolutePath
-                                            PrettaStore.setString(this@GamePlayActivity, "slot2_${gameKey}", chosen)
+                                            getSharedPreferences("prettads_prefs", android.content.Context.MODE_PRIVATE).edit().putString("slot2_${gameKey}", chosen).apply()
                                             launchGbaCart(chosen)
                                         }
                                         .setNegativeButton("Cancelar", null).show()
