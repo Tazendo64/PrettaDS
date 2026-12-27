@@ -83,7 +83,31 @@ class MainActivity : AppCompatActivity() {
         buildSketchUi()
     }
 
+    private fun syncCustomBiosFolders() {
+        val sysDir = java.io.File(getExternalFilesDir(null), "sysdata").apply { mkdirs() }
+        val gbaBiosDir = java.io.File("/storage/emulated/0/GBA Bios")
+        if (gbaBiosDir.exists() && gbaBiosDir.isDirectory) {
+            val bin = gbaBiosDir.listFiles()?.firstOrNull { it.isFile && (it.extension.lowercase() == "bin" || it.extension.lowercase() == "rom") }
+            if (bin != null) {
+                val dst = java.io.File(sysDir, "gba_bios.bin")
+                if (!dst.exists() || dst.length() != bin.length()) bin.copyTo(dst, overwrite = true)
+            }
+        }
+    }
+
+    private fun isDsiEnhancedHeader(f: java.io.File): Boolean {
+        return try {
+            java.io.RandomAccessFile(f, "r").use { raf ->
+                if (raf.length() < 0x20) return false
+                raf.seek(0x12)
+                val unitCode = raf.read()
+                unitCode == 0x02 || unitCode == 0x03
+            }
+        } catch (_: Exception) { false }
+    }
+
     private fun scanRealStorageFolders() {
+        syncCustomBiosFolders()
         val folders = listOf(
             "/storage/emulated/0/3DS Games" to "3DS",
             "/storage/emulated/0/CIA" to "3DS",
@@ -102,10 +126,11 @@ class MainActivity : AppCompatActivity() {
                 if (ext !in validExts) return@forEach
                 val low = f.name.lowercase()
                 if (low.contains("bios") || low.contains("firmware") || low.contains("nand") || low.contains("boot9") || low.contains("boot11") || low.contains("otp") || low.contains("seeddb")) return@forEach
-                val tag = if (forcedTag.isNotEmpty()) forcedTag else when (ext) {
-                    "3ds", "cci", "cia", "cxi", "app" -> "3DS"
-                    "dsi", "srl" -> "DSi"
-                    "gba", "gb", "gbc" -> "GBA"
+                val tag = if (forcedTag.isNotEmpty()) forcedTag else when {
+                    ext in setOf("3ds", "cci", "cia", "cxi", "app") -> "3DS"
+                    ext in setOf("dsi", "srl") -> "DSi"
+                    ext in setOf("gba", "gb", "gbc") -> "GBA"
+                    ext == "nds" && isDsiEnhancedHeader(f) -> "DSi"
                     else -> "NDS"
                 }
                 val uriStr = android.net.Uri.fromFile(f).toString()
@@ -169,7 +194,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
         })
         titleStack.addView(TextView(this).apply {
-            text = "V1.4.0 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
+            text = "V1.4.1 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
             textSize = 10.5f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
