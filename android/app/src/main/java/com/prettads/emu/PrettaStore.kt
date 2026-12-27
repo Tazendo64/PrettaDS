@@ -111,6 +111,7 @@ object PrettaStore {
         if (raw.isNotEmpty()) {
             for (line in raw.lines()) {
                 val p = line.split("|")
+                if (p.size < 4) continue
                 val low = p[1].lowercase()
                 val isBios = low.contains("bios") || low.contains("firmware") || low.contains("nand") || low.contains("boot9") || low.contains("boot11") || low.contains("otp") || low.contains("seeddb") || low.contains("shared_font")
                 if (p.size >= 4 && !isBios && games.none { it.uriString == p[0] }) {
