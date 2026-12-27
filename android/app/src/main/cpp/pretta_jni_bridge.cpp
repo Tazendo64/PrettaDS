@@ -1578,7 +1578,8 @@ static void nativeStepFrameImpl() {
             g_skipVideo = false;
             p_retro_run();
         }
-        if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_videoBuf.empty()) {
+    if (!g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && (g_consoleMode == "DS" || g_consoleMode == "NDS")) {
+        if (g_bootBiosOnly && g_touchPressed && g_touchY > 110) { g_whiteBootFrames = 30; }
         bool allWhite = true;
         size_t step = g_videoBuf.size() / 64 + 1;
         for (size_t i = 0; i < g_videoBuf.size(); i += step) {
