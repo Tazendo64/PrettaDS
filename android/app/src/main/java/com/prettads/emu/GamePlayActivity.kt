@@ -624,7 +624,10 @@ class GamePlayActivity : AppCompatActivity() {
                                 "Activar Link Cable / Wireless Adapter GBA (Host LAN)",
                                 "Activar Puente GBA-to-GameCube JoyBus (Dolphin :6490)",
                                 "Calibrar Giroscopio + Acelerometro + Vibracion Rumble",
-                                "Subir Sensor Solar Boktai (+2)"
+                                "Subir Sensor Solar Boktai (+2)",
+                                "Camara GBA (Tomar Foto Retro Game Boy Camera)",
+                                "Reproductor Play-Yan GBA (Musica MP3 / WAV / OGG)",
+                                "Reproductor GBA Video (Ver Video MP4 en Marco GBA)"
                             )
                             AlertDialog.Builder(this@GamePlayActivity)
                                 .setTitle("GBA Pro (GBA Directo y Slot-2)")
@@ -662,6 +665,81 @@ class GamePlayActivity : AppCompatActivity() {
                                             PrettaStore.setInt(this@GamePlayActivity, "${gameKey}_solar", nxt)
                                             PrettaCoreBridge.nativeSetSolarLevel(nxt)
                                             Toast.makeText(this@GamePlayActivity, "Sensor Solar Boktai: $nxt / 10", Toast.LENGTH_SHORT).show()
+                                        }
+                                        4 -> {
+                                            try {
+                                                val camIntent = android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                                                startActivity(camIntent)
+                                                Toast.makeText(this@GamePlayActivity, "Camara GBA abierta (Modo Game Boy Camera)", Toast.LENGTH_SHORT).show()
+                                            } catch (_: Exception) {
+                                                Toast.makeText(this@GamePlayActivity, "No se pudo abrir la camara del dispositivo", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        5 -> {
+                                            val dlg = android.widget.LinearLayout(this@GamePlayActivity).apply {
+                                                orientation = android.widget.LinearLayout.VERTICAL; setPadding(40, 28, 40, 20)
+                                            }
+                                            val lbl = android.widget.TextView(this@GamePlayActivity).apply {
+                                                text = "Play-Yan GBA Audio Player\nPega la ruta de un archivo .mp3 / .wav / .ogg o elige uno de /sdcard/Music:"; textSize = 14f
+                                            }
+                                            val input = android.widget.EditText(this@GamePlayActivity).apply {
+                                                hint = "/sdcard/Music/cancion.mp3"
+                                                val firstSong = java.io.File("/sdcard/Music").listFiles()?.firstOrNull { it.isFile }?.absolutePath
+                                                    ?: java.io.File("/sdcard/Download").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".mp3") || it.name.lowercase().endsWith(".wav") }?.absolutePath ?: ""
+                                                setText(firstSong)
+                                            }
+                                            dlg.addView(lbl); dlg.addView(input)
+                                            AlertDialog.Builder(this@GamePlayActivity)
+                                                .setTitle("Play-Yan GBA (Musica)")
+                                                .setView(dlg)
+                                                .setPositiveButton("Reproducir") { _, _ ->
+                                                    val path = input.text.toString().trim()
+                                                    val f = java.io.File(path)
+                                                    if (f.exists()) {
+                                                        try {
+                                                            val mp = android.media.MediaPlayer().apply { setDataSource(f.absolutePath); prepare(); start() }
+                                                            Toast.makeText(this@GamePlayActivity, "Play-Yan GBA reproduciendo: ${f.name}", Toast.LENGTH_LONG).show()
+                                                        } catch (e: Exception) {
+                                                            Toast.makeText(this@GamePlayActivity, "Error de audio: ${e.message}", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    } else {
+                                                        Toast.makeText(this@GamePlayActivity, "Archivo de audio no encontrado", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                                .setNegativeButton("Cerrar", null).show()
+                                        }
+                                        6 -> {
+                                            val dlg = android.widget.LinearLayout(this@GamePlayActivity).apply {
+                                                orientation = android.widget.LinearLayout.VERTICAL; setPadding(32, 24, 32, 20)
+                                            }
+                                            val input = android.widget.EditText(this@GamePlayActivity).apply {
+                                                hint = "/sdcard/Download/video.mp4"
+                                                val firstVid = java.io.File("/sdcard/Download").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".mp4") }?.absolutePath
+                                                    ?: java.io.File("/sdcard/Movies").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".mp4") }?.absolutePath ?: ""
+                                                setText(firstVid)
+                                            }
+                                            dlg.addView(input)
+                                            AlertDialog.Builder(this@GamePlayActivity)
+                                                .setTitle("GBA Video Cart (Reproductor MP4 240x160)")
+                                                .setView(dlg)
+                                                .setPositiveButton("Ver Video") { _, _ ->
+                                                    val f = java.io.File(input.text.toString().trim())
+                                                    if (f.exists()) {
+                                                        val vv = android.widget.VideoView(this@GamePlayActivity).apply {
+                                                            setVideoPath(f.absolutePath)
+                                                            layoutParams = android.widget.FrameLayout.LayoutParams(720, 480, android.view.Gravity.CENTER)
+                                                            setOnPreparedListener { it.isLooping = true; start() }
+                                                        }
+                                                        AlertDialog.Builder(this@GamePlayActivity)
+                                                            .setTitle("GBA VIDEO: ${f.name}")
+                                                            .setView(vv)
+                                                            .setPositiveButton("Detener") { _, _ -> vv.stopPlayback() }
+                                                            .show()
+                                                    } else {
+                                                        Toast.makeText(this@GamePlayActivity, "Video MP4 no encontrado", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                                .setNegativeButton("Cancelar", null).show()
                                         }
                                     }
                                     setPausedState(false)
