@@ -106,31 +106,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { false }
     }
 
-    private fun syncCustomBiosFolders() {
-        val sysDir = java.io.File(getExternalFilesDir(null), "sysdata").apply { mkdirs() }
-        val gbaBiosDir = java.io.File("/storage/emulated/0/GBA Bios")
-        if (gbaBiosDir.exists() && gbaBiosDir.isDirectory) {
-            val bin = gbaBiosDir.listFiles()?.firstOrNull { it.isFile && (it.extension.lowercase() == "bin" || it.extension.lowercase() == "rom") }
-            if (bin != null) {
-                val dst = java.io.File(sysDir, "gba_bios.bin")
-                if (!dst.exists() || dst.length() != bin.length()) bin.copyTo(dst, overwrite = true)
-            }
-        }
-    }
-
-    private fun isDsiEnhancedHeader(f: java.io.File): Boolean {
-        return try {
-            java.io.RandomAccessFile(f, "r").use { raf ->
-                if (raf.length() < 0x20) return false
-                raf.seek(0x12)
-                val unitCode = raf.read()
-                unitCode == 0x02 || unitCode == 0x03
-            }
-        } catch (_: Exception) { false }
-    }
-
     private fun scanRealStorageFolders() {
-        syncCustomBiosFolders()
         syncCustomBiosFolders()
         val folders = listOf(
             "/storage/emulated/0/3DS Games" to "3DS",
