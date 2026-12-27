@@ -171,4 +171,5 @@ object PrettaCoreBridge {
     external fun nativeSetGbaSensors(ax: Float, ay: Float, az: Float, gz: Float)
     external fun nativeGetRumbleStrength(): Int
     external fun nativeStartGbaProLink(peerIp: String, joybusPort: Int): String
+    external fun nativeSwapToSlot2Gba(): Boolean
 }

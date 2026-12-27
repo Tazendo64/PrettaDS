@@ -2037,3 +2037,57 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nati
     std::string msg = "GBA Pro Link activo | JoyBus TCP :" + std::string(portBuf) + (peerStr.empty() ? " (Modo Host LAN)" : (" -> Peer " + peerStr));
     return env->NewStringUTF(msg.c_str());
 }
+
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSwapToSlot2Gba(JNIEnv*, jobject) {
+    if (g_gbaSlotPath.empty() || g_mgbaCorePath.empty()) return JNI_FALSE;
+    CoreLock lk;
+    if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game();
+    if (g_coreInited && p_retro_deinit) p_retro_deinit();
+    g_gameLoaded = false; g_coreInited = false;
+    if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
+
+    g_consoleMode = "GBA";
+    g_bootBiosOnly = false;
+    g_slot2Swapped = true;
+    g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!g_coreHandle) return JNI_FALSE;
+
+    p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
+    p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
+    p_retro_set_environment = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
+    p_retro_set_video_refresh = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
+    p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
+    p_retro_set_audio_sample_batch = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
+    p_retro_set_input_poll = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
+    p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
+    p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
+    p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
+    p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
+    p_retro_get_system_av_info = (void(*)(struct retro_system_av_info*))dlsym(g_coreHandle, "retro_get_system_av_info");
+
+    if (!p_retro_init || !p_retro_load_game || !p_retro_run) return JNI_FALSE;
+    p_retro_set_environment(cb_environment);
+    p_retro_set_video_refresh(cb_video_refresh);
+    p_retro_set_audio_sample(cb_audio_sample);
+    p_retro_set_audio_sample_batch(cb_audio_batch);
+    p_retro_set_input_poll(cb_input_poll);
+    p_retro_set_input_state(cb_input_state);
+    p_retro_init();
+    g_coreInited = true;
+
+    std::vector<uint8_t> gbaBuf;
+    readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L);
+    retro_game_info info{};
+    info.path = g_gbaSlotPath.c_str();
+    if (!gbaBuf.empty()) { info.data = gbaBuf.data(); info.size = gbaBuf.size(); }
+    if (!p_retro_load_game(&info)) return JNI_FALSE;
+
+    retro_system_av_info av{};
+    if (p_retro_get_system_av_info) p_retro_get_system_av_info(&av);
+    g_videoW = av.geometry.base_width > 0 ? av.geometry.base_width : 240;
+    g_videoH = av.geometry.base_height > 0 ? av.geometry.base_height : 160;
+    g_gameLoaded = true;
+    slMuted = false;
+    return JNI_TRUE;
+}
