@@ -135,7 +135,10 @@ class GamePlayActivity : AppCompatActivity() {
             PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[dnsIdx])
             PrettaCoreBridge.nativeSetMultiplayerOptions(true, 0)
             val intentRomUri = intent.getStringExtra("rom_uri") ?: ""
-            val rPath = if (intentRomUri.startsWith("BIOS_BOOT")) intentRomUri else (romFile?.absolutePath ?: "")
+            val rawRPath = if (intentRomUri.startsWith("BIOS_BOOT")) intentRomUri else (romFile?.absolutePath ?: "")
+                val rPath = if (rawRPath.endsWith(".cia", ignoreCase = true)) {
+                    PrettaBiosManager.extractCiaToTempCxi(this, java.io.File(rawRPath))?.absolutePath ?: rawRPath
+                } else rawRPath
             val loaded = if (rPath.isNotEmpty()) {
             // Perfil individual por juego (escala 3D, nivel solar, SD) antes de cargar el nucleo
             val gpCfg = getSharedPreferences("pretta_game_cfg", MODE_PRIVATE)

@@ -516,4 +516,29 @@ fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
                "3DS: ${if (h["3DS"] == true) "OK" else "Falta"}"
     }
 
+
+    fun extractCiaToTempCxi(ctx: Context, ciaFile: File): File? {
+        return try {
+            val bytes = ciaFile.readBytes()
+            val magic = byteArrayOf(0x4E, 0x43, 0x43, 0x48) // "NCCH"
+            var ncchOff = -1
+            for (i in 0x100 until bytes.size - 8) {
+                if (bytes[i] == magic[0] && bytes[i+1] == magic[1] && bytes[i+2] == magic[2] && bytes[i+3] == magic[3]) {
+                    ncchOff = i - 0x100
+                    break
+                }
+            }
+            if (ncchOff < 0 || ncchOff + 0x108 > bytes.size) return null
+            val units = (bytes[ncchOff + 0x104].toInt() and 0xFF) or
+                        ((bytes[ncchOff + 0x105].toInt() and 0xFF) shl 8) or
+                        ((bytes[ncchOff + 0x106].toInt() and 0xFF) shl 16) or
+                        ((bytes[ncchOff + 0x107].toInt() and 0xFF) shl 24)
+            val cxiSize = units.toLong() * 0x200L
+            val end = minOf(bytes.size.toLong(), ncchOff.toLong() + cxiSize).toInt()
+            val out = File(ctx.cacheDir, "${ciaFile.nameWithoutExtension}_boot.cxi")
+            out.writeBytes(bytes.copyOfRange(ncchOff, end))
+            out
+        } catch (_: Exception) { null }
+    }
+
 }
