@@ -203,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
         })
         titleStack.addView(TextView(this).apply {
-            text = "V1.4.3 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
+            text = "V1.4.4 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
             textSize = 10.5f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))

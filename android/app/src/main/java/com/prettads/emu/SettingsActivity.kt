@@ -341,7 +341,56 @@ class SettingsActivity : AppCompatActivity() {
                 PrettaStore.setStr(this, "app_lang", langs[i]); buildSettingsUi() 
             }.show()
         }
-        actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { biosFilePicker.launch(arrayOf("*/*")) }
+        actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { val storageRoot = java.io.File("/storage/emulated/0")
+            val subDirs = storageRoot.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.sortedBy { it.name.lowercase() } ?: emptyList()
+            val dirNames = (listOf("ESCANEAR TODAS MIS CARPETAS DE BIOS Y FIRMWARE") + subDirs.map { "Carpeta: " + it.name }).toTypedArray()
+            android.app.AlertDialog.Builder(this@SettingsActivity)
+                .setTitle("Importar BIOS / Firmware (/storage/emulated/0)")
+                .setItems(dirNames) { _, dIdx ->
+                    Thread {
+                        val sysDir = java.io.File(getExternalFilesDir(null), "sysdata").apply { mkdirs() }
+                        val targetDirs = if (dIdx == 0) {
+                            listOf(
+                                java.io.File("/storage/emulated/0/3ds bootroms"),
+                                java.io.File("/storage/emulated/0/GBA Bios"),
+                                java.io.File("/storage/emulated/0/NDS Bios + Firmware"),
+                                java.io.File("/storage/emulated/0/Nintendo DSi Bios and Firmware"),
+                                java.io.File("/storage/emulated/0/Download")
+                            )
+                        } else {
+                            listOf(subDirs[dIdx - 1])
+                        }
+                        var imported = 0
+                        val validBiosExts = setOf("bin", "rom", "cxi", "app", "txt", "dat")
+                        for (dir in targetDirs) {
+                            if (!dir.exists() || !dir.isDirectory) continue
+                            dir.walkTopDown().maxDepth(2).forEach { f ->
+                                if (!f.isFile || f.extension.lowercase() !in validBiosExts) return@forEach
+                                val low = f.name.lowercase()
+                                val dstName = when {
+                                    "gba" in low && f.length() in 16000..17000 -> "gba_bios.bin"
+                                    "bios7" in low && "dsi" !in low && f.length() == 16384L -> "bios7.bin"
+                                    "bios9" in low && "dsi" !in low && f.length() == 4096L -> "bios9.bin"
+                                    "firmware" in low && "dsi" !in low && f.length() in 131072L..524288L -> "firmware.bin"
+                                    "dsi_bios7" in low || ("bios7" in low && "dsi" in low) -> "dsi_bios7.bin"
+                                    "dsi_bios9" in low || ("bios9" in low && "dsi" in low) -> "dsi_bios9.bin"
+                                    "dsi_firmware" in low || ("firmware" in low && "dsi" in low) -> "dsi_firmware.bin"
+                                    "dsi_nand" in low || ("nand" in low && f.length() > 100_000_000L) -> "dsi_nand.bin"
+                                    else -> f.name
+                                }
+                                f.copyTo(java.io.File(sysDir, dstName), overwrite = true)
+                                imported++
+                            }
+                        }
+                        PrettaBiosManager.syncFromCommonFolders(this@SettingsActivity)
+                        runOnUiThread {
+                            buildSettingsUi()
+                            android.widget.Toast.makeText(this@SettingsActivity, "BIOS importadas/actualizadas: $imported archivos", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                }
+                .setNegativeButton("Cerrar", null)
+                .show() }
         actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {
             dsBootLauncher.launch(arrayOf("*/*"))
