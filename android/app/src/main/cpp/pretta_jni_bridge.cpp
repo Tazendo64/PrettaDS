@@ -566,11 +566,11 @@ static bool cb_environment(unsigned cmd, void* data) {
 
     // --- melonDS / melonDS DS (NDS/DSi) ---
     if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
-    if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "dsi" : "ds"; return true; }
+    if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = wantDsi ? "dsi" : "ds"; return true; }
     const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
-    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "native" : "built-in"; return true; }
+    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = (g_bootBiosOnly || canNativeBios) ? "native" : "built-in"; return true; }
     if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
-        var->value = canNativeBios ? "native" : "direct";
+        var->value = (g_bootBiosOnly || canNativeBios) ? "native" : "direct";
         return true;
     }
     if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
@@ -579,16 +579,16 @@ static bool cb_environment(unsigned cmd, void* data) {
     }
     if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
     if (k == "melonds_firmware_nds_path" || k == "melondsds_firmware_nds_path") {
-        if (hasDsBios) { var->value = "firmware.bin"; return true; }
-        return false;
+        var->value = "firmware.bin";
+        return true;
     }
     if (k == "melonds_firmware_dsi_path" || k == "melondsds_firmware_dsi_path") {
-        if (hasDsiBios) { var->value = "dsi_firmware.bin"; return true; }
-        return false;
+        var->value = "dsi_firmware.bin";
+        return true;
     }
     if (k == "melonds_dsi_nand_path" || k == "melondsds_dsi_nand_path") {
-        if (hasDsiBios) { var->value = "dsi_nand.bin"; return true; }
-        return false;
+        var->value = "dsi_nand.bin";
+        return true;
     }
     if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "disabled"; return true; }
             if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
