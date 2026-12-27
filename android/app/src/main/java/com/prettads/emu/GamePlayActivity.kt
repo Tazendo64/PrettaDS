@@ -109,7 +109,7 @@ class GamePlayActivity : AppCompatActivity() {
             val romFile = PrettaCoreBridge.prepareLocalRom(this, uriStr, tag)
             val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
             val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
-            val normTag = when (realTag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> "DSi"; else -> "NDS" }
+            val normTag = when (realTag.uppercase()) { "3DS" -> "3DS"; "GBA" -> "GBA"; "DSI" -> if (romFile?.name?.endsWith(".nds", ignoreCase = true) == true) "DS" else "DSi"; else -> "NDS" }
             val coresDir = File(getExternalFilesDir(null), "cores")
             val coreSo = PrettaCoreBridge.resolveCoreSo(this, normTag)
             val customCore = File(coresDir, "lib${normTag.lowercase()}_libretro_android.so")
