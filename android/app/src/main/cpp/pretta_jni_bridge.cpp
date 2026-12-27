@@ -562,9 +562,7 @@ static bool cb_environment(unsigned cmd, void* data) {
     const bool hasGbaBios = (stat((g_sysDir + "/gba_bios.bin").c_str(), &gbaSt) == 0 && gbaSt.st_size == 16384);
     std::string cm = g_consoleMode;
     for (auto &c : cm) c = (char)tolower((unsigned char)c);
-    std::string rpLow = g_currentRomPath;
-    for (auto &c : rpLow) c = (char)tolower((unsigned char)c);
-    const bool wantDsi = (cm == "dsi") || (rpLow.find("dsi") != std::string::npos);
+    const bool wantDsi = (cm == "dsi");
 
     // --- melonDS / melonDS DS (NDS/DSi) ---
     if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
@@ -576,7 +574,7 @@ static bool cb_environment(unsigned cmd, void* data) {
         return true;
     }
     if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
-        var->value = (g_biosBootOnly && canNativeBios) ? "disabled" : "enabled";
+        var->value = (g_bootBiosOnly && canNativeBios) ? "disabled" : "enabled";
         return true;
     }
     if (k == "melonds_use_fw_settings" || k == "melondsds_use_fw_settings") { var->value = "enabled"; return true; }
