@@ -566,11 +566,11 @@ static bool cb_environment(unsigned cmd, void* data) {
 
     // --- melonDS / melonDS DS (NDS/DSi) ---
     if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
-    if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "DSi" : "DS"; return true; }
+    if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = (wantDsi && hasDsiBios) ? "dsi" : "ds"; return true; }
     const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
-    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "Native" : "Built-in"; return true; }
+    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = canNativeBios ? "native" : "built-in"; return true; }
     if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
-        var->value = canNativeBios ? "Native" : "Direct";
+        var->value = canNativeBios ? "native" : "direct";
         return true;
     }
     if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
