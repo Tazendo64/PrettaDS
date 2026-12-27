@@ -101,6 +101,41 @@ class MainActivity : AppCompatActivity() {
                 if (!dst.exists() || dst.length() != bin.length()) bin.copyTo(dst, overwrite = true)
             }
         }
+        val dsiBiosDir = java.io.File("/storage/emulated/0/Nintendo DSi Bios and Firmware")
+        if (dsiBiosDir.exists() && dsiBiosDir.isDirectory) {
+            dsiBiosDir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                val low = f.name.lowercase()
+                val dstName = when {
+                    "bios7" in low -> "dsi_bios7.bin"
+                    "bios9" in low -> "dsi_bios9.bin"
+                    "firmware" in low -> "dsi_firmware.bin"
+                    "nand" in low -> "dsi_nand.bin"
+                    else -> ""
+                }
+                if (dstName.isNotEmpty()) {
+                    val dst = java.io.File(sysDir, dstName)
+                    if (!dst.exists() || dst.length() != f.length()) f.copyTo(dst, overwrite = true)
+                }
+            }
+        }
+        val dsBiosDir = java.io.File("/storage/emulated/0/NDS Bios + Firmware")
+        if (dsBiosDir.exists() && dsBiosDir.isDirectory) {
+            dsBiosDir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                val low = f.name.lowercase()
+                val dstName = when {
+                    "bios7" in low -> "bios7.bin"
+                    "bios9" in low -> "bios9.bin"
+                    "firmware" in low -> "firmware.bin"
+                    else -> ""
+                }
+                if (dstName.isNotEmpty()) {
+                    val dst = java.io.File(sysDir, dstName)
+                    if (!dst.exists() || dst.length() != f.length()) f.copyTo(dst, overwrite = true)
+                }
+            }
+        }
     }
 
     private fun isDsiEnhancedHeader(f: java.io.File): Boolean {
@@ -208,7 +243,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
         })
         titleStack.addView(TextView(this).apply {
-            text = "V1.4.4 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
+            text = "V1.4.5 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
             textSize = 10.5f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))

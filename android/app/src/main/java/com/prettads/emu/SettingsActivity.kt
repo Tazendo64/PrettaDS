@@ -367,7 +367,13 @@ class SettingsActivity : AppCompatActivity() {
                             dir.walkTopDown().maxDepth(2).forEach { f ->
                                 if (!f.isFile || f.extension.lowercase() !in validBiosExts) return@forEach
                                 val low = f.name.lowercase()
+                                val parentLow = (f.parentFile?.name ?: "").lowercase()
+                                val isDsiFolder = "dsi" in parentLow || "dsi" in low
                                 val dstName = when {
+                                    isDsiFolder && "bios7" in low -> "dsi_bios7.bin"
+                                    isDsiFolder && "bios9" in low -> "dsi_bios9.bin"
+                                    isDsiFolder && "firmware" in low -> "dsi_firmware.bin"
+                                    isDsiFolder && "nand" in low -> "dsi_nand.bin"
                                     "gba" in low && f.length() in 16000..17000 -> "gba_bios.bin"
                                     "bios7" in low && "dsi" !in low && f.length() == 16384L -> "bios7.bin"
                                     "bios9" in low && "dsi" !in low && f.length() == 4096L -> "bios9.bin"
