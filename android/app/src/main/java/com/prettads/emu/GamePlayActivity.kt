@@ -536,6 +536,7 @@ class GamePlayActivity : AppCompatActivity() {
                     "Opciones Avanzadas 3DS (Resolución / 3D / Amiibo)",
                     "Multijugador LAN / Servidor Wi-Fi Local",
                     "Sincronizar .sav y States a Drive",
+                    "Arrancar Cartucho GBA (Slot-2)",
                     PrettaLocale.t(this@GamePlayActivity, "EXIT_MENU")
                 )
 
@@ -603,6 +604,20 @@ class GamePlayActivity : AppCompatActivity() {
                         13 -> { bezelTheme = (bezelTheme + 1) % 3; PrettaCoreBridge.nativeSetBezelTheme(bezelTheme); setPausedState(false) }
                         14 -> { PrettaCoreBridge.nativePress3dsHome(); setPausedState(false) }
                         15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
+                        16 -> {
+                            val s2 = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
+                            if (s2.isNotEmpty()) {
+                                setPausedState(false)
+                                startActivity(Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
+                                    putExtra("rom_title", "Slot-2 GBA")
+                                    putExtra("rom_tag", "GBA")
+                                    putExtra("rom_uri", s2)
+                                })
+                                finish()
+                            } else {
+                                Toast.makeText(this@GamePlayActivity, "No hay cartucho GBA vinculado en Slot-2", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         16 -> { Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start(); setPausedState(false) }
                         17 -> exitGameCleanly()
                     }
