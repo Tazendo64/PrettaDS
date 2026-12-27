@@ -484,7 +484,7 @@ fun resolveTargetRelativePath(origName: String, sizeBytes: Long): String? {
                 }
 
                 // Si es Home Menu (0004003000008202 / 8F02 / 9802 / A102 / A902 / B102), enlazar tambien como 3ds_homemenu.cxi
-                if (tidHigh == "00040030" && (tidLow.startsWith("00008") || tidLow.startsWith("00009") || tidLow.startsWith("0000a") || tidLow.startsWith("0000b"))) {
+                if ((tidHigh == "00040030" || tidHigh == "00040010") && (tidLow.startsWith("00020") || tidLow.startsWith("00021") || tidLow.startsWith("00022") || tidLow.startsWith("00008") || tidLow.startsWith("00009") || tidLow.startsWith("0000a") || tidLow.startsWith("0000b"))) {
                     val hm = java.io.File(sysDir, "Citra/sysdata/3ds_homemenu.cxi")
                     hm.parentFile?.mkdirs()
                     appFile.copyTo(hm, overwrite = true)
