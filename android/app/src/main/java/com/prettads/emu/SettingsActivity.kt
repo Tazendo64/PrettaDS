@@ -538,7 +538,7 @@ class SettingsActivity : AppCompatActivity() {
             exportBackupLauncher.launch("PrettaDS_Backup.zip")
         }
         actionRow("STAR", PrettaLocale.t(this@SettingsActivity, "IMP_ZIP"), "RECUPERA TODO TU PROGRESO DESDE UN .ZIP", "RESTAURAR") {
-            restoreBackupLauncher.launch(arrayOf("application/zip"))
+            restoreBackupLauncher.launch("application/zip")
         }
         actionRow("GEAR", "Limpiar Biblioteca", "Elimina todos los juegos escaneados de la lista", "LIMPIAR") {
             AlertDialog.Builder(this).setTitle("¿Limpiar biblioteca?")
