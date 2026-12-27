@@ -608,7 +608,7 @@ class GamePlayActivity : AppCompatActivity() {
                             val s2 = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
                             if (s2.isNotEmpty()) {
                                 setPausedState(false)
-                                startActivity(Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
+                                startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
                                     putExtra("rom_title", "Slot-2 GBA")
                                     putExtra("rom_tag", "GBA")
                                     putExtra("rom_uri", s2)
