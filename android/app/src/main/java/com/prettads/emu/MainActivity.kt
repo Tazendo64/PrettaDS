@@ -83,9 +83,52 @@ class MainActivity : AppCompatActivity() {
         buildSketchUi()
     }
 
+    private fun scanRealStorageFolders() {
+        val folders = listOf(
+            "/storage/emulated/0/3DS Games" to "3DS",
+            "/storage/emulated/0/CIA" to "3DS",
+            "/storage/emulated/0/DS Games" to "NDS",
+            "/storage/emulated/0/NDSi Games" to "DSi",
+            "/storage/emulated/0/GBA Games" to "GBA",
+            "/storage/emulated/0/Download" to ""
+        )
+        val validExts = setOf("3ds", "cci", "cia", "cxi", "app", "nds", "dsi", "srl", "gba", "gb", "gbc")
+        for ((dirPath, forcedTag) in folders) {
+            val dir = java.io.File(dirPath)
+            if (!dir.exists() || !dir.isDirectory) continue
+            dir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                val ext = f.extension.lowercase()
+                if (ext !in validExts) return@forEach
+                val low = f.name.lowercase()
+                if (low.contains("bios") || low.contains("firmware") || low.contains("nand") || low.contains("boot9") || low.contains("boot11") || low.contains("otp") || low.contains("seeddb")) return@forEach
+                val tag = if (forcedTag.isNotEmpty()) forcedTag else when (ext) {
+                    "3ds", "cci", "cia", "cxi", "app" -> "3DS"
+                    "dsi", "srl" -> "DSi"
+                    "gba", "gb", "gbc" -> "GBA"
+                    else -> "NDS"
+                }
+                val uriStr = android.net.Uri.fromFile(f).toString()
+                if (PrettaStore.games.none { it.uriString == uriStr || it.fileName == f.name }) {
+                    PrettaStore.games.add(
+                        GameRom(
+                            id = f.nameWithoutExtension,
+                            title = f.nameWithoutExtension,
+                            fileName = f.name,
+                            uriString = uriStr,
+                            consoleTag = tag,
+                            isFavorite = false
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     private fun reloadLibrary() {
         Thread {
             PrettaStore.scanAll(this)
+            scanRealStorageFolders()
             PrettaStore.saveLibrarySnapshot(this)
             runOnUiThread { buildSketchUi() }
         }.start()
@@ -126,7 +169,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
         })
         titleStack.addView(TextView(this).apply {
-            text = "V3.7.0 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
+            text = "V1.4.0 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
             textSize = 10.5f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))

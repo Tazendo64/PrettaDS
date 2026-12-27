@@ -510,6 +510,40 @@ class SettingsActivity : AppCompatActivity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Servicios Online, Amiibo NFC y Comunidades")
             .setItems(items) { _, which ->
+                if (which == 6 || which == 7 || which == 8) {
+                    val consoles = arrayOf("GBA (Entrenador & Link ID)", "Nintendo DS (Apodo & MAC Virtual)", "Nintendo DSi (Perfil & Cámara)", "Nintendo 3DS (Mii & Friend Code)")
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Perfiles de Jugador por Consola")
+                        .setItems(consoles) { _, cIdx ->
+                            val cTag = arrayOf("GBA", "NDS", "DSi", "3DS")[cIdx]
+                            val curNick = PrettaStore.getStr(this, "profile_nick_$cTag", "Lucky")
+                            val curCode = PrettaStore.getStr(this, "profile_code_$cTag", when (cTag) {
+                                "GBA" -> "ID-48291"
+                                "NDS" -> "02:09:BF:14:2A:88"
+                                "DSi" -> "DSi-0019-8842"
+                                else -> "3497-6210-8841"
+                            })
+                            val box = android.widget.LinearLayout(this).apply {
+                                orientation = android.widget.LinearLayout.VERTICAL; setPadding(40, 24, 40, 12)
+                            }
+                            val etNick = android.widget.EditText(this).apply { hint = "Apodo del jugador"; setText(curNick) }
+                            val etCode = android.widget.EditText(this).apply { hint = "Friend Code / MAC / Trainer ID"; setText(curCode) }
+                            box.addView(etNick); box.addView(etCode)
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("Perfil $cTag")
+                                .setView(box)
+                                .setPositiveButton("Guardar Perfil") { _, _ ->
+                                    val n = etNick.text.toString().trim().ifEmpty { "Lucky" }
+                                    val cd = etCode.text.toString().trim().ifEmpty { curCode }
+                                    PrettaStore.setStr(this, "profile_nick_$cTag", n)
+                                    PrettaStore.setStr(this, "profile_code_$cTag", cd)
+                                    if (cTag == "3DS") PrettaCommunityEngine.saveMiiAndRegion(this, n, 1)
+                                    android.widget.Toast.makeText(this, "Perfil $cTag guardado: $n ($cd)", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                                .setNegativeButton("Cancelar", null).show()
+                        }.show()
+                    return@setItems
+                }
                 val msg = when (which) {
                     0 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Mario").name
                     1 -> "Amiibo listo: " + PrettaCommunityEngine.generateVirtualAmiibo(this, "Link").name
