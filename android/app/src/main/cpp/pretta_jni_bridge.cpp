@@ -1396,36 +1396,6 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
             bool ready = isDsi
                 ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
                 : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
-            if (!isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special) {
-                std::vector<uint8_t> gbaBuf;
-                if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
-                    std::vector<uint8_t> stub = makeDsStub(false);
-                    std::string sp = g_saveDir + "/_boot_ds_s2.nds";
-                    if (FILE* f = fopen(sp.c_str(), "wb")) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
-                    std::string gbaSavPath = g_saveDir + "/_slot2_gba.sav";
-                    std::vector<uint8_t> gbaSavBuf(128 * 1024, 0xFF);
-                    if (!readFileBytes(gbaSavPath, gbaSavBuf, 1024 * 1024)) {
-                        if (FILE* sf = fopen(gbaSavPath.c_str(), "wb")) { fwrite(gbaSavBuf.data(), 1, gbaSavBuf.size(), sf); fclose(sf); }
-                    }
-                    unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
-                    unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
-                    if (useCnt < 2) useCnt = 3;
-                    if (useCnt > 3) useCnt = 3;
-                    retro_game_info infos3[3]{};
-                    infos3[0].path = sp.c_str();
-                    infos3[0].data = stub.data();
-                    infos3[0].size = stub.size();
-                    infos3[1].path = g_gbaSlotPath.c_str();
-                    infos3[1].data = gbaBuf.data();
-                    infos3[1].size = gbaBuf.size();
-                    infos3[2].path = gbaSavPath.c_str();
-                    infos3[2].data = gbaSavBuf.data();
-                    infos3[2].size = gbaSavBuf.size();
-                    ok = p_retro_load_game_special(useGid, infos3, useCnt);
-                    if (!ok && useGid != 0x101) ok = p_retro_load_game_special(0x101, infos3, useCnt);
-                    if (!ok && useGid != 1) ok = p_retro_load_game_special(1, infos3, useCnt);
-                }
-            }
             if (!ok && ready) {
                 ok = p_retro_load_game(nullptr);
             }
@@ -1488,7 +1458,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                 infos3[2].data = gbaSavBuf.data();
                 infos3[2].size = gbaSavBuf.size();
                 ok = p_retro_load_game_special(useGid, infos3, useCnt);
-                if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
+                if (!ok) g_lastError.clear();
             }
         }
         if (!ok) {
