@@ -397,7 +397,24 @@ class SettingsActivity : AppCompatActivity() {
 
         list.addView(PrettaUiKit.sectionHeader(this, "BIBLIOTECA Y JUEGOS", "Gestión de ROMs y Multijugador"))
         actionRow("3DS", "Escanear Dispositivo", "Buscar ROMs en todo el almacenamiento", "BUSCAR") {
-            scanDeviceLauncher.launch(null)
+            Thread {
+                val folders = listOf("/storage/emulated/0/3DS Games" to "3DS", "/storage/emulated/0/CIA" to "3DS", "/storage/emulated/0/DS Games" to "NDS", "/storage/emulated/0/NDSi Games" to "DSi", "/storage/emulated/0/GBA Games" to "GBA", "/storage/emulated/0/Download" to "")
+                val validExts = setOf("3ds", "cci", "cia", "cxi", "app", "nds", "dsi", "srl", "gba", "gb", "gbc")
+                for ((dirPath, forcedTag) in folders) {
+                    java.io.File(dirPath).listFiles()?.forEach { f ->
+                        if (f.isFile && f.extension.lowercase() in validExts) {
+                            val ext = f.extension.lowercase()
+                            val tag = if (forcedTag.isNotEmpty()) forcedTag else when (ext) { "3ds", "cci", "cia", "cxi", "app" -> "3DS"; "dsi", "srl" -> "DSi"; "gba", "gb", "gbc" -> "GBA"; else -> "NDS" }
+                            val uriStr = android.net.Uri.fromFile(f).toString()
+                            if (PrettaStore.games.none { it.uriString == uriStr || it.fileName == f.name }) {
+                                PrettaStore.games.add(GameRom(f.nameWithoutExtension, f.nameWithoutExtension, f.name, uriStr, tag, false))
+                            }
+                        }
+                    }
+                }
+                PrettaStore.saveLibrarySnapshot(this@SettingsActivity)
+                runOnUiThread { android.widget.Toast.makeText(this@SettingsActivity, "Escaneo directo completado: ${PrettaStore.games.size} juegos", android.widget.Toast.LENGTH_LONG).show() }
+            }.start()
         }
         actionRow("NET", "Multijugador", "Salas LAN, Online y Host Universal", "ENTRAR") { startActivity(Intent(this@SettingsActivity, PrettaMultiplayer::class.java)) }
         actionRow("GBA", "ABRIR BIOS GBA", "INICIA GBA_BIOS.BIN O ROM GBA", "ABRIR GBA") {

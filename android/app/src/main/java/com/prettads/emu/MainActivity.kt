@@ -203,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { PrettaRetroSfx.showGamerCard(this@MainActivity) }
         })
         titleStack.addView(TextView(this).apply {
-            text = "V1.4.2 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
+            text = "V1.4.3 CARBON HONEY • ${PrettaStore.games.size} JUEGOS"
             textSize = 10.5f
             PrettaUiKit.applyPixelStyle(this, false)
             setTextColor(Color.parseColor(PrettaUiKit.TEXT_MUTED))
@@ -221,11 +221,44 @@ class MainActivity : AppCompatActivity() {
             PrettaUiKit.attachPressBounce(this)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = 8 }
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("IMPORTAR JUEGOS A PRETTADS")
-                    .setItems(arrayOf("Seleccionar archivos ROM (.NDS, .DSI, .3DS, .GBA, .ZIP)", "Vincular carpeta de juegos")) { _, w ->
-                        if (w == 0) singleRomPicker.launch(arrayOf("*/*")) else romFolderPicker.launch(null)
-                    }.show()
+                val storageRoot = java.io.File("/storage/emulated/0")
+                    val subDirs = storageRoot.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.sortedBy { it.name.lowercase() } ?: emptyList()
+                    val dirNames = (listOf("ESCANEAR TODAS MIS CARPETAS DE JUEGOS") + subDirs.map { "Carpeta: " + it.name }).toTypedArray()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Explorar Almacenamiento Interno (/storage/emulated/0)")
+                        .setItems(dirNames) { _, dIdx ->
+                            Thread {
+                                if (dIdx == 0) {
+                                    scanRealStorageFolders()
+                                } else {
+                                    val chosenDir = subDirs[dIdx - 1]
+                                    val validExts = setOf("3ds", "cci", "cia", "cxi", "app", "nds", "dsi", "srl", "gba", "gb", "gbc")
+                                    chosenDir.walkTopDown().maxDepth(3).forEach { f ->
+                                        if (f.isFile && f.extension.lowercase() in validExts) {
+                                            val ext = f.extension.lowercase()
+                                            val tag = when {
+                                                ext in setOf("3ds", "cci", "cia", "cxi", "app") -> "3DS"
+                                                ext in setOf("dsi", "srl") -> "DSi"
+                                                ext in setOf("gba", "gb", "gbc") -> "GBA"
+                                                ext == "nds" && isDsiEnhancedHeader(f) -> "DSi"
+                                                else -> "NDS"
+                                            }
+                                            val uriStr = android.net.Uri.fromFile(f).toString()
+                                            if (PrettaStore.games.none { it.uriString == uriStr || it.fileName == f.name }) {
+                                                PrettaStore.games.add(GameRom(f.nameWithoutExtension, f.nameWithoutExtension, f.name, uriStr, tag, false))
+                                            }
+                                        }
+                                    }
+                                }
+                                PrettaStore.saveLibrarySnapshot(this@MainActivity)
+                                runOnUiThread {
+                                    buildSketchUi()
+                                    android.widget.Toast.makeText(this@MainActivity, "Biblioteca: ${PrettaStore.games.size} juegos listos", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }.start()
+                        }
+                        .setNegativeButton("Cerrar", null)
+                        .show()
             }
         }
         val settingsBtn = TextView(this).apply {
