@@ -107,7 +107,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         Thread {
             val romFile = PrettaCoreBridge.prepareLocalRom(this, uriStr, tag)
-            val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
+            val s2File = if (slot2Uri.isNotEmpty()) { val directF = java.io.File(slot2Uri.removePrefix("file://")); if (directF.exists()) directF else PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") } else null
             val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
             val isDsiExclusive = (romFile?.name?.endsWith(".dsi", ignoreCase = true) == true) ||
                 uriStr.lowercase().endsWith(".dsi") ||
