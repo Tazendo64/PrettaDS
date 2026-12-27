@@ -143,7 +143,12 @@ class MainActivity : AppCompatActivity() {
                     else -> "NDS"
                 }
                 val uriStr = android.net.Uri.fromFile(f).toString()
-                if (PrettaStore.games.none { it.uriString == uriStr || it.fileName == f.name }) {
+                val existingIdx = PrettaStore.games.indexOfFirst { it.uriString == uriStr || it.fileName == f.name }
+                if (existingIdx >= 0 && tag == "DSi" && PrettaStore.games[existingIdx].consoleTag != "DSi") {
+                    val oldG = PrettaStore.games[existingIdx]
+                    PrettaStore.games[existingIdx] = oldG.copy(consoleTag = "DSi")
+                }
+                if (existingIdx < 0) {
                     PrettaStore.games.add(
                         GameRom(
                             id = f.nameWithoutExtension,
