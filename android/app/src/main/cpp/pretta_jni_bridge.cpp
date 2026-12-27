@@ -1586,7 +1586,7 @@ static void nativeStepFrameImpl() {
             if ((px & 0xF8F8F8) != 0xF8F8F8) { allWhite = false; break; }
         }
         if (allWhite) g_whiteBootFrames++; else g_whiteBootFrames = 0;
-        if (g_whiteBootFrames > 40) {
+        if (g_whiteBootFrames > 25) {
             g_slot2Swapped = true;
             g_bootBiosOnly = false;
             g_consoleMode = "GBA";
