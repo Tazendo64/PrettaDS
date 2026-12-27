@@ -25,6 +25,7 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 class GamePlayActivity : AppCompatActivity() {
+    private var skipUnloadOnDestroy = false
     @Volatile private var running = false
     @Volatile private var paused = false
     private var emuThread: Thread? = null
@@ -609,6 +610,8 @@ class GamePlayActivity : AppCompatActivity() {
                             setPausedState(false)
                             val s2 = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
                             if (s2.isNotEmpty()) {
+                                skipUnloadOnDestroy = true
+                                PrettaCoreBridge.nativeUnload()
                                 startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
                                     putExtra("rom_title", java.io.File(s2).name)
                                     putExtra("rom_tag", "GBA")
@@ -891,7 +894,7 @@ class GamePlayActivity : AppCompatActivity() {
         }
         try { PrettaSaveManager.saveSlot(this, currentRomTitle, 5) } catch (_: Exception) {}
         try { emuThread?.join(1500L) } catch (_: Exception) {}
-        PrettaCoreBridge.nativeUnload()
+        if (!skipUnloadOnDestroy) PrettaCoreBridge.nativeUnload()
         Thread { try { PrettaCoreBridge.syncSavesToDrive(this) } catch (_: Exception) {} }.start()
         finish()
     }
