@@ -413,6 +413,26 @@ static GLuint compileShader(GLenum type, const char* src) {
 }
 
 struct retro_rumble_interface { bool (*set_rumble_state)(unsigned port, unsigned effect, uint16_t strength); };
+
+static std::atomic<float> g_gbaAccX{0.0f}, g_gbaAccY{0.0f}, g_gbaAccZ{9.81f}, g_gbaGyroZ{0.0f};
+struct retro_sensor_interface {
+    bool (*set_sensor_state)(unsigned port, unsigned action, unsigned rate);
+    float (*get_sensor_input)(unsigned port, unsigned id);
+};
+static bool cb_sensor_set_state(unsigned, unsigned, unsigned) { return true; }
+static float cb_sensor_get_input(unsigned port, unsigned id) {
+    if (port != 0) return 0.0f;
+    switch (id) {
+        case 0: return g_gbaAccX.load(); // RETRO_SENSOR_ACCELEROMETER_X
+        case 1: return g_gbaAccY.load(); // RETRO_SENSOR_ACCELEROMETER_Y
+        case 2: return g_gbaAccZ.load(); // RETRO_SENSOR_ACCELEROMETER_Z
+        case 3: return 0.0f;
+        case 4: return 0.0f;
+        case 5: return g_gbaGyroZ.load(); // RETRO_SENSOR_GYROSCOPE_Z
+        default: return 0.0f;
+    }
+}
+
 static bool cb_set_rumble(unsigned port, unsigned, uint16_t strength) { if (port == 0) g_rumbleStrength = strength; return true; }
 
 static void(*p_retro_init)(void) = nullptr;
@@ -525,6 +545,7 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 18: if (data) *(bool*)data = true; return true;
         case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
+        case 30: if (data) { auto* si = (retro_sensor_interface*)data; si->set_sensor_state = cb_sensor_set_state; si->get_sensor_input = cb_sensor_get_input; return true; } return false;
         case 34: {
             if (!data) return false;
             for (auto* si = (const retro_subsystem_info_t*)data; si->ident; ++si) {
@@ -1993,4 +2014,26 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeP
         g_vcamFrame.assign(reinterpret_cast<uint32_t*>(ptr), reinterpret_cast<uint32_t*>(ptr) + (w * h));
         env->ReleaseIntArrayElements(rgba, ptr, JNI_ABORT);
     }
+}
+
+
+extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetGbaSensors(JNIEnv*, jobject, jfloat ax, jfloat ay, jfloat az, jfloat gz) {
+    g_gbaAccX.store(ax); g_gbaAccY.store(ay); g_gbaAccZ.store(az); g_gbaGyroZ.store(gz);
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetRumbleStrength(JNIEnv*, jobject) {
+    return (jint)g_rumbleStrength;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStartGbaProLink(JNIEnv* env, jobject, jstring jPeerIp, jint joybusPort) {
+    const char* ip = jPeerIp ? env->GetStringUTFChars(jPeerIp, nullptr) : "";
+    std::string peerStr(ip ? ip : "");
+    if (jPeerIp && ip) env->ReleaseStringUTFChars(jPeerIp, ip);
+    if (!peerStr.empty()) {
+        setenv("PRETTADS_GBA_LINK_PEER", peerStr.c_str(), 1);
+    }
+    char portBuf[16];
+    snprintf(portBuf, sizeof(portBuf), "%d", (int)joybusPort);
+    setenv("PRETTADS_GBA_JOYBUS_PORT", portBuf, 1);
+    g_varsDirty = true;
+    std::string msg = "GBA Pro Link activo | JoyBus TCP :" + std::string(portBuf) + (peerStr.empty() ? " (Modo Host LAN)" : (" -> Peer " + peerStr));
+    return env->NewStringUTF(msg.c_str());
 }

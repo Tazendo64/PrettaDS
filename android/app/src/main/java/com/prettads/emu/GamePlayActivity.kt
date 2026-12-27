@@ -537,6 +537,7 @@ class GamePlayActivity : AppCompatActivity() {
                     "Multijugador LAN / Servidor Wi-Fi Local",
                     "Sincronizar .sav y States a Drive",
                     "Arrancar Cartucho GBA (Slot-2)",
+                    "GBA Pro (Link Cable LAN / JoyBus / Sensores)",
                     PrettaLocale.t(this@GamePlayActivity, "EXIT_MENU")
                 )
 
@@ -617,6 +618,54 @@ class GamePlayActivity : AppCompatActivity() {
                             } else {
                                 Toast.makeText(this@GamePlayActivity, "No hay cartucho GBA vinculado en Slot-2", Toast.LENGTH_SHORT).show()
                             }
+                        }
+                        17 -> {
+                            val opts = arrayOf(
+                                "Activar Link Cable / Wireless Adapter GBA (Host LAN)",
+                                "Activar Puente GBA-to-GameCube JoyBus (Dolphin :6490)",
+                                "Calibrar Giroscopio + Acelerometro + Vibracion Rumble",
+                                "Subir Sensor Solar Boktai (+2)"
+                            )
+                            AlertDialog.Builder(this@GamePlayActivity)
+                                .setTitle("GBA Pro (GBA Directo y Slot-2)")
+                                .setItems(opts) { _, which ->
+                                    when (which) {
+                                        0 -> {
+                                            val st = PrettaCoreBridge.nativeStartGbaProLink("", 6490)
+                                            PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, "GBA", currentRomTitle)
+                                            Toast.makeText(this@GamePlayActivity, st, Toast.LENGTH_LONG).show()
+                                        }
+                                        1 -> {
+                                            val st = PrettaCoreBridge.nativeStartGbaProLink("127.0.0.1", 6490)
+                                            Toast.makeText(this@GamePlayActivity, st, Toast.LENGTH_LONG).show()
+                                        }
+                                        2 -> {
+                                            val sm = getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+                                            val acc = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+                                            val gyr = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE)
+                                            val listener = object : android.hardware.SensorEventListener {
+                                                var ax = 0f; var ay = 0f; var az = 9.81f; var gz = 0f
+                                                override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                                                    if (e.sensor.type == android.hardware.Sensor.TYPE_ACCELEROMETER) { ax = e.values[0]; ay = e.values[1]; az = e.values[2] }
+                                                    if (e.sensor.type == android.hardware.Sensor.TYPE_GYROSCOPE) { gz = e.values[2] }
+                                                    PrettaCoreBridge.nativeSetGbaSensors(ax, ay, az, gz)
+                                                }
+                                                override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+                                            }
+                                            if (acc != null) sm.registerListener(listener, acc, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+                                            if (gyr != null) sm.registerListener(listener, gyr, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+                                            Toast.makeText(this@GamePlayActivity, "Giroscopio, Acelerometro y Rumble GBA activos", Toast.LENGTH_SHORT).show()
+                                        }
+                                        3 -> {
+                                            val cur = PrettaStore.getInt(this@GamePlayActivity, "${gameKey}_solar", 5)
+                                            val nxt = (cur + 2) % 11
+                                            PrettaStore.setInt(this@GamePlayActivity, "${gameKey}_solar", nxt)
+                                            PrettaCoreBridge.nativeSetSolarLevel(nxt)
+                                            Toast.makeText(this@GamePlayActivity, "Sensor Solar Boktai: $nxt / 10", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    setPausedState(false)
+                                }.show()
                         }
                         16 -> { Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start(); setPausedState(false) }
                         17 -> exitGameCleanly()

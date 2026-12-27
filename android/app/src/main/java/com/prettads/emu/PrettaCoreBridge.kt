@@ -167,4 +167,8 @@ object PrettaCoreBridge {
     external fun nativePushVirtualCameraFrame(rgba: IntArray, w: Int, h: Int)
     external fun nativeSetCheat(index: Int, enabled: Boolean, code: String)
     external fun nativeClearAllCheats()
+
+    external fun nativeSetGbaSensors(ax: Float, ay: Float, az: Float, gz: Float)
+    external fun nativeGetRumbleStrength(): Int
+    external fun nativeStartGbaProLink(peerIp: String, joybusPort: Int): String
 }
