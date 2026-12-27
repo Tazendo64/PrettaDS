@@ -397,7 +397,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Cerrar", null)
                 .show() }
-        actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch("*/*") }
+        actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
         actionRow("NDS", PrettaLocale.t(this@SettingsActivity, "BOOT_DS"), "INICIA FIRMWARE.BIN O ROM DE DS", "ABRIR DS") {
             dsBootLauncher.launch("*/*")
         }
@@ -480,7 +480,7 @@ class SettingsActivity : AppCompatActivity() {
             patchRomBaseLauncher.launch("*/*")
         }
         actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "CORE_IMP"), "INSTALA MOTORES EXTERNOS ACTUALIZADOS", "CARGAR .SO") {
-            coreSoPicker.launch("*/*")
+            coreSoPicker.launch(arrayOf("*/*"))
         }
 
         // 2. GRAFICOS Y RENDIMIENTO
