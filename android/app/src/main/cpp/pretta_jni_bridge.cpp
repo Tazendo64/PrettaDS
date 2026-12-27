@@ -1403,7 +1403,13 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                     unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
                     if (useCnt < 2) useCnt = 2;
                     if (useCnt > 3) useCnt = 3;
+                    std::vector<uint8_t> stub = makeDsStub(false);
+                    std::string sp = g_saveDir + "/_boot_ds_s2.nds";
+                    if (FILE* f = fopen(sp.c_str(), "wb")) { fwrite(stub.data(), 1, stub.size(), f); fclose(f); }
                     retro_game_info infos3[3]{};
+                    infos3[0].path = sp.c_str();
+                    infos3[0].data = stub.data();
+                    infos3[0].size = stub.size();
                     infos3[1].path = g_gbaSlotPath.c_str();
                     infos3[1].data = gbaBuf.data();
                     infos3[1].size = gbaBuf.size();
