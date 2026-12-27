@@ -25,7 +25,6 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 class GamePlayActivity : AppCompatActivity() {
-    private var skipUnloadOnDestroy = false
     @Volatile private var running = false
     @Volatile private var paused = false
     private var emuThread: Thread? = null
@@ -108,7 +107,7 @@ class GamePlayActivity : AppCompatActivity() {
 
         Thread {
             val romFile = PrettaCoreBridge.prepareLocalRom(this, uriStr, tag)
-            val s2File = if (slot2Uri.isNotEmpty()) { val directF = java.io.File(slot2Uri.removePrefix("file://")); if (directF.exists()) directF else PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") } else null
+            val s2File = if (slot2Uri.isNotEmpty()) PrettaCoreBridge.prepareLocalRom(this, slot2Uri, "GBA") else null
             val realTag = if (romFile != null) (PrettaStore.detectConsole(romFile.name) ?: tag) else (PrettaStore.detectConsole(title) ?: tag)
             val isDsiExclusive = (romFile?.name?.endsWith(".dsi", ignoreCase = true) == true) ||
                 uriStr.lowercase().endsWith(".dsi") ||
@@ -131,7 +130,7 @@ class GamePlayActivity : AppCompatActivity() {
 
             val perGameShader = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
             val perGameLayout = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
-//             PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
+            PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
             val isNdsExt = (romFile?.name?.endsWith(".nds", ignoreCase = true) == true) || (uriStr.endsWith(".nds", ignoreCase = true)) || (tag.uppercase() == "NDS")
             PrettaCoreBridge.nativeSetConsoleMode(when { isNdsExt -> "DS"; tag.uppercase() == "3DS" -> "3DS"; tag.uppercase() == "GBA" -> "GBA"; tag.uppercase() == "DSI" -> "DSi"; else -> "DS" })
             if (intent.getBooleanExtra("multiplayer_enabled", false)) {
@@ -538,7 +537,6 @@ class GamePlayActivity : AppCompatActivity() {
                     "Multijugador LAN / Servidor Wi-Fi Local",
                     "Sincronizar .sav y States a Drive",
                     "Arrancar Cartucho GBA (Slot-2)",
-                    "GBA Pro (Link Cable LAN / JoyBus / Sensores)",
                     PrettaLocale.t(this@GamePlayActivity, "EXIT_MENU")
                 )
 
@@ -608,170 +606,31 @@ class GamePlayActivity : AppCompatActivity() {
                         15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
                         16 -> {
                             setPausedState(false)
-                            val savedS2 = getSharedPreferences("prettads_prefs", android.content.Context.MODE_PRIVATE).getString("slot2_${gameKey}", "") ?: ""
-                            val s2 = (intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: savedS2).trim()
-                            fun launchGbaCart(uriOrPath: String) {
-                                skipUnloadOnDestroy = true
-                                PrettaCoreBridge.nativeUnload()
-                                startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
-                                    putExtra("rom_title", java.io.File(uriOrPath).name)
-                                    putExtra("rom_tag", "GBA")
-                                    putExtra("rom_uri", uriOrPath)
-                                })
-                                overridePendingTransition(0, 0)
-                                finish()
+                            val gbaFiles = mutableListOf<java.io.File>()
+                            listOf(
+                                java.io.File(getExternalFilesDir(null), "roms"),
+                                java.io.File("/storage/emulated/0/GBA Games"),
+                                java.io.File("/storage/emulated/0/Download")
+                            ).forEach { dir ->
+                                dir.listFiles()?.filter { it.isFile && it.name.lowercase().endsWith(".gba") }?.let { gbaFiles.addAll(it) }
                             }
-                            if (s2.isNotEmpty()) {
-                                launchGbaCart(s2)
-                            } else {
-                                val gbaFiles = mutableListOf<java.io.File>()
-                                listOf(
-                                    java.io.File(getExternalFilesDir(null), "roms"),
-                                    java.io.File("/storage/emulated/0/GBA Games"),
-                                    java.io.File("/storage/emulated/0/Download")
-                                ).forEach { dir ->
-                                    dir.listFiles()?.filter { it.isFile && it.name.lowercase().endsWith(".gba") }?.let { gbaFiles.addAll(it) }
-                                }
-                                if (gbaFiles.isNotEmpty()) {
-                                    val names = gbaFiles.map { it.name }.toTypedArray()
-                                    AlertDialog.Builder(this@GamePlayActivity)
-                                        .setTitle("Insertar Cartucho GBA en Slot-2")
-                                        .setItems(names) { _, idx ->
-                                            val chosen = gbaFiles[idx].absolutePath
-                                            getSharedPreferences("prettads_prefs", android.content.Context.MODE_PRIVATE).edit().putString("slot2_${gameKey}", chosen).apply()
-                                            launchGbaCart(chosen)
-                                        }
-                                        .setNegativeButton("Cancelar", null).show()
-                                } else {
-                                    Toast.makeText(this@GamePlayActivity, "Vincula primero un .gba en Ajustes del juego", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                        17 -> {
-                            val opts = arrayOf(
-                                "Activar Link Cable / Wireless Adapter GBA (Host LAN)",
-                                "Activar Puente GBA-to-GameCube JoyBus (Dolphin :6490)",
-                                "Calibrar Giroscopio + Acelerometro + Vibracion Rumble",
-                                "Subir Sensor Solar Boktai (+2)",
-                                "Camara GBA (Tomar Foto Retro Game Boy Camera)",
-                                "Reproductor Play-Yan GBA (Musica MP3 / WAV / OGG)",
-                                "Reproductor GBA Video (Ver Video MP4 en Marco GBA)"
-                            )
-                            AlertDialog.Builder(this@GamePlayActivity)
-                                .setTitle("GBA Pro (GBA Directo y Slot-2)")
-                                .setItems(opts) { _, which ->
-                                    when (which) {
-                                        0 -> {
-                                            val st = PrettaCoreBridge.nativeStartGbaProLink("", 6490)
-                                            PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, "GBA", currentRomTitle)
-                                            Toast.makeText(this@GamePlayActivity, st, Toast.LENGTH_LONG).show()
-                                        }
-                                        1 -> {
-                                            val st = PrettaCoreBridge.nativeStartGbaProLink("127.0.0.1", 6490)
-                                            Toast.makeText(this@GamePlayActivity, st, Toast.LENGTH_LONG).show()
-                                        }
-                                        2 -> {
-                                            val sm = getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
-                                            val acc = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
-                                            val gyr = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE)
-                                            val listener = object : android.hardware.SensorEventListener {
-                                                var ax = 0f; var ay = 0f; var az = 9.81f; var gz = 0f
-                                                override fun onSensorChanged(e: android.hardware.SensorEvent) {
-                                                    if (e.sensor.type == android.hardware.Sensor.TYPE_ACCELEROMETER) { ax = e.values[0]; ay = e.values[1]; az = e.values[2] }
-                                                    if (e.sensor.type == android.hardware.Sensor.TYPE_GYROSCOPE) { gz = e.values[2] }
-                                                    PrettaCoreBridge.nativeSetGbaSensors(ax, ay, az, gz)
-                                                }
-                                                override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
-                                            }
-                                            if (acc != null) sm.registerListener(listener, acc, android.hardware.SensorManager.SENSOR_DELAY_GAME)
-                                            if (gyr != null) sm.registerListener(listener, gyr, android.hardware.SensorManager.SENSOR_DELAY_GAME)
-                                            Toast.makeText(this@GamePlayActivity, "Giroscopio, Acelerometro y Rumble GBA activos", Toast.LENGTH_SHORT).show()
-                                        }
-                                        3 -> {
-                                            val cur = PrettaStore.getInt(this@GamePlayActivity, "${gameKey}_solar", 5)
-                                            val nxt = (cur + 2) % 11
-                                            PrettaStore.setInt(this@GamePlayActivity, "${gameKey}_solar", nxt)
-                                            PrettaCoreBridge.nativeSetSolarLevel(nxt)
-                                            Toast.makeText(this@GamePlayActivity, "Sensor Solar Boktai: $nxt / 10", Toast.LENGTH_SHORT).show()
-                                        }
-                                        4 -> {
-                                            try {
-                                                val camIntent = android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
-                                                startActivity(camIntent)
-                                                Toast.makeText(this@GamePlayActivity, "Camara GBA abierta (Modo Game Boy Camera)", Toast.LENGTH_SHORT).show()
-                                            } catch (_: Exception) {
-                                                Toast.makeText(this@GamePlayActivity, "No se pudo abrir la camara del dispositivo", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                        5 -> {
-                                            val dlg = android.widget.LinearLayout(this@GamePlayActivity).apply {
-                                                orientation = android.widget.LinearLayout.VERTICAL; setPadding(40, 28, 40, 20)
-                                            }
-                                            val lbl = android.widget.TextView(this@GamePlayActivity).apply {
-                                                text = "Play-Yan GBA Audio Player\nPega la ruta de un archivo .mp3 / .wav / .ogg o elige uno de /sdcard/Music:"; textSize = 14f
-                                            }
-                                            val input = android.widget.EditText(this@GamePlayActivity).apply {
-                                                hint = "/sdcard/Music/cancion.mp3"
-                                                val firstSong = java.io.File("/sdcard/Music").listFiles()?.firstOrNull { it.isFile }?.absolutePath
-                                                    ?: java.io.File("/sdcard/Download").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".mp3") || it.name.lowercase().endsWith(".wav") }?.absolutePath ?: ""
-                                                setText(firstSong)
-                                            }
-                                            dlg.addView(lbl); dlg.addView(input)
-                                            AlertDialog.Builder(this@GamePlayActivity)
-                                                .setTitle("Play-Yan GBA (Musica)")
-                                                .setView(dlg)
-                                                .setPositiveButton("Reproducir") { _, _ ->
-                                                    val path = input.text.toString().trim()
-                                                    val f = java.io.File(path)
-                                                    if (f.exists()) {
-                                                        try {
-                                                            val mp = android.media.MediaPlayer().apply { setDataSource(f.absolutePath); prepare(); start() }
-                                                            Toast.makeText(this@GamePlayActivity, "Play-Yan GBA reproduciendo: ${f.name}", Toast.LENGTH_LONG).show()
-                                                        } catch (e: Exception) {
-                                                            Toast.makeText(this@GamePlayActivity, "Error de audio: ${e.message}", Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    } else {
-                                                        Toast.makeText(this@GamePlayActivity, "Archivo de audio no encontrado", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                .setNegativeButton("Cerrar", null).show()
-                                        }
-                                        6 -> {
-                                            val dlg = android.widget.LinearLayout(this@GamePlayActivity).apply {
-                                                orientation = android.widget.LinearLayout.VERTICAL; setPadding(32, 24, 32, 20)
-                                            }
-                                            val input = android.widget.EditText(this@GamePlayActivity).apply {
-                                                hint = "/sdcard/Download/video.mp4"
-                                                val firstVid = java.io.File("/sdcard/Download").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".mp4") }?.absolutePath
-                                                    ?: java.io.File("/sdcard/Movies").listFiles()?.firstOrNull { it.name.lowercase().endsWith(".mp4") }?.absolutePath ?: ""
-                                                setText(firstVid)
-                                            }
-                                            dlg.addView(input)
-                                            AlertDialog.Builder(this@GamePlayActivity)
-                                                .setTitle("GBA Video Cart (Reproductor MP4 240x160)")
-                                                .setView(dlg)
-                                                .setPositiveButton("Ver Video") { _, _ ->
-                                                    val f = java.io.File(input.text.toString().trim())
-                                                    if (f.exists()) {
-                                                        val vv = android.widget.VideoView(this@GamePlayActivity).apply {
-                                                            setVideoPath(f.absolutePath)
-                                                            layoutParams = android.widget.FrameLayout.LayoutParams(720, 480, android.view.Gravity.CENTER)
-                                                            setOnPreparedListener { it.isLooping = true; start() }
-                                                        }
-                                                        AlertDialog.Builder(this@GamePlayActivity)
-                                                            .setTitle("GBA VIDEO: ${f.name}")
-                                                            .setView(vv)
-                                                            .setPositiveButton("Detener") { _, _ -> vv.stopPlayback() }
-                                                            .show()
-                                                    } else {
-                                                        Toast.makeText(this@GamePlayActivity, "Video MP4 no encontrado", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                .setNegativeButton("Cancelar", null).show()
-                                        }
+                            if (gbaFiles.isNotEmpty()) {
+                                val names = gbaFiles.map { it.name }.toTypedArray()
+                                AlertDialog.Builder(this@GamePlayActivity)
+                                    .setTitle("Arrancar Cartucho GBA (Slot-2)")
+                                    .setItems(names) { _, idx ->
+                                        val chosen = gbaFiles[idx].absolutePath
+                                        startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
+                                            putExtra("rom_title", gbaFiles[idx].name)
+                                            putExtra("rom_tag", "GBA")
+                                            putExtra("rom_uri", chosen)
+                                        })
+                                        finish()
                                     }
-                                    setPausedState(false)
-                                }.show()
+                                    .setNegativeButton("Cancelar", null).show()
+                            } else {
+                                Toast.makeText(this@GamePlayActivity, "No se encontraron ROMs .gba", Toast.LENGTH_SHORT).show()
+                            }
                         }
                         16 -> { Thread { try { PrettaCoreBridge.syncSavesToDrive(this@GamePlayActivity) } catch (_: Exception) {} }.start(); setPausedState(false) }
                         17 -> exitGameCleanly()
@@ -918,7 +777,7 @@ class GamePlayActivity : AppCompatActivity() {
         }
         try { PrettaSaveManager.saveSlot(this, currentRomTitle, 5) } catch (_: Exception) {}
         try { emuThread?.join(1500L) } catch (_: Exception) {}
-        if (!skipUnloadOnDestroy) PrettaCoreBridge.nativeUnload()
+        PrettaCoreBridge.nativeUnload()
         Thread { try { PrettaCoreBridge.syncSavesToDrive(this) } catch (_: Exception) {} }.start()
         finish()
     }

@@ -413,26 +413,6 @@ static GLuint compileShader(GLenum type, const char* src) {
 }
 
 struct retro_rumble_interface { bool (*set_rumble_state)(unsigned port, unsigned effect, uint16_t strength); };
-
-static std::atomic<float> g_gbaAccX{0.0f}, g_gbaAccY{0.0f}, g_gbaAccZ{9.81f}, g_gbaGyroZ{0.0f};
-struct retro_sensor_interface {
-    bool (*set_sensor_state)(unsigned port, unsigned action, unsigned rate);
-    float (*get_sensor_input)(unsigned port, unsigned id);
-};
-static bool cb_sensor_set_state(unsigned, unsigned, unsigned) { return true; }
-static float cb_sensor_get_input(unsigned port, unsigned id) {
-    if (port != 0) return 0.0f;
-    switch (id) {
-        case 0: return g_gbaAccX.load(); // RETRO_SENSOR_ACCELEROMETER_X
-        case 1: return g_gbaAccY.load(); // RETRO_SENSOR_ACCELEROMETER_Y
-        case 2: return g_gbaAccZ.load(); // RETRO_SENSOR_ACCELEROMETER_Z
-        case 3: return 0.0f;
-        case 4: return 0.0f;
-        case 5: return g_gbaGyroZ.load(); // RETRO_SENSOR_GYROSCOPE_Z
-        default: return 0.0f;
-    }
-}
-
 static bool cb_set_rumble(unsigned port, unsigned, uint16_t strength) { if (port == 0) g_rumbleStrength = strength; return true; }
 
 static void(*p_retro_init)(void) = nullptr;
@@ -545,7 +525,6 @@ static bool cb_environment(unsigned cmd, void* data) {
         case 18: if (data) *(bool*)data = true; return true;
         case 27: if (data) { ((retro_log_callback*)data)->log = android_retro_log; return true; } return false;
         case 23: if (data) { ((retro_rumble_interface*)data)->set_rumble_state = cb_set_rumble; return true; } return false;
-        case 30: if (data) { auto* si = (retro_sensor_interface*)data; si->set_sensor_state = cb_sensor_set_state; si->get_sensor_input = cb_sensor_get_input; return true; } return false;
         case 34: {
             if (!data) return false;
             for (auto* si = (const retro_subsystem_info_t*)data; si->ident; ++si) {
@@ -1417,7 +1396,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
             bool ready = isDsi
                 ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
                 : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
-            if (!ok && ready) {
+            if (ready) {
                 ok = p_retro_load_game(nullptr);
             }
             if (!ok) {
@@ -1438,8 +1417,6 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                         infos3[1].data = gbaBuf.data();
                         infos3[1].size = gbaBuf.size();
                         ok = p_retro_load_game_special(useGid, infos3, useCnt);
-                if (!ok && useGid != 0x101) ok = p_retro_load_game_special(0x101, infos3, useCnt);
-                if (!ok && useGid != 1) ok = p_retro_load_game_special(1, infos3, useCnt);
                     }
                 }
                 if (!ok) ok = p_retro_load_game(&di);
@@ -1450,7 +1427,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         }
     } else {
         // Carga normal de juego con soporte simultaneo de cartucho GBA en Slot-2 (data + size en memoria)
-        if (false && !g_gbaSlotPath.empty() && p_retro_load_game_special && (g_consoleMode == "NDS" || g_consoleMode == "DS")) {
+        if (!g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys && (g_consoleMode == "NDS" || g_consoleMode == "DS")) {
             std::vector<uint8_t> ndsBuf, gbaBuf;
             std::string ndsStr = romPath ? romPath : "";
             bool hasNds = readFileBytes(ndsStr, ndsBuf, 512L * 1024L * 1024L);
@@ -1479,7 +1456,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                 infos3[2].data = gbaSavBuf.data();
                 infos3[2].size = gbaSavBuf.size();
                 ok = p_retro_load_game_special(useGid, infos3, useCnt);
-                if (!ok) g_lastError.clear();
+                if (!ok) g_lastError = "Slot-2: el nucleo rechazo la ROM GBA; se carga el juego sin cartucho";
             }
         }
         if (!ok) {
@@ -1599,8 +1576,7 @@ static void nativeStepFrameImpl() {
             g_skipVideo = false;
             p_retro_run();
         }
-    if (!g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && (g_consoleMode == "DS" || g_consoleMode == "NDS")) {
-        if (g_bootBiosOnly && g_touchPressed && g_touchY > 110) { g_whiteBootFrames = 30; }
+        if (g_bootBiosOnly && !g_slot2Swapped && !g_gbaSlotPath.empty() && !g_mgbaCorePath.empty() && !g_videoBuf.empty()) {
         bool allWhite = true;
         size_t step = g_videoBuf.size() / 64 + 1;
         for (size_t i = 0; i < g_videoBuf.size(); i += step) {
@@ -1608,7 +1584,7 @@ static void nativeStepFrameImpl() {
             if ((px & 0xF8F8F8) != 0xF8F8F8) { allWhite = false; break; }
         }
         if (allWhite) g_whiteBootFrames++; else g_whiteBootFrames = 0;
-        if (g_whiteBootFrames > 25) {
+        if (g_whiteBootFrames > 40) {
             g_slot2Swapped = true;
             g_bootBiosOnly = false;
             g_consoleMode = "GBA";
@@ -2014,85 +1990,4 @@ extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeP
         g_vcamFrame.assign(reinterpret_cast<uint32_t*>(ptr), reinterpret_cast<uint32_t*>(ptr) + (w * h));
         env->ReleaseIntArrayElements(rgba, ptr, JNI_ABORT);
     }
-}
-
-
-extern "C" JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSetGbaSensors(JNIEnv*, jobject, jfloat ax, jfloat ay, jfloat az, jfloat gz) {
-    g_gbaAccX.store(ax); g_gbaAccY.store(ay); g_gbaAccZ.store(az); g_gbaGyroZ.store(gz);
-}
-extern "C" JNIEXPORT jint JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeGetRumbleStrength(JNIEnv*, jobject) {
-    return (jint)g_rumbleStrength;
-}
-extern "C" JNIEXPORT jstring JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStartGbaProLink(JNIEnv* env, jobject, jstring jPeerIp, jint joybusPort) {
-    const char* ip = jPeerIp ? env->GetStringUTFChars(jPeerIp, nullptr) : "";
-    std::string peerStr(ip ? ip : "");
-    if (jPeerIp && ip) env->ReleaseStringUTFChars(jPeerIp, ip);
-    if (!peerStr.empty()) {
-        setenv("PRETTADS_GBA_LINK_PEER", peerStr.c_str(), 1);
-    }
-    char portBuf[16];
-    snprintf(portBuf, sizeof(portBuf), "%d", (int)joybusPort);
-    setenv("PRETTADS_GBA_JOYBUS_PORT", portBuf, 1);
-    g_varsDirty = true;
-    std::string msg = "GBA Pro Link activo | JoyBus TCP :" + std::string(portBuf) + (peerStr.empty() ? " (Modo Host LAN)" : (" -> Peer " + peerStr));
-    return env->NewStringUTF(msg.c_str());
-}
-
-
-extern "C" JNIEXPORT jboolean JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeSwapToSlot2Gba(JNIEnv*, jobject) {
-    if (g_gbaSlotPath.empty() || g_mgbaCorePath.empty()) return JNI_FALSE;
-    CoreLock lk;
-    if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game();
-    if (g_coreInited && p_retro_deinit) p_retro_deinit();
-    g_gameLoaded = false; g_coreInited = false;
-    if (g_coreHandle) { dlclose(g_coreHandle); g_coreHandle = nullptr; }
-
-    g_consoleMode = "GBA";
-    g_bootBiosOnly = false;
-    g_slot2Swapped = true;
-    g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!g_coreHandle) return JNI_FALSE;
-
-    p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
-    p_retro_deinit = (void(*)())dlsym(g_coreHandle, "retro_deinit");
-    p_retro_set_environment = (void(*)(bool(*)(unsigned,void*)))dlsym(g_coreHandle, "retro_set_environment");
-    p_retro_set_video_refresh = (void(*)(void(*)(const void*,unsigned,unsigned,size_t)))dlsym(g_coreHandle, "retro_set_video_refresh");
-    p_retro_set_audio_sample = (void(*)(void(*)(int16_t,int16_t)))dlsym(g_coreHandle, "retro_set_audio_sample");
-    p_retro_set_audio_sample_batch = (void(*)(size_t(*)(const int16_t*,size_t)))dlsym(g_coreHandle, "retro_set_audio_sample_batch");
-    p_retro_set_input_poll = (void(*)(void(*)()))dlsym(g_coreHandle, "retro_set_input_poll");
-    p_retro_set_input_state = (void(*)(int16_t(*)(unsigned,unsigned,unsigned,unsigned)))dlsym(g_coreHandle, "retro_set_input_state");
-    p_retro_load_game = (bool(*)(const struct retro_game_info*))dlsym(g_coreHandle, "retro_load_game");
-    p_retro_unload_game = (void(*)())dlsym(g_coreHandle, "retro_unload_game");
-    p_retro_run = (void(*)())dlsym(g_coreHandle, "retro_run");
-    p_retro_get_system_av_info = (void(*)(struct retro_system_av_info*))dlsym(g_coreHandle, "retro_get_system_av_info");
-
-    if (!p_retro_init || !p_retro_load_game || !p_retro_run) return JNI_FALSE;
-    p_retro_set_environment(cb_environment);
-    p_retro_set_video_refresh(cb_video_refresh);
-    p_retro_set_audio_sample(cb_audio_sample);
-    p_retro_set_audio_sample_batch(cb_audio_batch);
-    p_retro_set_input_poll(cb_input_poll);
-    p_retro_set_input_state(cb_input_state);
-    p_retro_init();
-    g_coreInited = true;
-
-    std::vector<uint8_t> gbaBuf;
-    if (FILE* gf = fopen(g_gbaSlotPath.c_str(), "rb")) {
-        fseek(gf, 0, SEEK_END);
-        long sz = ftell(gf);
-        fseek(gf, 0, SEEK_SET);
-        if (sz > 0 && sz <= 64L * 1024L * 1024L) {
-            gbaBuf.resize((size_t)sz);
-            if (fread(gbaBuf.data(), 1, (size_t)sz, gf) != (size_t)sz) gbaBuf.clear();
-        }
-        fclose(gf);
-    }
-    retro_game_info info{};
-    info.path = g_gbaSlotPath.c_str();
-    if (!gbaBuf.empty()) { info.data = gbaBuf.data(); info.size = gbaBuf.size(); }
-    if (!p_retro_load_game(&info)) return JNI_FALSE;
-
-    g_gameLoaded = true;
-    slMuted = false;
-    return JNI_TRUE;
 }
