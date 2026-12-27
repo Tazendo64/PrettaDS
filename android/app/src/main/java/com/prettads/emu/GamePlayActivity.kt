@@ -608,19 +608,43 @@ class GamePlayActivity : AppCompatActivity() {
                         15 -> { PrettaMultiplayer.showMultiplayerDialog(this@GamePlayActivity, tag, currentRomTitle) }
                         16 -> {
                             setPausedState(false)
-                            val s2 = intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: ""
-                            if (s2.isNotEmpty()) {
+                            val savedS2 = PrettaStore.getString(this@GamePlayActivity, "slot2_${gameKey}", "")
+                            val s2 = (intent.getStringExtra("slot2_uri") ?: intent.getStringExtra("slot2_gba") ?: savedS2).trim()
+                            fun launchGbaCart(uriOrPath: String) {
                                 skipUnloadOnDestroy = true
                                 PrettaCoreBridge.nativeUnload()
                                 startActivity(android.content.Intent(this@GamePlayActivity, GamePlayActivity::class.java).apply {
-                                    putExtra("rom_title", java.io.File(s2).name)
+                                    putExtra("rom_title", java.io.File(uriOrPath).name)
                                     putExtra("rom_tag", "GBA")
-                                    putExtra("rom_uri", s2)
+                                    putExtra("rom_uri", uriOrPath)
                                 })
                                 overridePendingTransition(0, 0)
                                 finish()
+                            }
+                            if (s2.isNotEmpty()) {
+                                launchGbaCart(s2)
                             } else {
-                                Toast.makeText(this@GamePlayActivity, "No hay cartucho GBA vinculado en Slot-2", Toast.LENGTH_SHORT).show()
+                                val gbaFiles = mutableListOf<java.io.File>()
+                                listOf(
+                                    java.io.File(getExternalFilesDir(null), "roms"),
+                                    java.io.File("/storage/emulated/0/GBA Games"),
+                                    java.io.File("/storage/emulated/0/Download")
+                                ).forEach { dir ->
+                                    dir.listFiles()?.filter { it.isFile && it.name.lowercase().endsWith(".gba") }?.let { gbaFiles.addAll(it) }
+                                }
+                                if (gbaFiles.isNotEmpty()) {
+                                    val names = gbaFiles.map { it.name }.toTypedArray()
+                                    AlertDialog.Builder(this@GamePlayActivity)
+                                        .setTitle("Insertar Cartucho GBA en Slot-2")
+                                        .setItems(names) { _, idx ->
+                                            val chosen = gbaFiles[idx].absolutePath
+                                            PrettaStore.setString(this@GamePlayActivity, "slot2_${gameKey}", chosen)
+                                            launchGbaCart(chosen)
+                                        }
+                                        .setNegativeButton("Cancelar", null).show()
+                                } else {
+                                    Toast.makeText(this@GamePlayActivity, "Vincula primero un .gba en Ajustes del juego", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                         17 -> {
