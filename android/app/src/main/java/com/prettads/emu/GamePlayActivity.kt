@@ -131,7 +131,7 @@ class GamePlayActivity : AppCompatActivity() {
 
             val perGameShader = PrettaStore.getInt(this, "pg_shader_$gameKey", PrettaStore.getInt(this, "shader_idx", 0))
             val perGameLayout = PrettaStore.getStr(this, "pg_layout_$gameKey", "Left/Right")
-            PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
+//             PrettaCoreBridge.nativeSetDualSlotGba(s2File?.absolutePath ?: "")
             val isNdsExt = (romFile?.name?.endsWith(".nds", ignoreCase = true) == true) || (uriStr.endsWith(".nds", ignoreCase = true)) || (tag.uppercase() == "NDS")
             PrettaCoreBridge.nativeSetConsoleMode(when { isNdsExt -> "DS"; tag.uppercase() == "3DS" -> "3DS"; tag.uppercase() == "GBA" -> "GBA"; tag.uppercase() == "DSI" -> "DSi"; else -> "DS" })
             if (intent.getBooleanExtra("multiplayer_enabled", false)) {
