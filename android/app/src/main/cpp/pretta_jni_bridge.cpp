@@ -562,7 +562,7 @@ static bool cb_environment(unsigned cmd, void* data) {
     const bool hasGbaBios = (stat((g_sysDir + "/gba_bios.bin").c_str(), &gbaSt) == 0 && gbaSt.st_size == 16384);
     std::string cm = g_consoleMode;
     for (auto &c : cm) c = (char)tolower((unsigned char)c);
-    const bool wantDsi = (cm == "dsi");
+    const bool wantDsi = (g_consoleMode == "DSi" || g_consoleMode == "dsi") && !g_gbaSlotPath.size();
 
     // --- melonDS / melonDS DS (NDS/DSi) ---
     if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
