@@ -1417,6 +1417,8 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                         infos3[1].data = gbaBuf.data();
                         infos3[1].size = gbaBuf.size();
                         ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                if (!ok && useGid != 0x101) ok = p_retro_load_game_special(0x101, infos3, useCnt);
+                if (!ok && useGid != 1) ok = p_retro_load_game_special(1, infos3, useCnt);
                     }
                 }
                 if (!ok) ok = p_retro_load_game(&di);
