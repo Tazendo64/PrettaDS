@@ -1271,7 +1271,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         return s > 0;
     };
     if (g_bootBiosOnly && (romStr == "BIOS_BOOT" || romStr == "BIOS_BOOT_MODE" || romStr == "BIOS_BOOT_DSI")) {
-        const bool wantDsi = (romStr == "BIOS_BOOT_DSI");
+    const bool wantDsi = (cm == "dsi");
         const char* need[] = {"bios7.bin", "bios9.bin", "firmware.bin"};
         const char* needDsi[] = {"dsi_bios7.bin", "dsi_bios9.bin", "dsi_firmware.bin", "dsi_nand.bin"};
         std::string missing;
