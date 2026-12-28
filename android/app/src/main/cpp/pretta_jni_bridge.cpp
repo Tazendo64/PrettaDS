@@ -459,6 +459,7 @@ static void loadShimGlobal() {
     }
 }
 
+static int g_res3dScale = 1;
 static std::string g_detectedHdProfile = "Auto HD";
 
 static bool strEndsWith(const std::string& s, const char* suf) {
@@ -535,7 +536,6 @@ static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
     return found;
 }
 
-static int g_res3dScale = 1;
 static int g_solarLevel = 5;
 static bool g_micBlowActive = false;
 static bool g_sdCardEnabled = true;
