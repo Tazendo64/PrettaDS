@@ -594,7 +594,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_threaded_renderer" || k == "melondsds_threaded_renderer") { var->value = "disabled"; return true; }
-            if (k == "melonds_opengl_renderer" || k == "melondsds_opengl_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
+            if (k == "melonds_opengl_renderer" || k == "melondsds_opengl_renderer") { var->value = (!g_bootBiosOnly && g_hwRenderOk) ? "enabled" : "disabled"; return true; }
             if (k == "melonds_opengl_better_polygons") { var->value = "enabled"; return true; }
             if (k == "melonds_opengl_resolution") { static char mb[8]; snprintf(mb, sizeof(mb), "%d", g_res3dScale < 1 ? 1 : (g_res3dScale > 3 ? 3 : g_res3dScale)); var->value = mb; return true; }
             if (k == "melonds_touch_mode" || k == "melondsds_touch_mode") { var->value = "Touch"; return true; }
@@ -1347,6 +1347,15 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                 }
             } else { g_lastError = "Falta gba_bios.bin en system/"; }
         } else if (romStr == "BIOS_BOOT_3DS") {
+            // Auto-sincronizar archivos de sistema 3DS desde almacenamiento interno si existen
+            const char* ext3dsDirs[] = { "/storage/emulated/0/3ds bootroms", "/sdcard/3ds bootroms" };
+            for (const char* d3 : ext3dsDirs) {
+                copyTreeIfMissing(d3, g_sysDir, 2);
+                copyTreeIfMissing(d3, g_saveDir + "/Citra/sysdata", 2);
+                copyTreeIfMissing(d3, g_saveDir + "/Citra/nand/data/00000000000000000000000000000000/sysdata", 2);
+            }
+            copyFileIfMissing("/storage/emulated/0/3ds-hbmenu-v2.4.4/boot.3dsx", g_saveDir + "/Citra/sdmc/boot.3dsx");
+            copyFileIfMissing("/storage/emulated/0/11.13.0-45E Old & New 3DS/0004003000009802.cia", g_sysDir + "/home_eur.cia");
             std::string hm;
             const std::string bases[] = {g_sysDir, g_saveDir + "/Citra"};
             const char* roots[] = {"/nand", "/Citra/nand", "/citra/nand"};
@@ -1375,7 +1384,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                     closedir(dn);
                 }
             }
-            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app"};
+            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app", "/home_eur.cia", "/sdmc/boot.3dsx"};
             if (hm.empty()) for (const std::string& base : bases) {
                 for (const char* r : cands) { if (fileExists(base + r)) { hm = base + r; break; } }
                 if (!hm.empty()) break;
