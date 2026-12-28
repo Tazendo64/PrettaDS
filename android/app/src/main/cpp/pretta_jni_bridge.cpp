@@ -461,6 +461,11 @@ static void loadShimGlobal() {
 
 static std::string g_detectedHdProfile = "Auto HD";
 
+static bool strEndsWith(const std::string& s, const char* suf) {
+    size_t sl = strlen(suf);
+    return s.size() >= sl && s.compare(s.size() - sl, sl, suf) == 0;
+}
+
 static void autoDetectConsoleAndHdProfile(const std::string& romPath) {
     if (romPath.empty() || g_bootBiosOnly) return;
     struct stat st{};
@@ -480,18 +485,18 @@ static void autoDetectConsoleAndHdProfile(const std::string& romPath) {
     bool isGbaMagic = (hdr[0xB2] == 0x96 && fileSize > 0 && fileSize <= 33554432L);
     bool isDsiUnit  = (hdr[0x12] == 0x02 || hdr[0x12] == 0x03);
 
-    if (is3dsMagic || low.ends_with(".3ds") || low.ends_with(".cci") || low.ends_with(".cxi") || low.ends_with(".cia") || low.ends_with(".3dsx") || fileSize > 536870912L) {
+    if (is3dsMagic || strEndsWith(low, ".3ds") || strEndsWith(low, ".cci") || strEndsWith(low, ".cxi") || strEndsWith(low, ".cia") || strEndsWith(low, ".3dsx") || fileSize > 536870912L) {
         g_consoleMode = "3DS";
         if (g_res3dScale < 2) g_res3dScale = 2; // 2x HD por defecto en 3DS
         g_detectedHdProfile = "3DS HD (" + std::to_string(g_res3dScale) + "x GLES3 + Shaders HW)";
-    } else if (low.ends_with(".dsi") || low.find("dsiware") != std::string::npos || (low.ends_with(".nds") && isDsiUnit)) {
+    } else if (strEndsWith(low, ".dsi") || low.find("dsiware") != std::string::npos || (strEndsWith(low, ".nds") && isDsiUnit)) {
         g_consoleMode = "DSI";
         if (g_res3dScale < 2) g_res3dScale = 2;
         g_detectedHdProfile = "DSi HD (2x + Filtro Nitido)";
-    } else if (isGbaMagic || low.ends_with(".gba") || low.ends_with(".agb") || (fileSize >= 1048576L && fileSize <= 33554432L && (fileSize & (fileSize - 1)) == 0 && !low.ends_with(".nds"))) {
+    } else if (isGbaMagic || strEndsWith(low, ".gba") || strEndsWith(low, ".agb") || (fileSize >= 1048576L && fileSize <= 33554432L && (fileSize & (fileSize - 1)) == 0 && !strEndsWith(low, ".nds"))) {
         g_consoleMode = "GBA";
         g_detectedHdProfile = "GBA HD (Color Real + LCD/xBRZ)";
-    } else if (low.ends_with(".nds") || low.ends_with(".srl") || (fileSize >= 8388608L && fileSize <= 536870912L)) {
+    } else if (strEndsWith(low, ".nds") || strEndsWith(low, ".srl") || (fileSize >= 8388608L && fileSize <= 536870912L)) {
         g_consoleMode = "DS";
         if (g_res3dScale < 2) g_res3dScale = 2;
         g_detectedHdProfile = "DS HD (Poligonos Mejorados + Nitido)";
