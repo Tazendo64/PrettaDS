@@ -618,9 +618,10 @@ static bool cb_environment(unsigned cmd, void* data) {
     if (k == "melonds_firmware_wfc_dns" || k == "melondsds_firmware_wfc_dns") { var->value = g_dnsVarBuf; return true; }
     if (k == "melonds_console_mode" || k == "melondsds_console_mode") { var->value = wantDsi ? "dsi" : "ds"; return true; }
     const bool canNativeBios = wantDsi ? hasDsiBios : hasDsBios;
-    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = (g_bootBiosOnly || canNativeBios) ? "native" : "built-in"; return true; }
+    if (k == "melonds_sysfile_mode" || k == "melondsds_sysfile_mode") { var->value = (g_bootBiosOnly || (wantDsi && canNativeBios)) ? "native" : "built-in"; return true; }
     if (k == "melonds_boot_mode" || k == "melondsds_boot_mode") {
-        var->value = (g_bootBiosOnly || canNativeBios) ? "native" : "direct";
+        // Arranque directo: pasar por el firmware con un juego deja la pantalla en negro
+        var->value = g_bootBiosOnly ? "native" : "direct";
         return true;
     }
     if (k == "melonds_boot_directly" || k == "melondsds_boot_directly") {
@@ -640,7 +641,7 @@ static bool cb_environment(unsigned cmd, void* data) {
         var->value = "dsi_nand.bin";
         return true;
     }
-    if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "enabled"; return true; }
+    if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "disabled"; return true; }
             if (k == "melonds_audio_interpolation" || k == "melondsds_audio_interpolation") { var->value = "cosine"; return true; }
             if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }

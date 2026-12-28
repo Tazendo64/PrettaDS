@@ -1,7 +1,6 @@
 package com.prettads.emu
 
 import android.content.Context
-import android.content.Intent
 import android.os.Looper
 import android.util.Log
 import java.io.File
@@ -24,17 +23,10 @@ object PrettaCrashGuard {
                 logFile.writeText("Thread: ${thread.name}\n$sw")
                 Log.e("PrettaCrashGuard", "Excepcion interceptada en ${thread.name}", throwable)
 
-                // Si ocurre en hilo secundario, absorber sin cerrar la app
                 if (thread != Looper.getMainLooper().thread) {
                     return@setDefaultUncaughtExceptionHandler
                 }
-                // Si ocurre en hilo UI, reiniciar limpiamente a MainActivity
-                val restart = Intent(appCtx, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    putExtra("recovered_from_crash", true)
-                }
-                appCtx.startActivity(restart)
-                Runtime.getRuntime().exit(0)
+                prevHandler?.uncaughtException(thread, throwable)
             } catch (_: Throwable) {
                 prevHandler?.uncaughtException(thread, throwable)
             }

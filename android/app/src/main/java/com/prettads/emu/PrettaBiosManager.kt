@@ -108,7 +108,9 @@ object PrettaBiosManager {
                         while (entry != null) {
                             val outFile = java.io.File(sysDir, entry.name)
                             if (!outFile.exists()) {
-                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                                val tmp = java.io.File(sysDir, entry.name + ".tmp")
+                                tmp.outputStream().use { out -> zis.copyTo(out) }
+                                tmp.renameTo(outFile)
                             }
                             zis.closeEntry()
                             entry = zis.nextEntry

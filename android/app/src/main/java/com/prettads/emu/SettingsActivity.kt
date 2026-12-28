@@ -251,7 +251,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PrettaBiosManager.syncFromCommonFolders(this)
-        recreate()
+        buildSettingsUi()
     }
 
     private fun buildSettingsUi() {
