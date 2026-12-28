@@ -117,7 +117,7 @@ class SettingsActivity : AppCompatActivity() {
             }
             PrettaStore.saveLibrarySnapshot(this)
             Toast.makeText(this, "Directorio 3DS vinculado ($added títulos)", Toast.LENGTH_LONG).show()
-            buildSettingsUi()
+            recreate()
         }
     }
 
@@ -140,7 +140,7 @@ class SettingsActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
             Toast.makeText(this, "$count ARCHIVO(S) DE SISTEMA INSTALADOS", Toast.LENGTH_LONG).show()
-            buildSettingsUi()
+            recreate()
         }
     }
 
@@ -204,7 +204,7 @@ class SettingsActivity : AppCompatActivity() {
     private val restoreBackupLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) Thread {
             val n = PrettaBackupManager.restoreFullBackup(this, uri)
-            runOnUiThread { Toast.makeText(this, "BACKUP RESTAURADO ($n ARCHIVOS)", Toast.LENGTH_LONG).show(); buildSettingsUi() }
+            runOnUiThread { Toast.makeText(this, "BACKUP RESTAURADO ($n ARCHIVOS)", Toast.LENGTH_LONG).show(); recreate() }
         }.start()
     }
 
@@ -251,10 +251,10 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PrettaBiosManager.syncFromCommonFolders(this)
-        buildSettingsUi()
+        recreate()
     }
 
-    private fun buildSettingsUi() {
+    private fun recreate() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor(PrettaUiKit.BG_DEEP))
@@ -328,7 +328,7 @@ class SettingsActivity : AppCompatActivity() {
             actionRow(iconKey, title, sub, if (state) PrettaLocale.t(this@SettingsActivity, "ACTIVE") else PrettaLocale.t(this@SettingsActivity, "INACTIVE")) {
                 state = !state
                 PrettaStore.setBool(this, prefKey, state)
-                buildSettingsUi()
+                recreate()
             }
         }
 
@@ -338,7 +338,7 @@ class SettingsActivity : AppCompatActivity() {
             val langs = arrayOf("es", "en", "fr", "pt", "it", "de", "ja")
             val names = arrayOf("Español", "English", "Français", "Português", "Italiano", "Deutsch", "日本語")
             AlertDialog.Builder(this).setTitle("Seleccionar Idioma").setItems(names) { _, i -> 
-                PrettaStore.setStr(this, "app_lang", langs[i]); buildSettingsUi() 
+                PrettaStore.setStr(this, "app_lang", langs[i]); recreate() 
             }.show()
         }
         actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { val storageRoot = java.io.File("/storage/emulated/0")
@@ -390,7 +390,7 @@ class SettingsActivity : AppCompatActivity() {
                         }
                         PrettaBiosManager.syncFromCommonFolders(this@SettingsActivity)
                         runOnUiThread {
-                            buildSettingsUi()
+                            recreate()
                             android.widget.Toast.makeText(this@SettingsActivity, "BIOS importadas/actualizadas: $imported archivos", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.start()
@@ -491,14 +491,14 @@ class SettingsActivity : AppCompatActivity() {
         val curSh = PrettaStore.getInt(this, "shader_idx", 0)
         actionRow("3DS", PrettaLocale.t(this@SettingsActivity, "SHADER_DEF"), "FILTRO DE IMAGEN AL INICIAR JUEGOS", shaders[curSh]) {
             PrettaStore.setInt(this, "shader_idx", (curSh + 1) % 4)
-            buildSettingsUi()
+            recreate()
         }
         toggleRow("3DS", "custom_tex", PrettaLocale.t(this@SettingsActivity, "TEX_HD"), "CARGA PAQUETES DE TEXTURAS REMASTERIZADAS", true)
         toggleRow("GEAR", "fps_hud", PrettaLocale.t(this@SettingsActivity, "FPS_HUD"), "MUESTRA VELOCIDAD EN TIEMPO REAL", true)
         val raVal = PrettaStore.getInt(this, "run_ahead_frames", 0)
         actionRow("GEAR", PrettaLocale.t(this@SettingsActivity, "RUN_AHEAD"), "ELIMINA RETARDO DE BOTONES TACTILES Y BLUETOOTH", if (raVal == 0) "OFF" else "${raVal} FRAME(S)") {
             PrettaStore.setInt(this, "run_ahead_frames", (raVal + 1) % 3)
-            buildSettingsUi()
+            recreate()
         }
         toggleRow("GEAR", "battery_saver", PrettaLocale.t(this@SettingsActivity, "BAT_SAVE"), "REDUCE TEMPERATURA Y CONSUMO EN SESIONES LARGAS", false)
 
@@ -520,7 +520,7 @@ class SettingsActivity : AppCompatActivity() {
                 PrettaStore.setInt(this, "dns_srv", idx)
                 PrettaCoreBridge.nativeSetNetworkConfig(dnsIps[idx])
                 Toast.makeText(this, "DNS configurado: ${dnsNames[idx]}", Toast.LENGTH_SHORT).show()
-                buildSettingsUi()
+                recreate()
             }.show()
         }
         actionRow("HOST", "EXPLORAR CATALOGO WEB (JSON)", "DESCARGA HOMEBREW O COPIAS DESDE TU SERVIDOR", "ABRIR") { PrettaCatalogClient.openCatalogBrowser(this) }
@@ -772,7 +772,7 @@ class SettingsActivity : AppCompatActivity() {
                     Thread {
                         val count = importFolderRecursive(dir, consoleTag)
                         runOnUiThread {
-                            buildSettingsUi()
+                            recreate()
                             android.widget.Toast.makeText(this, "Importados $count archivos de ${dir.name}", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.start()
@@ -785,7 +785,7 @@ class SettingsActivity : AppCompatActivity() {
                     Thread {
                         val count = importSingleFile(chosen, consoleTag)
                         runOnUiThread {
-                            buildSettingsUi()
+                            recreate()
                             android.widget.Toast.makeText(this, if (count > 0) "Importado: ${chosen.name}" else "Archivo copiado a system/", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }.start()
