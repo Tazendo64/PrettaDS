@@ -459,6 +459,51 @@ static void loadShimGlobal() {
     }
 }
 
+static std::string g_detectedHdProfile = "Auto HD";
+
+static void autoDetectConsoleAndHdProfile(const std::string& romPath) {
+    if (romPath.empty() || g_bootBiosOnly) return;
+    struct stat st{};
+    long fileSize = (stat(romPath.c_str(), &st) == 0) ? (long)st.st_size : 0L;
+
+    std::string low = romPath;
+    for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+
+    uint8_t hdr[0x120] = {0};
+    if (FILE* f = fopen(romPath.c_str(), "rb")) {
+        fread(hdr, 1, sizeof(hdr), f);
+        fclose(f);
+    }
+
+    // 1. Deteccion por firma binaria (NCSD / NCCH = 3DS, 0x96 en 0xB2 = GBA, unitcode 0x02/0x03 = DSi)
+    bool is3dsMagic = (hdr[0x100] == 'N' && hdr[0x101] == 'C' && (hdr[0x102] == 'S' || hdr[0x102] == 'C') && (hdr[0x103] == 'D' || hdr[0x103] == 'H'));
+    bool isGbaMagic = (hdr[0xB2] == 0x96 && fileSize > 0 && fileSize <= 33554432L);
+    bool isDsiUnit  = (hdr[0x12] == 0x02 || hdr[0x12] == 0x03);
+
+    if (is3dsMagic || low.ends_with(".3ds") || low.ends_with(".cci") || low.ends_with(".cxi") || low.ends_with(".cia") || low.ends_with(".3dsx") || fileSize > 536870912L) {
+        g_consoleMode = "3DS";
+        if (g_res3dScale < 2) g_res3dScale = 2; // 2x HD por defecto en 3DS
+        g_detectedHdProfile = "3DS HD (" + std::to_string(g_res3dScale) + "x GLES3 + Shaders HW)";
+    } else if (low.ends_with(".dsi") || low.find("dsiware") != std::string::npos || (low.ends_with(".nds") && isDsiUnit)) {
+        g_consoleMode = "DSI";
+        if (g_res3dScale < 2) g_res3dScale = 2;
+        g_detectedHdProfile = "DSi HD (2x + Filtro Nitido)";
+    } else if (isGbaMagic || low.ends_with(".gba") || low.ends_with(".agb") || (fileSize >= 1048576L && fileSize <= 33554432L && (fileSize & (fileSize - 1)) == 0 && !low.ends_with(".nds"))) {
+        g_consoleMode = "GBA";
+        g_detectedHdProfile = "GBA HD (Color Real + LCD/xBRZ)";
+    } else if (low.ends_with(".nds") || low.ends_with(".srl") || (fileSize >= 8388608L && fileSize <= 536870912L)) {
+        g_consoleMode = "DS";
+        if (g_res3dScale < 2) g_res3dScale = 2;
+        g_detectedHdProfile = "DS HD (Poligonos Mejorados + Nitido)";
+    }
+    __android_log_print(ANDROID_LOG_INFO, "PrettaCore", "AutoDetect: %s | Size: %ld | Perfil: %s", g_consoleMode.c_str(), fileSize, g_detectedHdProfile.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeGetDetectedHdProfile(JNIEnv* env, jobject) {
+    return env->NewStringUTF(g_detectedHdProfile.c_str());
+}
+
 static std::string findFirmwareName(const std::string& sysDir, bool dsi) {
     const char* pref = dsi ? "dsi_firmware.bin" : "firmware.bin";
     auto typeOf = [&](const std::string& name) -> int {
@@ -641,7 +686,7 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "citra_render_touchscreen") { var->value = "disabled"; return true; }
             if (k == "citra_resolution_factor") { var->value = (g_res3dScale <= 1) ? "1x (Native)" : ((g_res3dScale >= 3) ? "3x" : "2x"); return true; }
             if (k == "citra_custom_textures") { var->value = g_customTextures ? "enabled" : "disabled"; return true; }
-            if (k == "citra_texture_filter") { var->value = "none"; return true; }
+            if (k == "citra_texture_filter") { var->value = "xBRZ"; return true; }
             if (k == "citra_analog_function") { var->value = "C-Stick and Touchscreen Pointer"; return true; }
             if (k == "citra_deadzone") { var->value = "15"; return true; }
             if (k == "citra_cpu_scale") { var->value = "100%"; return true; }
@@ -1120,6 +1165,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     } else {
         std::string low = romStr;
         for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+        autoDetectConsoleAndHdProfile(romStr);
         if (low.size() >= 4 && low.substr(low.size() - 4) == ".gba") g_consoleMode = "GBA";
         else if (low.size() >= 4 && low.substr(low.size() - 4) == ".dsi") g_consoleMode = "DSi";
         else if ((low.size() >= 4 && (low.substr(low.size() - 4) == ".3ds" || low.substr(low.size() - 4) == ".cci" || low.substr(low.size() - 4) == ".cia" || low.substr(low.size() - 4) == ".cxi")) || (low.size() >= 5 && low.substr(low.size() - 5) == ".3dsx")) g_consoleMode = "3DS";
