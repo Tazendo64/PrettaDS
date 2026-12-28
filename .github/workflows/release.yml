@@ -64,8 +64,44 @@ jobs:
           path: android/PrettaDS-Android.apk
           if-no-files-found: error
 
+
+  build-desktop-installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            plat: Linux-x86_64
+            deps: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev cmake ninja-build
+          - os: macos-latest
+            plat: macOS-Universal
+            deps: brew install sdl2 cmake ninja
+          - os: windows-latest
+            plat: Windows-x64
+            deps: choco install sdl2 ninja -y
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar dependencias (${{ matrix.plat }})
+        run: ${{ matrix.deps }}
+      - name: Compilar PrettaDS (${{ matrix.plat }})
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release
+      - name: Empaquetar instalador (${{ matrix.plat }})
+        shell: bash
+        run: |
+          mkdir -p dist/PrettaDS-${{ matrix.plat }}
+          find build -maxdepth 3 -type f \( -name "PrettaDS" -o -name "PrettaDS.exe" \) -exec cp {} dist/PrettaDS-${{ matrix.plat }}/ \;
+          cp -r assets dist/PrettaDS-${{ matrix.plat }}/ 2>/dev/null || true
+          cd dist && zip -r ../PrettaDS-${{ matrix.plat }}.zip PrettaDS-${{ matrix.plat }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: PrettaDS-${{ matrix.plat }}
+          path: PrettaDS-${{ matrix.plat }}.zip
+
   publish-release:
-    needs: [build-android-apk]
+    needs: [build-android-apk, build-desktop-installers]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     permissions:

@@ -1,3 +1,5 @@
+#include "desktop_suite.hpp"
+static DesktopSuite g_suite;
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include "imgui.h"
@@ -74,19 +76,37 @@ struct AppState {
 void AutoDetectConsole(AppState& state, const std::string& filename) {
     std::string ext = fs::path(filename).extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-    if (ext == ".gba") {
-        state.currentConsole = ConsoleType::GBA;
-        state.layout = LayoutMode::SingleTop;
-    } else if (ext == ".nds") {
-        state.currentConsole = state.dsiMode ? ConsoleType::DSi : ConsoleType::DS;
+    fs::path fullP = fs::path(filename).is_absolute() ? fs::path(filename) : (fs::path(state.romFolder) / filename);
+    uintmax_t fsize = fs::exists(fullP) ? fs::file_size(fullP) : 0;
+    uint8_t hdr[0x120] = {0};
+    if (FILE* f = fopen(fullP.string().c_str(), "rb")) {
+        fread(hdr, 1, sizeof(hdr), f);
+        fclose(f);
+    }
+    bool is3dsMagic = (hdr[0x100] == 'N' && hdr[0x101] == 'C' && (hdr[0x102] == 'S' || hdr[0x102] == 'C') && (hdr[0x103] == 'D' || hdr[0x103] == 'H'));
+    bool isGbaMagic = (hdr[0xB2] == 0x96 && fsize > 0 && fsize <= 33554432ULL);
+    bool isDsiUnit  = (hdr[0x12] == 0x02 || hdr[0x12] == 0x03);
+
+    if (is3dsMagic || ext == ".3ds" || ext == ".cci" || ext == ".cxi" || ext == ".cia" || ext == ".3dsx" || fsize > 536870912ULL) {
+        state.currentConsole = ConsoleType::N3DS;
         state.layout = LayoutMode::Vertical;
-    } else if (ext == ".dsi") {
+        if (state.hw.internalScale < 2) state.hw.internalScale = 2;
+        g_suite.detectedHdProfile = "3DS HD (" + std::to_string(state.hw.internalScale) + "x + Shaders)";
+    } else if (ext == ".dsi" || (ext == ".nds" && isDsiUnit)) {
         state.currentConsole = ConsoleType::DSi;
         state.dsiMode = true;
         state.layout = LayoutMode::Vertical;
-    } else if (ext == ".3ds" || ext == ".cci") {
-        state.currentConsole = ConsoleType::N3DS;
+        if (state.hw.internalScale < 2) state.hw.internalScale = 2;
+        g_suite.detectedHdProfile = "DSi HD (2x + Nitido)";
+    } else if (isGbaMagic || ext == ".gba" || ext == ".agb") {
+        state.currentConsole = ConsoleType::GBA;
+        state.layout = LayoutMode::SingleTop;
+        g_suite.detectedHdProfile = "GBA HD (Color Real + LCD/xBRZ)";
+    } else if (ext == ".nds" || ext == ".srl") {
+        state.currentConsole = state.dsiMode ? ConsoleType::DSi : ConsoleType::DS;
         state.layout = LayoutMode::Vertical;
+        if (state.hw.internalScale < 2) state.hw.internalScale = 2;
+        g_suite.detectedHdProfile = "DS HD (Poligonos Mejorados)";
     }
 }
 
@@ -97,7 +117,7 @@ void RefreshRoms(AppState& state) {
         if (!entry.is_regular_file()) continue;
         std::string ext = entry.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-        if (ext == ".gba" || ext == ".nds" || ext == ".dsi" || ext == ".3ds" || ext == ".cci") {
+        if (ext == ".gba" || ext == ".agb" || ext == ".nds" || ext == ".srl" || ext == ".dsi" || ext == ".3ds" || ext == ".cci" || ext == ".cxi" || ext == ".cia" || ext == ".3dsx") {
             state.romFiles.push_back(entry.path().filename().string());
         }
     }
@@ -105,13 +125,30 @@ void RefreshRoms(AppState& state) {
 }
 
 std::string GetCorePathForConsole(const AppState& state) {
+    const char* base = "";
     switch (state.currentConsole) {
-        case ConsoleType::GBA:  return state.coreFolder + "/mgba_libretro_android.so";
+        case ConsoleType::GBA:  base = "mgba_libretro"; break;
         case ConsoleType::DS:
-        case ConsoleType::DSi:  return state.coreFolder + "/melondsds_libretro_android.so";
-        case ConsoleType::N3DS: return state.coreFolder + "/citra_libretro_android.so";
+        case ConsoleType::DSi:  base = "melondsds_libretro"; break;
+        case ConsoleType::N3DS: base = "citra_libretro"; break;
     }
-    return "";
+    if (!base[0]) return "";
+    const char* exts[] = {
+#if defined(_WIN32)
+        ".dll",
+#elif defined(__APPLE__)
+        ".dylib", ".so",
+#else
+        "_android.so", ".so",
+#endif
+    };
+    for (const char* ext : exts) {
+        std::string p1 = state.coreFolder + "/" + base + ext;
+        if (fs::exists(p1)) return p1;
+        std::string p2 = state.coreFolder + "/lib" + base + ext;
+        if (fs::exists(p2)) return p2;
+    }
+    return state.coreFolder + "/" + base + exts[0];
 }
 
 void LaunchSelectedGame(AppState& state) {
@@ -1109,7 +1146,21 @@ int main(int argc, char* argv[]) {
     LibretroCore::hdScaleFactor = state.hw.internalScale;
     state.mp.ScanTexturePacks(state.homeDir + "/PrettaDS");
     state.srv.RefreshAll(state.homeDir + "/PrettaDS");
-            ImGui::Text("ROMs en ~/PrettaDS/roms:");
+            ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.35f, 0.75f, 1.0f, 1.0f), "Suite Pro Multiplataforma (%s)", g_suite.detectedHdProfile.c_str());
+        ImGui::Text("Codigo de Amigo: %s", g_suite.GetOrCreateFriendCode(state.homeDir).c_str());
+        if (ImGui::Button("Dashboard Web :8080")) g_suite.StartWebDashboard(8080);
+        ImGui::SameLine();
+        if (ImGui::Button("JoyBus Dolphin")) g_suite.ConnectJoyBusGameCube("127.0.0.1", 49420);
+        if (ImGui::Button("Exportar .pretta")) g_suite.ExportPortablePretta(state.homeDir, state.selectedRom);
+        ImGui::SameLine();
+        if (ImGui::Button(g_suite.tasRecording ? "Guardar TAS .ptas" : "Grabar TAS")) {
+            if (g_suite.tasRecording) { g_suite.tasRecording = false; g_suite.ExportTasPtas(state.homeDir, state.selectedRom); }
+            else { g_suite.tasInputs.clear(); g_suite.tasRecording = true; g_suite.statusLog = "Grabando TAS..."; }
+        }
+        ImGui::TextWrapped("%s", g_suite.statusLog.c_str());
+        ImGui::Separator();
+        ImGui::Text("ROMs en ~/PrettaDS/roms:");
             ImGui::BeginChild("RomList", ImVec2(0, 0), true);
             if (state.romFiles.empty()) {
                 ImGui::TextDisabled("Copia archivos .gba, .nds o .3ds aqui");
