@@ -405,12 +405,11 @@ class SettingsActivity : AppCompatActivity() {
             dsiBootLauncher.launch("*/*")
         }
         actionRow("3DS", "BOOT NINTENDO 3DS MENU", "INICIA 3DS_HOMEMENU.CXI O NAND", "ABRIR 3DS") {
-                    startActivity(android.content.Intent(this, GamePlayActivity::class.java).apply {
-                        putExtra("rom_uri", "BIOS_BOOT_3DS")
-                        putExtra("rom_title", "Menu HOME 3DS")
-                        putExtra("console_tag", "3DS")
-                    })
-                })
+            startActivity(android.content.Intent(this@SettingsActivity, GamePlayActivity::class.java).apply {
+                putExtra("rom_uri", "BIOS_BOOT_3DS")
+                putExtra("rom_title", "Menu HOME 3DS")
+                putExtra("console_tag", "3DS")
+            })
         }
         actionRow("ONLINE", "Comunidades, Amiibo NFC, Mii y Online", "Wiimmfi, Kaeru, Pretendo, Amiibo 540B y Host AP", "ABRIR") {
             showCommunityAndServicesDialog()
