@@ -66,7 +66,7 @@ object PrettaCompanionAndTranslator {
                                         val kv = it.split("=")
                                         kv[0] to (kv.getOrNull(1)?.toIntOrNull() ?: 0)
                                     }
-                                    PrettaCoreBridge.nativeSetTouch(params["x"] ?: 0, params["y"] ?: 0, (params["d"] ?: 0) == 1)
+                                    PrettaCoreBridge.nativeTouch((params["d"] ?: 0) == 1, (params["x"] ?: 0).toFloat(), (params["y"] ?: 0).toFloat())
                                     out.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK".toByteArray())
                                 }
                                 else -> {
