@@ -3,16 +3,17 @@ package com.prettads.emu
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
 import java.net.URL
 
 object PrettaLibraryArtAndShortcuts {
 
-    // 1. LECTOR BINARIO DE GAME ID DESDE LA CABECERA DE LA ROM (GBA / DS / DSi)
     fun extractBinaryGameId(romFile: File): String {
         if (!romFile.exists() || romFile.length() < 0xC0) return romFile.nameWithoutExtension
         val ext = romFile.extension.lowercase()
@@ -20,14 +21,12 @@ object PrettaLibraryArtAndShortcuts {
             RandomAccessFile(romFile, "r").use { raf ->
                 when (ext) {
                     "gba" -> {
-                        // En GBA el Game Code de 4 bytes esta en el offset 0xAC (ej. BPEE)
                         raf.seek(0xAC)
                         val buf = ByteArray(4)
                         raf.readFully(buf)
                         String(buf, Charsets.US_ASCII).filter { it.isLetterOrDigit() }
                     }
                     "nds", "dsi" -> {
-                        // En DS/DSi el Game Code de 4 bytes esta en el offset 0x0C (ej. IREO)
                         raf.seek(0x0C)
                         val buf = ByteArray(4)
                         raf.readFully(buf)
@@ -41,7 +40,6 @@ object PrettaLibraryArtAndShortcuts {
         }
     }
 
-    // 2. DESCARGADOR AUTOMATICO DE CARATULAS HD EN CACHE LOCAL (GameTDB)
     fun fetchBoxArtCached(context: Context, gameCode: String, console: String): File? {
         val cleanCode = gameCode.trim().uppercase()
         if (cleanCode.length < 4) return null
@@ -58,12 +56,18 @@ object PrettaLibraryArtAndShortcuts {
             "https://gametdb.com",
             "https://gametdb.com",
             "https://gametdb.com",
+            "https://gametdb.com",
             "https://gametdb.com"
         )
         for (u in urls) {
             try {
-                URL(u).openStream().use { input ->
-                    val bytes = input.readBytes()
+                val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    setRequestProperty("User-Agent", "PrettaDS/5.2")
+                }
+                if (conn.responseCode == 200) {
+                    val bytes = conn.inputStream.readBytes()
                     if (bytes.size > 1024) {
                         localPng.writeBytes(bytes)
                         return localPng
@@ -74,13 +78,13 @@ object PrettaLibraryArtAndShortcuts {
         return null
     }
 
-    // 3. ACCESO DIRECTO DEL JUEGO EN LA PANTALLA DE INICIO DE ANDROID (LAUNCHER SHORTCUT)
-    fun pinGameShortcutToHome(context: Context, romFile: File, title: String, boxArtFile: File?): Boolean {
+    fun pinGameShortcutToHome(context: Context, romFile: File, title: String, consoleTag: String = "DS", boxArtFile: File? = null): Boolean {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
         val launchIntent = Intent(context, GamePlayActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            putExtra("rom_path", romFile.absolutePath)
-            putExtra("game_title", title)
+            putExtra("rom_uri", Uri.fromFile(romFile).toString())
+            putExtra("rom_title", title)
+            putExtra("console_tag", consoleTag)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val icon = if (boxArtFile != null && boxArtFile.exists()) {

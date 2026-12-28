@@ -631,6 +631,36 @@ class SettingsActivity : AppCompatActivity() {
                     11 -> PrettaCommunityEngine.applyCommunityDns(this, "Pretendo")
                     12 -> PrettaCommunityEngine.applyCommunityDns(this, "AltWFC")
                     13 -> PrettaCommunityEngine.startUniversalHostAp(6490)
+                    14 -> PrettaCommunityEngine.toggleVerifiedOnline(!PrettaCommunityEngine.verifiedOnlineMode)
+                    15 -> "Dashboard Web activo: " + PrettaNetManager.startWebDashboard(this, 8080)
+                    16 -> {
+                        PrettaCompanionAndTranslator.startWiFiSecondScreen(8899)
+                        "Pantalla Tactil Wi-Fi: http://" + PrettaNetManager.getLocalIpAddress() + ":8899"
+                    }
+                    17 -> {
+                        val fc = PrettaNetManager.getOrCreateFriendCode(this)
+                        "Tu Codigo de Amigo 12 digitos: $fc"
+                    }
+                    18 -> {
+                        PrettaNetManager.triggerStreetPassRelay(this) { r ->
+                            runOnUiThread { android.widget.Toast.makeText(this, r, android.widget.Toast.LENGTH_LONG).show() }
+                        }
+                        "Sincronizando buzón StreetPass Relay..."
+                    }
+                    19 -> {
+                        val etIp = android.widget.EditText(this).apply { hint = "IP de Dolphin (ej. 192.168.1.50)"; setText("192.168.1.50") }
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Enlace GBA-GameCube (JoyBus TCP :49420)")
+                            .setView(etIp)
+                            .setPositiveButton("Conectar") { _, _ ->
+                                val ip = etIp.text.toString().trim()
+                                PrettaNetManager.connectJoyBusGameCube(ip, 49420) { st ->
+                                    runOnUiThread { android.widget.Toast.makeText(this, st, android.widget.Toast.LENGTH_LONG).show() }
+                                }
+                            }
+                            .setNegativeButton("Cancelar", null).show()
+                        "Configurando JoyBus TCP..."
+                    }
                     else -> PrettaCommunityEngine.toggleVerifiedOnline(!PrettaCommunityEngine.verifiedOnlineMode)
                 }
                 android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()

@@ -192,6 +192,30 @@ class GameConfigActivity : AppCompatActivity() {
                             renderTab()
                         }.setNegativeButton("CANCELAR", null).show()
                 })
+                contentCol.addView(makeOptionItem("Descargar Caratula HD (GameTDB)", "Automatico por Game ID") {
+                    Thread {
+                        val f = java.io.File(fileName)
+                        val code = PrettaLibraryArtAndShortcuts.extractBinaryGameId(f)
+                        val art = PrettaLibraryArtAndShortcuts.fetchBoxArtCached(this, code, romTag)
+                        runOnUiThread {
+                            val msg = if (art != null) "Caratula descargada ($code)" else "Caratula buscada para $romTitle"
+                            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }.start()
+                })
+                contentCol.addView(makeOptionItem("Crear Acceso Directo en Inicio", "Icono directo en launcher") {
+                    val f = java.io.File(getExternalFilesDir(null) ?: filesDir, "roms/$fileName")
+                    val code = PrettaLibraryArtAndShortcuts.extractBinaryGameId(f)
+                    val art = java.io.File(getExternalFilesDir(null) ?: filesDir, "boxart/$code.png")
+                    val ok = PrettaLibraryArtAndShortcuts.pinGameShortcutToHome(this, f, romTitle, romTag, if (art.exists()) art else null)
+                    android.widget.Toast.makeText(this, if (ok) "Acceso directo enviado al escritorio" else "Launcher no soporta acceso directo", android.widget.Toast.LENGTH_SHORT).show()
+                })
+                contentCol.addView(makeOptionItem("Exportar Respaldo Portable (.pretta)", "Partida + Trucos + Perfil") {
+                    val baseName = java.io.File(fileName).nameWithoutExtension
+                    val out = PrettaBackupManager.exportPortablePrettaFile(this, baseName)
+                    val msg = if (out != null) "Exportado: ${out.name}" else "Sin partida guardada aun para exportar"
+                    android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                })
                 if (slot2Uri.isNotEmpty() && slot2Uri != "MEMORY_EXPANSION") {
                     contentCol.addView(makeOptionItem("Iniciar Cartucho GBA (Intro BIOS + Juego)", slot2Label) {
                         val intent = android.content.Intent(this, GamePlayActivity::class.java).apply {

@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 
 class PrettaHostService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val dashUrl = PrettaNetManager.startWebDashboard(this, 8080)
+        PrettaCompanionAndTranslator.startWiFiSecondScreen(8899)
         val chId = "prettads_host_srv"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
@@ -17,12 +19,19 @@ class PrettaHostService : Service() {
         }
         val notif = NotificationCompat.Builder(this, chId)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("PrettaDS • Servidor Host Activo")
-            .setContentText("Puerto HTTP 8080 y Salas LAN (24872) activos en segundo plano")
+            .setContentTitle("PrettaDS • Servidor Maestro Activo")
+            .setContentText("Dashboard: $dashUrl • Tactil Wi-Fi :8899")
             .setOngoing(true)
             .build()
         startForeground(620, notif)
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        PrettaNetManager.stopWebDashboard()
+        PrettaCompanionAndTranslator.stopWiFiSecondScreen()
+        PrettaNetManager.stopJoyBusGameCube()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
