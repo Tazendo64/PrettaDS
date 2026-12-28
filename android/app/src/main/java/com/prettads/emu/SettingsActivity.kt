@@ -341,7 +341,10 @@ class SettingsActivity : AppCompatActivity() {
                 PrettaStore.setStr(this, "app_lang", langs[i]); recreate() 
             }.show()
         }
-        actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") { val storageRoot = java.io.File("/storage/emulated/0")
+        actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") {
+            browseInternalStorage(android.os.Environment.getExternalStorageDirectory(), "ALL")
+            return@actionRow
+            val storageRoot = java.io.File("/storage/emulated/0")
             val subDirs = storageRoot.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.sortedBy { it.name.lowercase() } ?: emptyList()
             val dirNames = (listOf("ESCANEAR TODAS MIS CARPETAS DE BIOS Y FIRMWARE") + subDirs.map { "Carpeta: " + it.name }).toTypedArray()
             android.app.AlertDialog.Builder(this@SettingsActivity)
@@ -763,7 +766,7 @@ class SettingsActivity : AppCompatActivity() {
                 var cursor = 0
                 if (dir.parentFile != null && dir.absolutePath != "/storage/emulated/0") {
                     if (idx == 0) {
-                        browseInternalStorage(dir.parentFile!!, consoleTag)
+                        dir.parentFile?.let { browseInternalStorage(it, consoleTag) }
                         return@setAdapter
                     }
                     cursor++
@@ -805,6 +808,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun importSingleFile(src: java.io.File, consoleTag: String): Int {
         val sysDir = java.io.File(filesDir, "system").apply { mkdirs() }
+        val extSys = java.io.File(getExternalFilesDir(null) ?: filesDir, "sysdata").apply { mkdirs() }
         val citraDir = java.io.File(sysDir, "Citra").apply { mkdirs() }
         val low = src.name.lowercase()
         return try {
@@ -820,7 +824,7 @@ class SettingsActivity : AppCompatActivity() {
                     1
                 }
                 consoleTag == "3DS" || low in listOf("boot9.bin", "boot11.bin", "otp.bin", "aes_keys.txt", "seeddb.bin", "shared_font.bin", "movable.sed", "secureinfo_a") -> {
-                    src.copyTo(java.io.File(sysDir, src.name), overwrite = true)
+                    src.copyTo(java.io.File(sysDir, src.name), overwrite = true); src.copyTo(java.io.File(extSys, src.name), overwrite = true)
                     src.copyTo(java.io.File(citraDir, src.name), overwrite = true)
                     1
                 }
@@ -832,11 +836,11 @@ class SettingsActivity : AppCompatActivity() {
                         low == "firmware.bin" || low == "dsi_firmware.bin" -> "dsi_firmware.bin"
                         else -> src.name
                     }
-                    src.copyTo(java.io.File(sysDir, dstName), overwrite = true)
+                    src.copyTo(java.io.File(sysDir, dstName), overwrite = true); src.copyTo(java.io.File(extSys, dstName), overwrite = true)
                     1
                 }
                 else -> {
-                    src.copyTo(java.io.File(sysDir, src.name), overwrite = true)
+                    src.copyTo(java.io.File(sysDir, src.name), overwrite = true); src.copyTo(java.io.File(extSys, src.name), overwrite = true)
                     1
                 }
             }
