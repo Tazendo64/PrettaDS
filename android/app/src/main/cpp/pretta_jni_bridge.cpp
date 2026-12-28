@@ -635,7 +635,8 @@ static bool cb_environment(unsigned cmd, void* data) {
         var->value = "dsi_nand.bin";
         return true;
     }
-    if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "disabled"; return true; }
+    if (k == "melonds_jit_enable" || k == "melondsds_jit_enable") { var->value = "enabled"; return true; }
+            if (k == "melonds_audio_interpolation" || k == "melondsds_audio_interpolation") { var->value = "cosine"; return true; }
             if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_threaded_renderer" || k == "melondsds_threaded_renderer") { var->value = "disabled"; return true; }
@@ -778,9 +779,13 @@ static inline int16_t softClamp(int32_t v) {
 
 static void audioPushFrames(const int16_t* data, size_t frames) {
     const double outRate = slActiveRate > 0 ? (double)slActiveRate : 48000.0;
-    const double step = g_coreSampleRate / outRate;
-    if (slRing.size() > 24576) {
-        size_t drop = (slRing.size() - 6144) & ~1ULL;
+    double baseStep = g_coreSampleRate / outRate;
+    // Ajuste dinamico de deriva (+/-0.4%) segun llenado del buffer para cero cortes y minima latencia
+    size_t fill = slRing.size();
+    double drift = (fill > 8192) ? 1.004 : ((fill < 2048) ? 0.996 : 1.0);
+    const double step = baseStep * drift;
+    if (fill > 16384) {
+        size_t drop = (fill - 4096) & ~1ULL;
         slRing.erase(slRing.begin(), slRing.begin() + drop);
     }
     for (size_t i = 0; i < frames; ++i) {
@@ -1635,7 +1640,36 @@ static void nativeStepFrameRecover() {
     g_recoverActive = prevActive;
 }
 
+static double g_lastStepTimeMs = 0.0;
+static double g_avgFps = 60.0;
+static int g_lowFpsStreak = 0;
+
+static void updateAutoFpsAndAudioGovernor() {
+    struct timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    double nowMs = ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+    if (g_lastStepTimeMs > 0.0) {
+        double dt = nowMs - g_lastStepTimeMs;
+        if (dt > 1.0 && dt < 250.0) {
+            double instFps = 1000.0 / dt;
+            g_avgFps = g_avgFps * 0.90 + instFps * 0.10;
+            if (g_consoleMode == "3DS" && g_avgFps < 50.0) {
+                g_lowFpsStreak++;
+                if (g_lowFpsStreak > 120) {
+                    if (g_res3dScale > 1) { g_res3dScale = 1; g_varsDirty = true; }
+                    else if (g_cpuClockPercent > 75) { g_cpuClockPercent = 75; g_varsDirty = true; }
+                    g_lowFpsStreak = 0;
+                }
+            } else {
+                g_lowFpsStreak = 0;
+            }
+        }
+    }
+    g_lastStepTimeMs = nowMs;
+}
+
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeStepFrame(JNIEnv*, jobject) {
+    updateAutoFpsAndAudioGovernor();
     nativeStepFrameRecover();
 }
 
