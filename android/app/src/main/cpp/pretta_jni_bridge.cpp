@@ -594,7 +594,8 @@ static bool cb_environment(unsigned cmd, void* data) {
             if (k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations" || k == "melonds_jit_fast_memory") { var->value = "enabled"; return true; }
             if (k == "melonds_jit_block_size") { var->value = "32"; return true; }
             if (k == "melonds_threaded_renderer" || k == "melondsds_threaded_renderer") { var->value = "disabled"; return true; }
-            if (k == "melonds_opengl_renderer" || k == "melondsds_opengl_renderer") { var->value = (!g_bootBiosOnly && g_hwRenderOk) ? "enabled" : "disabled"; return true; }
+            if (k == "melonds_render_mode" || k == "melondsds_render_mode") { var->value = "software"; return true; }
+            if (k == "melonds_opengl_renderer" || k == "melondsds_opengl_renderer") { var->value = "disabled"; return true; }
             if (k == "melonds_opengl_better_polygons") { var->value = "enabled"; return true; }
             if (k == "melonds_opengl_resolution") { static char mb[8]; snprintf(mb, sizeof(mb), "%d", g_res3dScale < 1 ? 1 : (g_res3dScale > 3 ? 3 : g_res3dScale)); var->value = mb; return true; }
             if (k == "melonds_touch_mode" || k == "melondsds_touch_mode") { var->value = "Touch"; return true; }

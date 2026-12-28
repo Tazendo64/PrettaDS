@@ -689,7 +689,7 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("ZL", 12, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 108 } })
-        padLayer.addView(realPadBtn("ZR", 13, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 108 } })
+        padLayer.addView(realPadBtn("ZR", 13, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 182 } })
 
         val dpadBox = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(270, 270, Gravity.BOTTOM or Gravity.START).apply { leftMargin = 28; bottomMargin = 26 }; makeDraggable(this, "dpad") }
         dpadBox.addView(realPadBtn("\u25B2\uFE0E", 4, false, 84).apply { layoutParams = FrameLayout.LayoutParams(84, 84, Gravity.TOP or Gravity.CENTER_HORIZONTAL) })
