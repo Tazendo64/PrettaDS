@@ -700,9 +700,12 @@ class GamePlayActivity : AppCompatActivity() {
                 setOnClickListener {
                     val dsGames = PrettaStore.filteredGames("ALL", false).filter {
                         val fn = it.fileName.lowercase()
-                        fn.endsWith(".nds") || fn.endsWith(".dsi")
+                        fn.endsWith(".nds") || fn.endsWith(".dsi") || (romUriStr == "BIOS_BOOT_DS" && fn.endsWith(".gba"))
                     }
-                    val names = dsGames.map { it.title }.toTypedArray()
+                    val names = dsGames.map { g ->
+                        val tag = if (g.fileName.lowercase().endsWith(".gba")) "[Slot-2 GBA] " else "[Slot-1 DS] "
+                        tag + g.title
+                    }.toTypedArray()
                     if (names.isEmpty()) {
                         Toast.makeText(this@GamePlayActivity, "No hay juegos .nds/.dsi en biblioteca", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
@@ -714,7 +717,13 @@ class GamePlayActivity : AppCompatActivity() {
                             val cached = File(filesDir, "roms/${g.fileName}")
                             val targetRom = if (cached.exists()) cached.absolutePath else g.uriString
                             val coreSo = "${applicationInfo.nativeLibraryDir}/libmelondsds_libretro_android.so"
-                            PrettaCoreBridge.nativeLoadGame(coreSo, targetRom, File(filesDir, "system").absolutePath, filesDir.absolutePath)
+                            if (g.fileName.lowercase().endsWith(".gba")) {
+                                PrettaCoreBridge.nativeSetSlot2Gba(targetRom)
+                                PrettaCoreBridge.nativeLoadGame(coreSo, "BIOS_BOOT_DS", File(filesDir, "system").absolutePath, filesDir.absolutePath)
+                            } else {
+                                PrettaCoreBridge.nativeSetSlot2Gba("")
+                                PrettaCoreBridge.nativeLoadGame(coreSo, targetRom, File(filesDir, "system").absolutePath, filesDir.absolutePath)
+                            }
                             Toast.makeText(this@GamePlayActivity, "Cartucho insertado: ${g.title}", Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("Cancelar", null)
