@@ -760,6 +760,15 @@ class SettingsActivity : AppCompatActivity() {
                     src.copyTo(java.io.File(sdmc, src.name), overwrite = true)
                     1
                 }
+                low.endsWith(".dsi") -> {
+                    val dsiSd1 = java.io.File(filesDir, "melonDS DS").apply { mkdirs() }
+                    val dsiSd2 = java.io.File(getExternalFilesDir(null) ?: filesDir, "melonDS DS").apply { mkdirs() }
+                    val romsD = java.io.File(filesDir, "roms").apply { mkdirs() }
+                    src.copyTo(java.io.File(dsiSd1, src.name), overwrite = true)
+                    src.copyTo(java.io.File(dsiSd2, src.name), overwrite = true)
+                    src.copyTo(java.io.File(romsD, src.name), overwrite = true)
+                    1
+                }
                 consoleTag == "3DS" || low in listOf("boot9.bin", "boot11.bin", "otp.bin", "aes_keys.txt", "seeddb.bin", "shared_font.bin", "movable.sed", "secureinfo_a") -> {
                     src.copyTo(java.io.File(sysDir, src.name), overwrite = true); src.copyTo(java.io.File(extSys, src.name), overwrite = true)
                     src.copyTo(java.io.File(citraDir, src.name), overwrite = true)
