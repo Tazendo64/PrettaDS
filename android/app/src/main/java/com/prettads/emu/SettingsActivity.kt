@@ -343,7 +343,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         actionRow("NDS", "BIOS y Firmware", PrettaBiosManager.getCoresSummary(this), "IMPORTAR") {
             browseInternalStorage(android.os.Environment.getExternalStorageDirectory(), "ALL")
-            return@actionRow
+            if (false) {
             val storageRoot = java.io.File("/storage/emulated/0")
             val subDirs = storageRoot.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.sortedBy { it.name.lowercase() } ?: emptyList()
             val dirNames = (listOf("ESCANEAR TODAS MIS CARPETAS DE BIOS Y FIRMWARE") + subDirs.map { "Carpeta: " + it.name }).toTypedArray()
@@ -397,7 +397,8 @@ class SettingsActivity : AppCompatActivity() {
                             android.widget.Toast.makeText(this@SettingsActivity, "BIOS importadas/actualizadas: $imported archivos", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.start()
-                }
+                    }
+        }
                 .setNegativeButton("Cerrar", null)
                 .show() }
         actionRow("GEAR", "Núcleos (Cores)", "Gestionar motores de emulación .so", "CARGAR") { coreSoPicker.launch(arrayOf("*/*")) }
