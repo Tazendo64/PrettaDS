@@ -1356,7 +1356,31 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                 copyTreeIfMissing(d3, g_saveDir + "/Citra/nand/data/00000000000000000000000000000000/sysdata", 2);
             }
             copyFileIfMissing("/storage/emulated/0/3ds-hbmenu-v2.4.4/boot.3dsx", g_saveDir + "/Citra/sdmc/boot.3dsx");
-            copyFileIfMissing("/storage/emulated/0/11.13.0-45E Old & New 3DS/0004003000009802.cia", g_sysDir + "/home_eur.cia");
+            // Si aun no esta instalado el HOME Menu en Citra/nand, instalar los .cia del sistema (00040030 y 00040010)
+            std::string eurHomeDir = g_saveDir + "/Citra/nand/0000000000000000/title/00040030/00009802/content";
+            struct stat stHome{};
+            if (stat(eurHomeDir.c_str(), &stHome) != 0) {
+                const char* sysCiaDirs[] = { "/storage/emulated/0/11.13.0-45E Old & New 3DS", "/sdcard/11.13.0-45E Old & New 3DS" };
+                for (const char* sdir : sysCiaDirs) {
+                    DIR* d = opendir(sdir);
+                    if (!d) continue;
+                    while (struct dirent* e = readdir(d)) {
+                        std::string fn = e->d_name;
+                        if (fn.size() > 4 && fn.substr(fn.size() - 4) == ".cia") {
+                            // Instalar HOME Menu (00040030) y System Apps (00040010: Mii Maker, Camara, Sound, Ajustes)
+                            if (fn.rfind("00040030", 0) == 0 || fn.rfind("00040010", 0) == 0) {
+                                std::string fullCia = std::string(sdir) + "/" + fn;
+                                retro_game_info ci{fullCia.c_str(), nullptr, 0, nullptr};
+                                if (p_retro_load_game(&ci) && p_retro_unload_game) {
+                                    p_retro_unload_game();
+                                }
+                            }
+                        }
+                    }
+                    closedir(d);
+                    break;
+                }
+            }
             std::string hm;
             const std::string bases[] = {g_sysDir, g_saveDir + "/Citra"};
             const char* roots[] = {"/nand", "/Citra/nand", "/citra/nand"};
