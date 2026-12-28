@@ -31,6 +31,7 @@ object PrettaCoreBridge {
     external fun nativePopRewindSnapshot(): Boolean
     external fun nativeSetCpuClockPercent(percent: Int)
     external fun nativeSetSlot2Gba(gbaPath: String? = null)
+    external fun nativeHotSwapSlot2(gbaPath: String? = null): Boolean
     external fun nativeGetSlot2GbaPath(): String
     external fun nativeGetDetectedHdProfile(): String
     external fun nativeInstall3dsCia(corePath: String, ciaPath: String, sysDir: String, saveDir: String): Boolean

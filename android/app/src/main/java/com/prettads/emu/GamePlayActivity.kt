@@ -690,6 +690,39 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("ZL", 12, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 108 } })
+        if (consoleTag.equals("DS", true) || consoleTag.equals("NDS", true)) {
+            val btnSlot2 = Button(this).apply {
+                text = "SLOT-2"
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#CC238636"))
+                setPadding(12, 4, 12, 4)
+                setOnClickListener {
+                    val gbaGames = PrettaStore.filteredGames("ALL", false).filter {
+                        it.consoleTag.equals("GBA", true) || it.fileName.lowercase().endsWith(".gba")
+                    }
+                    val names = (listOf("Expulsar Slot-2 (Vacio)", "Memory Expansion Pak (RAM)") + gbaGames.map { "GBA: ${it.title}" }).toTypedArray()
+                    android.app.AlertDialog.Builder(this@GamePlayActivity)
+                        .setTitle("Hot-Swap Ranura 2 (Slot-2 GBA)")
+                        .setItems(names) { _, idx ->
+                            val targetPath = when (idx) {
+                                0 -> ""
+                                1 -> "MEMORY_EXPANSION"
+                                else -> {
+                                    val g = gbaGames[idx - 2]
+                                    val cached = File(filesDir, "roms/${g.fileName}")
+                                    if (cached.exists()) cached.absolutePath else g.uriString
+                                }
+                            }
+                            val ok = PrettaCoreBridge.nativeHotSwapSlot2(targetPath)
+                            Toast.makeText(this@GamePlayActivity, if (ok) "Slot-2 actualizado en vivo: ${names[idx]}" else "Error al cambiar Slot-2", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("Cerrar", null)
+                        .show()
+                }
+            }
+            padLayer.addView(btnSlot2, FrameLayout.LayoutParams(130, 56, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 24 })
+        }
         if (consoleTag.equals("3DS", true) || romUriStr == "BIOS_BOOT_3DS") {
             val btnHome3ds = Button(this).apply {
                 text = "HOME"

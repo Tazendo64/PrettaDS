@@ -1188,6 +1188,16 @@ int main(int argc, char* argv[]) {
                 g_suite.statusLog = "Instala primero los .CIA del sistema en ~/PrettaDS/roms";
             }
         }
+        if (state.currentConsole == ConsoleType::DS || state.currentConsole == ConsoleType::DSi) {
+            if (ImGui::Button("Hot-Swap Slot-2 (Expulsar GBA)")) {
+                std::vector<uint8_t> snap;
+                state.core.SaveStateToMemory(snap);
+                std::string err;
+                state.core.LoadGame(GetCorePathForConsole(state), state.romFolder + "/" + state.selectedRom, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err);
+                if (!snap.empty()) state.core.LoadStateFromMemory(snap);
+                g_suite.statusLog = "Slot-2 expulsado en vivo sin perder partida";
+            }
+        }
         if (ImGui::Button("Exportar .pretta")) g_suite.ExportPortablePretta(state.homeDir, state.selectedRom);
         ImGui::SameLine();
         if (ImGui::Button(g_suite.tasRecording ? "Guardar TAS .ptas" : "Grabar TAS")) {

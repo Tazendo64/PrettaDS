@@ -2058,6 +2058,67 @@ Java_com_prettads_emu_PrettaCoreBridge_nativeGetSlot2GbaPath(JNIEnv* env, jobjec
 extern "C" JNIEXPORT void JNICALL
 Java_com_prettads_emu_PrettaCoreBridge_nativeSetSlot2Gba(JNIEnv* env, jobject, jstring jPath) {
     if (!jPath) { g_slot2GbaPath.clear(); return; }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeHotSwapSlot2(JNIEnv* env, jobject, jstring jGbaPath) {
+    std::lock_guard<std::mutex> lk(g_coreMtx);
+    const char* gp = jGbaPath ? env->GetStringUTFChars(jGbaPath, nullptr) : nullptr;
+    g_slot2GbaPath = gp ? std::string(gp) : std::string();
+    if (gp) env->ReleaseStringUTFChars(jGbaPath, gp);
+
+    if (!g_gameLoaded || !g_coreHandle || g_consoleMode != "DS" || g_lastRomPath.empty()) {
+        return JNI_TRUE;
+    }
+
+    // 1. Serializar estado actual DS en RAM para no perder ni un frame
+    std::vector<uint8_t> snap;
+    if (p_retro_serialize_size && p_retro_serialize) {
+        size_t sz = p_retro_serialize_size();
+        if (sz > 0 && sz < 64 * 1024 * 1024) {
+            snap.resize(sz);
+            if (!p_retro_serialize(snap.data(), sz)) snap.clear();
+        }
+    }
+
+    // 2. Desmontar y remontar Slot-1 + nuevo Slot-2 sin reiniciar el nucleo
+    if (p_retro_unload_game) p_retro_unload_game();
+    g_gameLoaded = false;
+
+    bool ok = false;
+    std::vector<uint8_t> gbaData;
+    if (!g_slot2GbaPath.empty() && g_slot2GbaPath != "MEMORY_EXPANSION" && p_retro_load_game_special) {
+        if (FILE* gf = fopen(g_slot2GbaPath.c_str(), "rb")) {
+            fseek(gf, 0, SEEK_END);
+            long gsz = ftell(gf);
+            fseek(gf, 0, SEEK_SET);
+            if (gsz > 0 && gsz <= 33554432L) {
+                gbaData.resize((size_t)gsz);
+                fread(gbaData.data(), 1, (size_t)gsz, gf);
+            }
+            fclose(gf);
+        }
+        if (!gbaData.empty()) {
+            retro_game_info infos[2]{};
+            infos[0].path = g_lastRomPath.c_str();
+            infos[1].path = g_slot2GbaPath.c_str();
+            infos[1].data = gbaData.data();
+            infos[1].size = gbaData.size();
+            ok = p_retro_load_game_special(0x101, infos, 2);
+        }
+    }
+    if (!ok && p_retro_load_game) {
+        retro_game_info info{g_lastRomPath.c_str(), nullptr, 0, nullptr};
+        ok = p_retro_load_game(&info);
+    }
+    g_gameLoaded = ok;
+
+    // 3. Restaurar estado DS en RAM exactamente donde estaba
+    if (ok && !snap.empty() && p_retro_unserialize) {
+        p_retro_unserialize(snap.data(), snap.size());
+    }
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
     const char* s = env->GetStringUTFChars(jPath, nullptr);
     if (s) { g_slot2GbaPath = s; env->ReleaseStringUTFChars(jPath, s); }
 }
