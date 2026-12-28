@@ -254,7 +254,7 @@ class SettingsActivity : AppCompatActivity() {
         recreate()
     }
 
-    private fun recreate() {
+    private fun buildSettingsUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor(PrettaUiKit.BG_DEEP))
@@ -712,7 +712,7 @@ class SettingsActivity : AppCompatActivity() {
                     Thread {
                         val count = importFolderRecursive(dir, consoleTag)
                         runOnUiThread {
-                            recreate()
+                            this@SettingsActivity.recreate()
                             android.widget.Toast.makeText(this, "Importados $count archivos de ${dir.name}", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.start()
@@ -725,7 +725,7 @@ class SettingsActivity : AppCompatActivity() {
                     Thread {
                         val count = importSingleFile(chosen, consoleTag)
                         runOnUiThread {
-                            recreate()
+                            this@SettingsActivity.recreate()
                             android.widget.Toast.makeText(this, if (count > 0) "Importado: ${chosen.name}" else "Archivo copiado a system/", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }.start()
