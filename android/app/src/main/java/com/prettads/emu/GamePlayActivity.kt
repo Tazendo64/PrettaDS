@@ -690,7 +690,39 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("ZL", 12, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 108 } })
-        if (consoleTag.equals("DS", true) || consoleTag.equals("NDS", true)) {
+        if (romUriStr == "BIOS_BOOT_DS" || romUriStr == "BIOS_BOOT_DSI") {
+            val btnCartSlot1 = Button(this).apply {
+                text = "CARTUCHO"
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#CC8957E5"))
+                setPadding(12, 4, 12, 4)
+                setOnClickListener {
+                    val dsGames = PrettaStore.filteredGames("ALL", false).filter {
+                        val fn = it.fileName.lowercase()
+                        fn.endsWith(".nds") || fn.endsWith(".dsi")
+                    }
+                    val names = dsGames.map { it.title }.toTypedArray()
+                    if (names.isEmpty()) {
+                        Toast.makeText(this@GamePlayActivity, "No hay juegos .nds/.dsi en biblioteca", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    android.app.AlertDialog.Builder(this@GamePlayActivity)
+                        .setTitle("Insertar Cartucho en BIOS (Slot-1)")
+                        .setItems(names) { _, idx ->
+                            val g = dsGames[idx]
+                            val cached = File(filesDir, "roms/${g.fileName}")
+                            val targetRom = if (cached.exists()) cached.absolutePath else g.uriString
+                            val coreSo = "${applicationInfo.nativeLibraryDir}/libmelondsds_libretro_android.so"
+                            PrettaCoreBridge.nativeLoadGame(coreSo, targetRom, File(filesDir, "system").absolutePath, filesDir.absolutePath)
+                            Toast.makeText(this@GamePlayActivity, "Cartucho insertado: ${g.title}", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("Cancelar", null)
+                        .show()
+                }
+            }
+            padLayer.addView(btnCartSlot1, FrameLayout.LayoutParams(150, 56, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 24 })
+        } else if (consoleTag.equals("DS", true) || consoleTag.equals("NDS", true)) {
             val btnSlot2 = Button(this).apply {
                 text = "SLOT-2"
                 textSize = 11f
