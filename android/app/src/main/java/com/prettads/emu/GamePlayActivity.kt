@@ -690,6 +690,25 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("ZL", 12, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 108 } })
+        if (consoleTag.equals("3DS", true) || romUriStr == "BIOS_BOOT_3DS") {
+            val btnHome3ds = Button(this).apply {
+                text = "HOME"
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#CC1F6FEB"))
+                setPadding(12, 4, 12, 4)
+                setOnClickListener {
+                    PrettaCoreBridge.nativeLoadGame(
+                        "${applicationInfo.nativeLibraryDir}/libcitra_libretro_android.so",
+                        "BIOS_BOOT_3DS",
+                        File(filesDir, "system").absolutePath,
+                        filesDir.absolutePath
+                    )
+                    Toast.makeText(this@GamePlayActivity, "Volviendo al Menu HOME 3DS...", Toast.LENGTH_SHORT).show()
+                }
+            }
+            padLayer.addView(btnHome3ds, FrameLayout.LayoutParams(120, 56, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 24 })
+        }
         padLayer.addView(realPadBtn("ZR", 13, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 182 } })
 
         val dpadBox = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(270, 270, Gravity.BOTTOM or Gravity.START).apply { leftMargin = 28; bottomMargin = 26 }; makeDraggable(this, "dpad") }

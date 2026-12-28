@@ -1152,6 +1152,42 @@ int main(int argc, char* argv[]) {
         if (ImGui::Button("Dashboard Web :8080")) g_suite.StartWebDashboard(8080);
         ImGui::SameLine();
         if (ImGui::Button("JoyBus Dolphin")) g_suite.ConnectJoyBusGameCube("127.0.0.1", 49420);
+        if (ImGui::Button("Instalar .CIAs en NAND 3DS")) {
+            state.currentConsole = ConsoleType::N3DS;
+            std::string citraCore = GetCorePathForConsole(state);
+            int installed = 0;
+            if (fs::exists(citraCore) && fs::exists(state.romFolder)) {
+                for (const auto& entry : fs::directory_iterator(state.romFolder)) {
+                    std::string ext = entry.path().extension().string();
+                    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+                    if (ext == ".cia") {
+                        std::string err;
+                        if (state.core.LoadGame(citraCore, entry.path().string(), state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
+                            state.core.Unload();
+                            installed++;
+                        }
+                    }
+                }
+            }
+            g_suite.statusLog = "CIAs instalados en NAND 3DS: " + std::to_string(installed);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Abrir Menu HOME 3DS")) {
+            state.currentConsole = ConsoleType::N3DS;
+            state.layout = LayoutMode::Vertical;
+            std::string hmApp = g_suite.Find3dsHomeMenuApp(state.homeDir);
+            std::string citraCore = GetCorePathForConsole(state);
+            if (!hmApp.empty() && fs::exists(citraCore)) {
+                std::string err;
+                if (state.core.LoadGame(citraCore, hmApp, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
+                    g_suite.statusLog = "Menu HOME 3DS activo (multi-CIA listo)";
+                } else {
+                    g_suite.statusLog = "Error HOME 3DS: " + err;
+                }
+            } else {
+                g_suite.statusLog = "Instala primero los .CIA del sistema en ~/PrettaDS/roms";
+            }
+        }
         if (ImGui::Button("Exportar .pretta")) g_suite.ExportPortablePretta(state.homeDir, state.selectedRom);
         ImGui::SameLine();
         if (ImGui::Button(g_suite.tasRecording ? "Guardar TAS .ptas" : "Grabar TAS")) {

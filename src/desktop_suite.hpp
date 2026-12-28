@@ -158,6 +158,24 @@ struct DesktopSuite {
         return true;
     }
 
+
+    std::string Find3dsHomeMenuApp(const std::string& homeDir) {
+        fs::path nandDir = fs::path(homeDir) / "PrettaDS" / "saves" / "Citra" / "nand" / "0000000000000000" / "title" / "00040030";
+        if (!fs::exists(nandDir)) return "";
+        for (const auto& tid : fs::directory_iterator(nandDir)) {
+            fs::path cdir = tid.path() / "content";
+            if (!fs::exists(cdir)) continue;
+            std::string best;
+            for (const auto& f : fs::directory_iterator(cdir)) {
+                std::string ext = f.path().extension().string();
+                std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+                if (ext == ".app" && f.path().string() > best) best = f.path().string();
+            }
+            if (!best.empty()) return best;
+        }
+        return "";
+    }
+
     void ExportTasPtas(const std::string& homeDir, const std::string& romName) {
         fs::path outDir = fs::path(homeDir) / "PrettaDS" / "tas";
         fs::create_directories(outDir);
