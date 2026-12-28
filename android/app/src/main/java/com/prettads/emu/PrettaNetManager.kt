@@ -200,7 +200,6 @@ object PrettaNetManager {
                         var lastSend = 0L
                         while (running.get()) {
                             val now = System.currentTimeMillis()
-cat << 'EOF' >> ~/PrettaDS/android/app/src/main/java/com/prettads/emu/PrettaNetManager.kt
                             if (now - lastSend >= minIntervalMs) {
                                 val hello = "PRETTA3|${cfg.role.name}|${romHash.take(16)}".toByteArray()
                                 val dst = InetAddress.getByName(if (cfg.role == NetRole.HOST) "255.255.255.255" else cfg.hostIp)
