@@ -716,7 +716,7 @@ static bool cb_environment(unsigned cmd, void* data) {
 }
 
 static void cb_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
-    if (!data || width == 0 || height == 0) return;
+    if (!data || width == 0 || height == 0 || width > 4096 || height > 4096) return;
     if (data == (const void*)(intptr_t)-1) {
         if (g_hwRenderOk && !g_skipVideo && ensureHwFboSize((int)width, (int)height)) {
             glBindFramebuffer(GL_FRAMEBUFFER, g_hwFbo);

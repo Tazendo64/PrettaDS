@@ -40,7 +40,8 @@ class GamePlayActivity : AppCompatActivity() {
     private var touchVisible = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onCreate(savedInstanceState)
+        PrettaCrashGuard.install(this); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val bootLog = File(filesDir, "last_boot.log")
         bootLog.writeText("START title=${intent.getStringExtra("rom_title")} tag=${intent.getStringExtra("rom_tag")} uri=${intent.getStringExtra("rom_uri")}\n")
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
