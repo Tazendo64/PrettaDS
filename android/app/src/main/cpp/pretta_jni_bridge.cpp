@@ -1081,7 +1081,7 @@ static jboolean nativeLoadGameRecover(const std::string& corePath, const std::st
         if (g_coreMtxHeld) { g_coreMtx.unlock(); g_coreMtxHeld = false; }
         g_gameLoaded = false;
         g_lastError = "El nucleo fallo al cargar (BIOS/ROM incompatible; senal " + std::to_string(g_lastSignal.load()) + "); la app sigue abierta"; g_coreInited = false;
-        if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; dlclose(g_coreHandle); g_coreHandle = nullptr; }
+        if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; /* dlclose omitido para evitar SIGSEGV en Android */ g_coreHandle = nullptr; }
         if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
         __android_log_print(ANDROID_LOG_ERROR, "PrettaCore", "%s (sig=%d)", g_lastError.c_str(), g_lastSignal.load());
     }
@@ -1142,7 +1142,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
     g_gameLoaded = false;
     if (g_coreHandle && g_coreInited && p_retro_deinit) { p_retro_deinit(); }
     g_coreInited = false;
-    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; /* dlclose omitido para evitar SIGSEGV en Android */ g_coreHandle = nullptr; }
     p_retro_init = nullptr; p_retro_deinit = nullptr;
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
@@ -1620,7 +1620,7 @@ static void nativeStepFrameImpl() {
             g_consoleMode = "GBA";
             if (p_retro_unload_game) p_retro_unload_game();
             if (p_retro_deinit) p_retro_deinit();
-            dlclose(g_coreHandle);
+            /* dlclose omitido para evitar SIGSEGV en Android */
             g_coreHandle = dlopen(g_mgbaCorePath.c_str(), RTLD_LAZY);
             if (g_coreHandle) {
                 p_retro_init = (void(*)())dlsym(g_coreHandle, "retro_init");
@@ -1751,7 +1751,7 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEn
     CoreLock coreLk;
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
     if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
-    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (g_coreInited && p_retro_deinit) p_retro_deinit(); g_coreInited = false; dlclose(g_coreHandle); g_coreHandle = nullptr; }
+    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (g_coreInited && p_retro_deinit) p_retro_deinit(); g_coreInited = false; /* dlclose omitido para evitar SIGSEGV en Android */ g_coreHandle = nullptr; }
     p_retro_init = nullptr; p_retro_deinit = nullptr; p_retro_load_game = nullptr;
     p_retro_load_game_special = nullptr; p_retro_unload_game = nullptr; p_retro_run = nullptr;
     p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
