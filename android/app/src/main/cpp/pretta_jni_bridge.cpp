@@ -623,9 +623,9 @@ static bool cb_environment(unsigned cmd, void* data) {
 
             // --- Citra (3DS) ---
             if (k == "citra_use_cpu_jit") { var->value = "enabled"; return true; } // avoid W^X/JIT issues on Android
-            if (k == "citra_use_hw_renderer") { var->value = "disabled"; return true; }
+            if (k == "citra_use_hw_renderer") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_shader_jit") { var->value = "enabled"; return true; }
-            if (k == "citra_use_hw_shaders") { var->value = "disabled"; return true; }
+            if (k == "citra_use_hw_shaders") { var->value = g_hwRenderOk ? "enabled" : "disabled"; return true; }
             if (k == "citra_use_acc_geo_shaders") { var->value = "disabled"; return true; }
             if (k == "citra_use_acc_mul") { var->value = "enabled"; return true; }
             if (k == "citra_use_disk_shader_cache") { var->value = "enabled"; return true; }
@@ -1385,7 +1385,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
                     closedir(dn);
                 }
             }
-            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app", "/home_eur.cia", "/sdmc/boot.3dsx"};
+            const char* cands[] = {"/sysdata/3ds_homemenu.cxi", "/sysdata/3ds_homemenu.app", "/3ds_homemenu.cxi", "/3ds_homemenu.app", "/sdmc/boot.3dsx", "/home_eur.cia"};
             if (hm.empty()) for (const std::string& base : bases) {
                 for (const char* r : cands) { if (fileExists(base + r)) { hm = base + r; break; } }
                 if (!hm.empty()) break;
