@@ -1396,7 +1396,27 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
             bool ready = isDsi
                 ? (fileExists(g_sysDir + "/dsi_bios7.bin") && fileExists(g_sysDir + "/dsi_bios9.bin") && fileExists(g_sysDir + "/dsi_firmware.bin") && fileExists(g_sysDir + "/dsi_nand.bin"))
                 : (fileExists(g_sysDir + "/bios7.bin") && fileExists(g_sysDir + "/bios9.bin") && fileExists(g_sysDir + "/firmware.bin"));
-            if (ready) {
+            if (ready && !isDsi && !g_gbaSlotPath.empty() && p_retro_load_game_special && g_haveSubsys) {
+                std::vector<uint8_t> gbaBuf;
+                if (readFileBytes(g_gbaSlotPath, gbaBuf, 64L * 1024L * 1024L)) {
+                    unsigned useGid = g_subGbaNoSavOk ? g_subGbaNoSavId : g_subGbaId;
+                    unsigned useCnt = g_subGbaNoSavOk ? g_subGbaNoSavRoms : g_subGbaRoms;
+                    if (useCnt < 2) useCnt = 2;
+                    if (useCnt > 3) useCnt = 3;
+                    std::string gbaSavPath = g_saveDir + "/_slot2_gba.sav";
+                    std::vector<uint8_t> gbaSavBuf(128 * 1024, 0xFF);
+                    readFileBytes(gbaSavPath, gbaSavBuf, 1024 * 1024);
+                    retro_game_info infos3[3]{};
+                    infos3[1].path = g_gbaSlotPath.c_str();
+                    infos3[1].data = gbaBuf.data();
+                    infos3[1].size = gbaBuf.size();
+                    infos3[2].path = gbaSavPath.c_str();
+                    infos3[2].data = gbaSavBuf.data();
+                    infos3[2].size = gbaSavBuf.size();
+                    ok = p_retro_load_game_special(useGid, infos3, useCnt);
+                }
+            }
+            if (!ok && ready) {
                 ok = p_retro_load_game(nullptr);
             }
             if (!ok) {
@@ -1840,6 +1860,56 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_prettads_emu_PrettaCoreBridge_nativeSetCpuClockPercent(JNIEnv*, jobject, jint pct) {
     g_cpuClockPercent = (pct < 50) ? 50 : ((pct > 150) ? 150 : (int)pct);
     g_varsDirty = true;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeInstall3dsCia(
+        JNIEnv* env, jobject, jstring jCorePath, jstring jCiaPath, jstring jSysDir, jstring jSaveDir) {
+    if (!jCorePath || !jCiaPath || !jSysDir || !jSaveDir) return JNI_FALSE;
+    const char* cCore = env->GetStringUTFChars(jCorePath, nullptr);
+    const char* cCia  = env->GetStringUTFChars(jCiaPath, nullptr);
+    const char* cSys  = env->GetStringUTFChars(jSysDir, nullptr);
+    const char* cSave = env->GetStringUTFChars(jSaveDir, nullptr);
+    std::string corePath = cCore ? cCore : "";
+    std::string ciaPath  = cCia  ? cCia  : "";
+    g_sysDir  = cSys  ? cSys  : "";
+    g_saveDir = cSave ? cSave : "";
+    if (cCore) env->ReleaseStringUTFChars(jCorePath, cCore);
+    if (cCia)  env->ReleaseStringUTFChars(jCiaPath, cCia);
+    if (cSys)  env->ReleaseStringUTFChars(jSysDir, cSys);
+    if (cSave) env->ReleaseStringUTFChars(jSaveDir, cSave);
+
+    if (corePath.empty() || ciaPath.empty()) return JNI_FALSE;
+    g_consoleMode = "3DS";
+    g_bootBiosOnly = false;
+    CoreLock coreLk;
+    loadShimGlobal();
+    void* h = dlopen(corePath.c_str(), RTLD_LAZY);
+    if (!h) return JNI_FALSE;
+    auto fnInit = (void(*)())dlsym(h, "retro_init");
+    auto fnEnv  = (void(*)(bool(*)(unsigned,void*)))dlsym(h, "retro_set_environment");
+    auto fnLoad = (bool(*)(const struct retro_game_info*))dlsym(h, "retro_load_game");
+    auto fnUnld = (void(*)())dlsym(h, "retro_unload_game");
+    auto fnDein = (void(*)())dlsym(h, "retro_deinit");
+    if (!fnInit || !fnLoad) return JNI_FALSE;
+
+    mkdir((g_saveDir + "/Citra").c_str(), 0777);
+    mkdir((g_saveDir + "/Citra/nand").c_str(), 0777);
+    mkdir((g_saveDir + "/Citra/sdmc").c_str(), 0777);
+    sync3dsSystemFiles();
+
+    if (fnEnv) fnEnv(cb_environment);
+    fnInit();
+    retro_game_info gi{ciaPath.c_str(), nullptr, 0, nullptr};
+    bool ok = fnLoad(&gi);
+    if (ok && fnUnld) fnUnld();
+    if (fnDein) fnDein();
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_prettads_emu_PrettaCoreBridge_nativeGetSlot2GbaPath(JNIEnv* env, jobject) {
+    return env->NewStringUTF(g_slot2GbaPath.c_str());
 }
 
 extern "C" JNIEXPORT void JNICALL

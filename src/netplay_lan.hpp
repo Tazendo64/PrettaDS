@@ -14,6 +14,7 @@ enum class NetMode { Offline, HostLAN, ClientLAN, OnlineRoom };
 
 struct NetPacket {
     uint32_t magic = 0x4D454D34;
+    uint8_t type = 0;
     uint8_t playerSlot = 0;
     uint32_t frame = 0;
     uint32_t inputs = 0;

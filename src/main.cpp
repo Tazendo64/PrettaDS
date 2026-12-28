@@ -1,4 +1,3 @@
-#include "pretta_desktop_core.hpp"
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include "imgui.h"
@@ -495,7 +494,12 @@ int main(int argc, char* argv[]) {
         if (state.showMenu) {
             ImGui::SetNextWindowPos(ImVec2(10, 35), ImGuiCond_FirstUseEver);
             ImGui::SetNextWindowSize(ImVec2(340, 480), ImGuiCond_FirstUseEver);
-            ImGui::Begin("Panel PrettaDS", &state.showMenu);
+            ImGuiIO& ioPos = ImGui::GetIO();
+        ImGui::SetNextWindowPos(ImVec2(180, 60), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(620, 680), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2(220, 70), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(640, 700), ImGuiCond_Once);
+        ImGui::Begin("Panel PrettaDS", &state.showMenu);
             {
                 ImVec2 pPos = ImGui::GetCursorScreenPos();
                 DrawPrettaMascotBadge(ImGui::GetWindowDrawList(), ImVec2(pPos.x + 24.0f, pPos.y + 24.0f), 1.05f);
@@ -516,6 +520,41 @@ int main(int argc, char* argv[]) {
             if (ImGui::Button("Resetear (R)", ImVec2(-1, 30))) {
                 state.core.Reset();
                 state.statusMsg = "Consola reseteada.";
+            }
+            if (ImGui::Button("BIOS DS (Firmware)", ImVec2(155, 30))) {
+                state.dsiMode = false;
+                state.currentConsole = ConsoleType::DS;
+                state.layout = LayoutMode::Vertical;
+                state.statusMsg = state.core.BootBiosMenu(false)
+                    ? "Menu BIOS Nintendo DS activo."
+                    : "Error: revisa bios7.bin / bios9.bin / firmware.bin";
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("BIOS DSi (NAND)", ImVec2(145, 30))) {
+                state.dsiMode = true;
+                state.currentConsole = ConsoleType::DSi;
+                state.layout = LayoutMode::Vertical;
+                state.statusMsg = state.core.BootBiosMenu(true)
+                    ? "Menu BIOS Nintendo DSi activo."
+                    : "Error: revisa dsi_bios7/9 y dsi_nand.bin";
+            }
+            if (ImGui::Button("BIOS GBA (Intro)", ImVec2(155, 30))) {
+                state.dsiMode = false;
+                state.currentConsole = ConsoleType::GBA;
+                state.layout = LayoutMode::SingleTop;
+                state.statusMsg = state.core.BootGbaBios()
+                    ? "BIOS Game Boy Advance iniciada."
+                    : "Error: revisa gba_bios.bin o nucleo mGBA";
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("HOME 3DS (Menu)", ImVec2(145, 30))) {
+                state.dsiMode = false;
+                state.currentConsole = ConsoleType::N3DS;
+                state.layout = LayoutMode::Vertical;
+                std::string err3ds;
+                state.statusMsg = state.core.Boot3dsHome(err3ds)
+                    ? "Menu HOME Nintendo 3DS activo."
+                    : err3ds;
             }
 
             if (state.core.gameRunning) {
@@ -545,7 +584,7 @@ int main(int argc, char* argv[]) {
             if (state.currentConsole == ConsoleType::DS || state.currentConsole == ConsoleType::DSi) {
                 ImGui::Separator();
                 ImGui::InputText("DNS", state.customDns, sizeof(state.customDns));
-                if (ImGui::Checkbox("Forzar modo DSi", &state.dsiMode)) {
+                if (ImGui::Checkbox("Forzar modo DSi", &state.dsiMode)) { LibretroCore::useDsiMode = state.dsiMode;
                     state.currentConsole = state.dsiMode ? ConsoleType::DSi : ConsoleType::DS;
                 }
             }
@@ -863,9 +902,10 @@ int main(int argc, char* argv[]) {
                     Uint64 t0 = SDL_GetPerformanceCounter();
                     std::string res = state.srv.HttpGet(state.onlineServer, 8080, "/api/crossplay/test4");
                     double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
-                    bool cGba = fs::exists(state.coreFolder + "/mgba_libretro_android.so");
-                    bool cDs  = fs::exists(state.coreFolder + "/melondsds_libretro_android.so");
-                    bool c3ds = fs::exists(state.coreFolder + "/citra_libretro_android.so");
+                    std::string cDir = "/data/data/com.termux/files/home/PrettaDS/cores";
+                    bool cGba = fs::exists(cDir + "/libmgba_libretro_android.so") || fs::exists(cDir + "/mgba_libretro_android.so");
+                    bool cDs  = fs::exists(cDir + "/libmelondsds_libretro_android.so") || fs::exists(cDir + "/melondsds_libretro_android.so");
+                    bool c3ds = fs::exists(cDir + "/libcitra_libretro_android.so") || fs::exists(cDir + "/citra_libretro_android.so") || fs::exists(cDir + "/libazahar_libretro_android.so");
                     if (!res.empty() && cGba && cDs && c3ds) {
                         char buf[160];
                         std::snprintf(buf, sizeof(buf), "ENLACE 4 CONSOLAS OK (%.1f ms) | GBA+DS+DSi+3DS Activos", ms);
@@ -901,6 +941,37 @@ int main(int argc, char* argv[]) {
                     }
                     ImGui::EndCombo();
                 }
+        if (ImGui::Button("Vincular y Arrancar Dual-Slot (BIOS/DS + GBA)", {-1, 32})) {
+            state.dsiMode = false;
+            LibretroCore::useDsiMode = false;
+            state.currentConsole = ConsoleType::DS;
+            state.layout = LayoutMode::Vertical;
+            std::string dsTarget = (state.selectedRom.ends_with(".nds")) ? (state.romFolder + "/" + state.selectedRom) : "";
+            if (state.core.LoadGameSpecial(dsTarget, LibretroCore::slot2GbaPath)) {
+                state.statusMsg = LibretroCore::slot2GbaPath.empty() ? "BIOS DS iniciada sin Slot-2" : "Dual-Slot activo con GBA vinculado";
+            } else {
+                state.statusMsg = "Error al iniciar Dual-Slot (revisa BIOS DS)";
+            }
+        }
+        if (ImGui::Button("Ejecutar Cartucho GBA (Intro BIOS + Juego)", {-1, 32})) {
+            if (LibretroCore::slot2GbaPath.empty()) {
+                state.statusMsg = "Selecciona primero un cartucho GBA arriba.";
+            } else {
+                state.dsiMode = false;
+                state.currentConsole = ConsoleType::GBA;
+                state.layout = LayoutMode::SingleTop;
+                state.statusMsg = state.core.LaunchGbaNative(LibretroCore::slot2GbaPath)
+                    ? "Iniciando GBA con gba_bios.bin..."
+                    : "Error al iniciar nucleo mGBA.";
+            }
+        }
+        if (ImGui::Button("Hot-Swap Cartucho GBA en caliente (Slot-2)", {-1, 32})) {
+            if (state.core.HotSwapSlot2Gba(LibretroCore::slot2GbaPath)) {
+                state.statusMsg = "Hot-Swap Slot-2 completado";
+            } else {
+                state.statusMsg = "Error en Hot-Swap Slot-2";
+            }
+        }
                 ImGui::Separator();
                 ImGui::Text("Migracion y Transferencia por Red Wi-Fi:");
                 if (ImGui::Button("Enviar ROM por Wi-Fi", {155, 30})) {
@@ -994,7 +1065,43 @@ int main(int argc, char* argv[]) {
                 }
                 ImGui::TextDisabled("Token: %s", state.lan.sessionToken.empty() ? "(sin sesion)" : state.lan.sessionToken.c_str());
             }
-            if (ImGui::Button("Actualizar lista de ROMs", ImVec2(-1, 32))) RefreshRoms(state);
+                    ImGui::Separator();
+        ImGui::Text("Gestor de BIOS (GBA / DS / DSi):");
+        static std::string biosScanMsg = "Listo para importar desde /sdcard o Download";
+        if (ImGui::Button("Importar BIOS automaticamente (/sdcard -> system)", {-1, 30})) {
+            std::string sysDir = state.homeDir + "/PrettaDS/system";
+            fs::create_directories(sysDir);
+            std::vector<std::string> searchDirs = {
+                "/storage/emulated/0/Download",
+                "/storage/emulated/0/PrettaDS/system",
+                "/storage/emulated/0/PrettaDS/bios",
+                "/storage/emulated/0/RetroArch/system",
+                "/storage/emulated/0/melonDS"
+            };
+            std::vector<std::string> wanted = {
+                "gba_bios.bin", "bios7.bin", "bios9.bin", "firmware.bin",
+                "dsi_bios7.bin", "dsi_bios9.bin", "dsi_firmware.bin", "dsi_nand.bin"
+            };
+            int copied = 0;
+            for (const auto& d : searchDirs) {
+                if (!fs::exists(d)) continue;
+                for (const auto& name : wanted) {
+                    fs::path src = fs::path(d) / name;
+                    fs::path dst = fs::path(sysDir) / name;
+                    if (fs::exists(src) && !fs::exists(dst)) {
+                        std::error_code ec;
+                        fs::copy_file(src, dst, fs::copy_options::overwrite_existing, ec);
+                        if (!ec) copied++;
+                    }
+                }
+            }
+            std::string sysPath = state.homeDir + "/PrettaDS/system/";
+            bool dsOk = fs::exists(sysPath + "bios7.bin") && fs::exists(sysPath + "bios9.bin") && fs::exists(sysPath + "firmware.bin");
+            bool dsiOk = fs::exists(sysPath + "dsi_bios7.bin") && fs::exists(sysPath + "dsi_bios9.bin") && fs::exists(sysPath + "dsi_firmware.bin") && fs::exists(sysPath + "dsi_nand.bin");
+            biosScanMsg = "Copiadas: " + std::to_string(copied) + " | DS BIOS: " + (dsOk ? "OK" : "Falta") + " | DSi BIOS: " + (dsiOk ? "OK" : "Falta");
+        }
+        ImGui::TextWrapped("%s", biosScanMsg.c_str());
+        if (ImGui::Button("Actualizar lista de ROMs", ImVec2(-1, 32))) RefreshRoms(state);
     state.tier.DetectHardware();
     state.tier.ApplyTierProfile(state.targetFps, state.hw.internalScale, state.vis.shaderIdx,
         state.mp.customTexturesEnabled, state.hw.rewindEnabled, state.hw.maxRewindFrames,

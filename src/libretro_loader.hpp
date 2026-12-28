@@ -37,6 +37,8 @@ public:
     void Reset() { if (handle && gameRunning) { auto fn = (void(*)())dlsym(handle, "retro_reset"); if (fn) fn(); } }
     std::string currentRomStem;
     std::vector<uint8_t> romBuffer;
+    std::vector<uint8_t> gbaRomBuffer;
+    std::string currentDsRomPath;
     std::recursive_mutex coreMtx;
     std::atomic<bool> transitioning{false};
     
@@ -53,6 +55,7 @@ public:
     static inline std::string g_regionStr;
     static inline std::string dsProtocol;
     static inline bool useDsiMode = false;
+    static inline bool bootIntoBiosMenu = false;
     static inline std::string n3dsNetwork;
     static inline std::string gbaProtocol;
     static inline bool shutdownRevival = false;
@@ -105,9 +108,19 @@ public:
             case 3: // RETRO_ENVIRONMENT_GET_CAN_DUPE
                 *(bool*)data = true;
                 return true;
-            case 9: // RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY
-                *(const char**)data = systemDir.c_str();
+            case 52: // RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION
+                *(unsigned*)data = 2;
                 return true;
+            case 53: // RETRO_ENVIRONMENT_SET_CORE_OPTIONS
+            case 65: // RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2
+            case 67: // RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY
+                return true;
+            case 9: // RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY
+            {
+                static std::string absSystemDir = "/data/data/com.termux/files/home/PrettaDS/system";
+                *(const char**)data = absSystemDir.c_str();
+                return true;
+            }
             case 10: // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
                 pixelFormat = *(unsigned*)data;
                 return true;
@@ -124,15 +137,47 @@ public:
                 struct retro_variable* var = (struct retro_variable*)data;
         if (var && var->key) {
             std::string k(var->key);
+            if (k == "melonds_boot_mode") { var->value = bootIntoBiosMenu ? "native" : "direct"; return true; }
+            if (k == "melonds_sysfile_mode") { var->value = "native"; return true; }
+            if (k == "melonds_render_mode") { var->value = "software"; return true; }
+            if (k == "citra_use_gles") { var->value = "enabled"; return true; }
             if (k == "citra_cpu_jit" || k == "citra_use_hw_shaders" || k == "citra_use_shader_jit" || k == "citra_is_new_3ds" || k == "citra_use_virtual_sd" || k == "citra_skip_slow_draw") { var->value = "enabled"; return true; }
             if (k == "citra_use_acc_mul") { var->value = "disabled"; return true; }
             if (k == "melonds_jit_enable" || k == "melonds_jit_fastmem" || k == "melonds_jit_branch_optimisations" || k == "melonds_jit_literal_optimisations") { var->value = "enabled"; return true; }
             if (k == "melonds_net_mode") { var->value = "slirp"; return true; }
+            if (k == "melonds_console_mode") {
+                var->value = useDsiMode ? "dsi" : "ds";
+                return true;
+            }
+            if (k == "melonds_boot_directly") {
+                var->value = bootIntoBiosMenu ? "disabled" : "enabled";
+                return true;
+            }
+            if (k == "mgba_use_bios") { var->value = "ON"; return true; }
+            if (k == "mgba_skip_bios") { var->value = "ON"; return true; }
+            if (k == "melonds_firmware_nds_path") {
+                if (fs::exists("/data/data/com.termux/files/home/PrettaDS/system/firmware.bin")) {
+                    var->value = "firmware.bin";
+                    return true;
+                }
+            }
+            if (k == "melonds_firmware_dsi_path") {
+                if (fs::exists("/data/data/com.termux/files/home/PrettaDS/system/dsi_firmware.bin")) {
+                    var->value = "dsi_firmware.bin";
+                    return true;
+                }
+            }
+            if (k == "melonds_dsi_nand_path") {
+                static std::string nandFullPath = "/data/data/com.termux/files/home/PrettaDS/system/dsi_nand.bin";
+                if (fs::exists(nandFullPath)) { var->value = "dsi_nand.bin"; return true; }
+            }
             if (k == "mgba_interframe_blending") { var->value = "smart"; return true; }
             if (k == "mgba_audio_low_pass_filter") { var->value = "enabled"; return true; }
         }
-                if (std::string(var->key) == "melonds_use_hle_bios") var->value = "enabled";
-                else if (std::string(var->key) == "mgba_use_bios") var->value = "OFF";
+                if (std::string(var->key) == "melonds_console_mode") { var->value = useDsiMode ? "dsi" : "ds"; return true; }
+                
+                if (std::string(var->key) == "melonds_use_hle_bios") { var->value = "disabled"; return true; }
+                else if (std::string(var->key) == "mgba_use_bios") var->value = "ON";
                 else return false;
                 return true;
             }
@@ -163,7 +208,8 @@ public:
                     dstRow[x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
                 }
             } else {
-                memcpy(dstRow, srcRow, width * 4);
+                const uint32_t* src32 = (const uint32_t*)srcRow;
+            for (unsigned x = 0; x < width; ++x) dstRow[x] = src32[x] | 0xFF000000u;
             }
         }
 
@@ -278,6 +324,19 @@ public:
         if (retro_set_input_poll) retro_set_input_poll(InputPollCallback);
         if (retro_set_input_state) retro_set_input_state(InputStateCallback);
         
+        if (!romPath.empty()) {
+            std::string extLow = fs::path(romPath).extension().string();
+            for (auto& ch : extLow) ch = std::tolower(static_cast<unsigned char>(ch));
+            if (extLow == ".dsi") {
+                useDsiMode = true;
+            } else if (extLow == ".nds") {
+                std::ifstream hdr(romPath, std::ios::binary);
+                uint8_t unitcode = 0;
+                if (hdr.is_open() && hdr.seekg(0x12, std::ios::beg) && hdr.read(reinterpret_cast<char*>(&unitcode), 1)) {
+                    if (unitcode == 0x02 || unitcode == 0x03) useDsiMode = true;
+                }
+            }
+        }
         retro_init();
         if (!romPath.empty()) {
             std::string ext = fs::path(romPath).extension().string();
@@ -312,27 +371,244 @@ public:
     }
 
     bool LoadGameSpecial(const std::string& dsRom, const std::string& gbaRom) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        Unload();
+
+        currentDsRomPath = dsRom;
         slot2GbaPath = gbaRom;
-        slot2SavPath = saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav";
-        
+        slot2SavPath = gbaRom.empty() ? "" : (saveDir + "/" + fs::path(gbaRom).stem().string() + ".sav");
+        useDsiMode = false;
+
         std::string err;
-        std::string corePath = coresDir + "/melonDS_libretro.so";
-        if (!fs::exists(corePath)) corePath = "melonDS_libretro.so";
-        
-        if (!LoadCoreAndRom(corePath, dsRom, err)) return false;
-        
-        if (retro_load_game_special) {
-            std::ifstream file(dsRom, std::ios::binary | std::ios::ate);
-            if (file.is_open()) {
-                std::streamsize size = file.tellg();
-                romBuffer.resize(size);
-                file.seekg(0, std::ios::beg);
-                file.read(reinterpret_cast<char*>(romBuffer.data()), size);
-            }
-            retro_game_info info[2] = { {dsRom.c_str(), romBuffer.data(), romBuffer.size(), nullptr}, {gbaRom.c_str(), nullptr, 0, nullptr} };
-            return retro_load_game_special(0x2, info, 2);
+        std::vector<std::string> candidates = {
+            coresDir + "/libmelondsds_libretro_android.so",
+            coresDir + "/melondsds_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/melonds_src/build_termux/src/libretro/melondsds_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/libmelondsds_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/melondsds_libretro_android.so"
+        };
+        std::string corePath;
+        for (const auto& c : candidates) {
+            if (fs::exists(c)) { corePath = c; break; }
         }
-        return true;
+        if (corePath.empty()) {
+            std::cerr << "[PrettaDS] Core melonDS DS no encontrado en " << coresDir << std::endl;
+            return false;
+        }
+
+        if (gbaRom.empty()) {
+            return LoadCoreAndRom(corePath, dsRom, err);
+        }
+
+        if (!LoadCoreAndRom(corePath, "", err)) {
+            std::cerr << "[PrettaDS] LoadCoreAndRom err: " << err << std::endl;
+            return false;
+        }
+
+        bootIntoBiosMenu = dsRom.empty();
+        if (retro_load_game_special) {
+            romBuffer.clear();
+            gbaRomBuffer.clear();
+
+            if (!dsRom.empty()) {
+                std::ifstream file(dsRom, std::ios::binary | std::ios::ate);
+                if (file.is_open()) {
+                    std::streamsize size = file.tellg();
+                    if (size > 0) {
+                        romBuffer.resize(size);
+                        file.seekg(0, std::ios::beg);
+                        file.read(reinterpret_cast<char*>(romBuffer.data()), size);
+                    }
+                }
+            }
+
+            std::ifstream gfile(gbaRom, std::ios::binary | std::ios::ate);
+            if (gfile.is_open()) {
+                std::streamsize gsize = gfile.tellg();
+                if (gsize > 0) {
+                    gbaRomBuffer.resize(gsize);
+                    gfile.seekg(0, std::ios::beg);
+                    gfile.read(reinterpret_cast<char*>(gbaRomBuffer.data()), gsize);
+                }
+            }
+
+            retro_game_info info[2] = {
+                { dsRom.empty() ? nullptr : dsRom.c_str(), romBuffer.empty() ? nullptr : romBuffer.data(), romBuffer.size(), nullptr },
+                { gbaRom.c_str(), gbaRomBuffer.empty() ? nullptr : gbaRomBuffer.data(), gbaRomBuffer.size(), nullptr }
+            };
+            bool ok = retro_load_game_special(2, info, 2);
+            if (ok) {
+                gameRunning = true;
+            } else {
+                Unload();
+            }
+            return ok;
+        }
+        return false;
+    }
+
+    bool BootBiosMenu(bool dsiMode) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        Unload();
+        currentDsRomPath.clear();
+        useDsiMode = dsiMode;
+        bootIntoBiosMenu = true;
+
+        std::string err;
+        std::vector<std::string> candidates = {
+            coresDir + "/libmelondsds_libretro_android.so",
+            coresDir + "/melondsds_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/melonds_src/build_termux/src/libretro/melondsds_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/libmelondsds_libretro_android.so"
+        };
+        std::string corePath;
+        for (const auto& c : candidates) {
+            if (fs::exists(c)) { corePath = c; break; }
+        }
+        if (corePath.empty()) return false;
+
+        if (!LoadCoreAndRom(corePath, "", err)) return false;
+        bool ok = retro_load_game ? retro_load_game(nullptr) : false;
+        if (ok) {
+            gameRunning = true;
+        } else {
+            Unload();
+        }
+        return ok;
+    }
+
+    bool BootGbaBios() {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        Unload();
+        useDsiMode = false;
+        bootIntoBiosMenu = false;
+        currentDsRomPath.clear();
+
+        std::string err;
+        std::vector<std::string> candidates = {
+            coresDir + "/libmgba_libretro_android.so",
+            coresDir + "/mgba_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/libmgba_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/mgba_libretro_android.so"
+        };
+        std::string corePath;
+        for (const auto& c : candidates) {
+            if (fs::exists(c)) { corePath = c; break; }
+        }
+        if (corePath.empty()) return false;
+
+        std::string dummyGba = "/data/data/com.termux/files/usr/tmp/prettads_bios.gba";
+        {
+            std::vector<uint8_t> hdr(0xC0, 0);
+            for (const char* rdir : { "/sdcard/GBA Games", "/data/data/com.termux/files/home/PrettaDS/roms" }) {
+                if (!fs::exists(rdir)) continue;
+                for (const auto& e : fs::directory_iterator(rdir)) {
+                    if (e.path().extension() == ".gba") {
+                        std::ifstream rf(e.path(), std::ios::binary);
+                        if (rf.is_open()) { rf.read(reinterpret_cast<char*>(hdr.data()), 0xC0); break; }
+                    }
+                }
+                if (hdr[0xB2] == 0x96) break;
+            }
+            // Instruccion ARM de salto infinito al inicio
+            hdr[0] = 0xFE; hdr[1] = 0xFF; hdr[2] = 0xFF; hdr[3] = 0xEA;
+            // Titulo y codigo de cartucho Homebrew
+            const char* title = "PRETTADSBIOS";
+            for (int i = 0; i < 12; ++i) hdr[0xA0 + i] = title[i];
+            hdr[0xB2] = 0x96; // Valor fijo requerido en cabecera GBA
+            // Calculo de checksum de cabecera (bytes 0xA0 a 0xBC)
+            uint8_t chk = 0;
+            for (int i = 0xA0; i <= 0xBC; ++i) chk -= hdr[i];
+            hdr[0xBD] = chk - 0x19;
+            std::ofstream out(dummyGba, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(hdr.data()), hdr.size());
+        }
+        return LoadCoreAndRom(corePath, dummyGba, err);
+    }
+
+    bool Boot3dsHome(std::string& outErr) {
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        Unload();
+        useDsiMode = false;
+        bootIntoBiosMenu = false;
+
+        std::vector<std::string> titleIds = { "00008f02", "00009802", "00008202" }; // USA, EUR, JPN
+        std::string homeApp;
+        for (const auto& tid : titleIds) {
+            fs::path dir = "/data/data/com.termux/files/home/PrettaDS/system/Citra/nand/0000000000000000/title/00040030/" + tid + "/content";
+            if (fs::exists(dir)) {
+                for (const auto& entry : fs::directory_iterator(dir)) {
+                    if (entry.path().extension() == ".app") {
+                        homeApp = entry.path().string();
+                        break;
+                    }
+                }
+            }
+            if (!homeApp.empty()) break;
+        }
+        if (homeApp.empty()) {
+            std::vector<std::string> fallbacks = {
+                "/data/data/com.termux/files/home/PrettaDS/system/Citra/boot.3dsx",
+                "/sdcard/3ds-hbmenu-v2.4.4/boot.3dsx"
+            };
+            for (const auto& fb : fallbacks) {
+                if (fs::exists(fb)) { homeApp = fb; break; }
+            }
+        }
+        if (homeApp.empty()) {
+            outErr = "Falta NAND HOME 3DS en ~/PrettaDS/system/Citra/nand/0000000000000000/title/00040030/";
+            return false;
+        }
+
+        std::vector<std::string> candidates = {
+            coresDir + "/libcitra_libretro.so",
+            coresDir + "/citra_libretro.so",
+            coresDir + "/libazahar_libretro.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/libcitra_libretro.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/libazahar_libretro.so"
+#ifdef __ANDROID__
+            , coresDir + "/libcitra_libretro_android.so",
+            coresDir + "/libazahar_libretro_android.so"
+#endif
+        };
+        std::string corePath;
+        for (const auto& c : candidates) {
+            if (fs::exists(c)) { corePath = c; break; }
+        }
+        if (corePath.empty()) {
+            outErr = "3DS requiere APK Android o nucleo Linux/Termux (libazahar_libretro.so)";
+            return false;
+        }
+        currentDsRomPath = homeApp;
+        return LoadCoreAndRom(corePath, homeApp, outErr);
+    }
+
+    bool LaunchGbaNative(const std::string& gbaRom) {
+        if (gbaRom.empty() || !fs::exists(gbaRom)) return false;
+        std::lock_guard<std::recursive_mutex> lock(coreMtx);
+        Unload();
+        useDsiMode = false;
+        bootIntoBiosMenu = false;
+        currentDsRomPath = gbaRom;
+
+        std::string err;
+        std::vector<std::string> candidates = {
+            coresDir + "/libmgba_libretro_android.so",
+            coresDir + "/mgba_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/libmgba_libretro_android.so",
+            "/data/data/com.termux/files/home/PrettaDS/cores/mgba_libretro_android.so"
+        };
+        std::string corePath;
+        for (const auto& c : candidates) {
+            if (fs::exists(c)) { corePath = c; break; }
+        }
+        if (corePath.empty()) return false;
+        return LoadCoreAndRom(corePath, gbaRom, err);
+    }
+
+    bool HotSwapSlot2Gba(const std::string& newGbaRom) {
+        if (gameRunning) SaveSRAM();
+        return LoadGameSpecial(currentDsRomPath, newGbaRom);
     }
 
     void Unload() {

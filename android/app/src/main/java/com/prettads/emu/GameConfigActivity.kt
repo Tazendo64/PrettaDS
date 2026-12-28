@@ -192,6 +192,16 @@ class GameConfigActivity : AppCompatActivity() {
                             renderTab()
                         }.setNegativeButton("CANCELAR", null).show()
                 })
+                if (slot2Uri.isNotEmpty() && slot2Uri != "MEMORY_EXPANSION") {
+                    contentCol.addView(makeOptionItem("Iniciar Cartucho GBA (Intro BIOS + Juego)", slot2Label) {
+                        val intent = android.content.Intent(this, GamePlayActivity::class.java).apply {
+                            putExtra("rom_uri", slot2Uri)
+                            putExtra("rom_title", slot2Label)
+                            putExtra("console_tag", "GBA")
+                        }
+                        startActivity(intent)
+                    })
+                }
 
                 contentCol.addView(makeOptionItem("Fuente de microfono", micMode) {
                     val opts = arrayOf("Por defecto", "Ninguno", "Soplar (Ruido)", "Microfono del dispositivo")
