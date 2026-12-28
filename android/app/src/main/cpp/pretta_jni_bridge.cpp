@@ -1188,12 +1188,27 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         size_t sl = cp.find_last_of('/');
         if (sl != std::string::npos) g_mgbaCorePath = cp.substr(0, sl + 1) + "libmgba_libretro_android.so";
     }
-    destroyHwContext();
-    if (g_gameLoaded && p_retro_unload_game) { p_retro_unload_game(); }
+    // Limpieza ordenada en 1 solo paso: primero unload/deinit con contexto EGL vigente, luego destruir EGL
+    if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+        eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+    }
+    if (g_gameLoaded && p_retro_unload_game) {
+        p_retro_unload_game();
+    }
     g_gameLoaded = false;
-    if (g_coreHandle && g_coreInited && p_retro_deinit) { p_retro_deinit(); }
+    if (g_coreInited && p_retro_deinit) {
+        p_retro_deinit();
+    }
     g_coreInited = false;
-    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (p_retro_deinit) p_retro_deinit(); g_gameLoaded = false; /* dlclose omitido para evitar SIGSEGV en Android */ g_coreHandle = nullptr; }
+    g_coreHandle = nullptr;
+    destroyHwContext();
+    {
+        std::lock_guard<std::mutex> lk(g_vidMtx);
+        g_videoBuf.clear();
+        g_frameW = 0;
+        g_frameH = 0;
+        g_frameDirty = false;
+    }
     p_retro_init = nullptr; p_retro_deinit = nullptr;
     p_retro_load_game = nullptr; p_retro_load_game_special = nullptr;
     p_retro_unload_game = nullptr; p_retro_run = nullptr;
@@ -1297,6 +1312,7 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         copyPackFile(g_sysDir + "/ds_pack/bios9.bin", g_sysDir + "/bios9.bin");
         copyPackFile(g_sysDir + "/ds_pack/firmware.bin", g_sysDir + "/firmware.bin");
     }
+    installCoreCrashGuard();
     p_retro_init();
     g_coreInited = true;
             auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
@@ -1640,6 +1656,30 @@ static void nativeStepFrameRecover() {
     g_recoverActive = prevActive;
 }
 
+static thread_local sigjmp_buf t_coreJmpBuf;
+static thread_local volatile sig_atomic_t t_inCoreCall = 0;
+
+static void coreCrashSignalHandler(int sig) {
+    if (t_inCoreCall) {
+        t_inCoreCall = 0;
+        siglongjmp(t_coreJmpBuf, sig);
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void installCoreCrashGuard() {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    struct sigaction sa{};
+    sa.sa_handler = coreCrashSignalHandler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGABRT, &sa, nullptr);
+}
+
 static double g_lastStepTimeMs = 0.0;
 static double g_avgFps = 60.0;
 static int g_lowFpsStreak = 0;
@@ -1853,9 +1893,17 @@ JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeApplyCheat(J
 }
 JNIEXPORT void JNICALL Java_com_prettads_emu_PrettaCoreBridge_nativeUnload(JNIEnv*, jobject) {
     CoreLock coreLk;
+    bool wasLoaded = g_gameLoaded;
     g_gameLoaded = false; g_builtinFallback = false; slMuted = true; g_rewindRing.clear();
     if (auto reset = (void(*)())pretta_shim_sym("pretta_nfc_reset")) reset();
-    if (g_coreHandle) { if (g_gameLoaded && p_retro_unload_game) p_retro_unload_game(); if (g_coreInited && p_retro_deinit) p_retro_deinit(); g_coreInited = false; /* dlclose omitido para evitar SIGSEGV en Android */ g_coreHandle = nullptr; }
+    if (g_hwRenderOk && g_eglDisp != EGL_NO_DISPLAY && g_eglCtx != EGL_NO_CONTEXT && g_eglSurf != EGL_NO_SURFACE) {
+        eglMakeCurrent(g_eglDisp, g_eglSurf, g_eglSurf, g_eglCtx);
+    }
+    if (wasLoaded && p_retro_unload_game) p_retro_unload_game();
+    if (g_coreInited && p_retro_deinit) p_retro_deinit();
+    g_coreInited = false;
+    g_coreHandle = nullptr;
+    destroyHwContext();
     p_retro_init = nullptr; p_retro_deinit = nullptr; p_retro_load_game = nullptr;
     p_retro_load_game_special = nullptr; p_retro_unload_game = nullptr; p_retro_run = nullptr;
     p_retro_set_environment = nullptr; p_retro_set_video_refresh = nullptr;
