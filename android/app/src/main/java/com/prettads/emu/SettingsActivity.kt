@@ -670,4 +670,177 @@ class SettingsActivity : AppCompatActivity() {
             .setNegativeButton("Cerrar", null)
             .show()
     }
+
+    private fun makePixelArtFileIcon(type: Int): android.graphics.drawable.BitmapDrawable {
+        val bmp = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint().apply { isAntiAlias = false; style = android.graphics.Paint.Style.FILL }
+        when (type) {
+            0 -> {
+                p.color = android.graphics.Color.parseColor("#58A6FF")
+                c.drawRect(7f, 2f, 9f, 13f, p)
+                c.drawRect(5f, 4f, 11f, 6f, p)
+                c.drawRect(3f, 6f, 13f, 8f, p)
+            }
+            1 -> {
+                p.color = android.graphics.Color.parseColor("#3FB950")
+                c.drawRect(6f, 2f, 10f, 14f, p)
+                c.drawRect(2f, 6f, 14f, 10f, p)
+            }
+            2 -> {
+                p.color = android.graphics.Color.parseColor("#D29922")
+                c.drawRect(1f, 3f, 7f, 5f, p)
+                p.color = android.graphics.Color.parseColor("#F2CC60")
+                c.drawRect(1f, 5f, 15f, 13f, p)
+                p.color = android.graphics.Color.parseColor("#B07D16")
+                c.drawRect(1f, 12f, 15f, 14f, p)
+            }
+            else -> {
+                p.color = android.graphics.Color.parseColor("#C9D1D9")
+                c.drawRect(3f, 1f, 11f, 15f, p)
+                c.drawRect(11f, 3f, 13f, 15f, p)
+                p.color = android.graphics.Color.parseColor("#58A6FF")
+                c.drawRect(5f, 5f, 11f, 9f, p)
+                p.color = android.graphics.Color.parseColor("#8B949E")
+                c.drawRect(5f, 11f, 11f, 12f, p)
+            }
+        }
+        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, 48, 48, false)
+        return android.graphics.drawable.BitmapDrawable(resources, scaled)
+    }
+
+    private fun showImportSourceDialog(consoleTag: String, fallbackSafAction: () -> Unit) {
+        val opts = arrayOf(
+            "Explorar Almacenamiento Interno (/storage/emulated/0)",
+            "Selector de Archivos del Sistema (Android)"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Importar BIOS / Archivos $consoleTag")
+            .setItems(opts) { _, which ->
+                if (which == 0) {
+                    browseInternalStorage(android.os.Environment.getExternalStorageDirectory(), consoleTag)
+                } else {
+                    fallbackSafAction()
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun browseInternalStorage(dir: java.io.File, consoleTag: String) {
+        val entries = dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) ?: emptyList()
+        val labels = mutableListOf<String>()
+        val iconTypes = mutableListOf<Int>()
+        if (dir.parentFile != null && dir.absolutePath != "/storage/emulated/0") {
+            labels.add(".. (Subir carpeta)")
+            iconTypes.add(0)
+        }
+        labels.add("IMPORTAR TODA ESTA CARPETA")
+        iconTypes.add(1)
+        entries.forEach { f ->
+            if (f.isDirectory) {
+                labels.add(f.name)
+                iconTypes.add(2)
+            } else {
+                labels.add("${f.name} (${f.length() / 1024} KB)")
+                iconTypes.add(3)
+            }
+        }
+
+        val adapter = object : android.widget.ArrayAdapter<String>(this, android.R.layout.select_dialog_item, labels) {
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val tv = super.getView(position, convertView, parent) as android.widget.TextView
+                tv.setCompoundDrawablesWithIntrinsicBounds(makePixelArtFileIcon(iconTypes[position]), null, null, null)
+                tv.compoundDrawablePadding = 24
+                tv.textSize = 14f
+                return tv
+            }
+        }
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle(dir.name.ifEmpty { "Almacenamiento Interno" })
+            .setAdapter(adapter) { _, idx ->
+                var cursor = 0
+                if (dir.parentFile != null && dir.absolutePath != "/storage/emulated/0") {
+                    if (idx == 0) {
+                        browseInternalStorage(dir.parentFile!!, consoleTag)
+                        return@setAdapter
+                    }
+                    cursor++
+                }
+                if (idx == cursor) {
+                    Thread {
+                        val count = importFolderRecursive(dir, consoleTag)
+                        runOnUiThread {
+                            buildSettingsUi()
+                            android.widget.Toast.makeText(this, "Importados $count archivos de ${dir.name}", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                    return@setAdapter
+                }
+                val chosen = entries[idx - cursor - 1]
+                if (chosen.isDirectory) {
+                    browseInternalStorage(chosen, consoleTag)
+                } else {
+                    Thread {
+                        val count = importSingleFile(chosen, consoleTag)
+                        runOnUiThread {
+                            buildSettingsUi()
+                            android.widget.Toast.makeText(this, if (count > 0) "Importado: ${chosen.name}" else "Archivo copiado a system/", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }.start()
+                }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun importFolderRecursive(folder: java.io.File, consoleTag: String): Int {
+        var total = 0
+        folder.walkTopDown().maxDepth(3).filter { it.isFile }.forEach { f ->
+            total += importSingleFile(f, consoleTag)
+        }
+        return total
+    }
+
+    private fun importSingleFile(src: java.io.File, consoleTag: String): Int {
+        val sysDir = java.io.File(filesDir, "system").apply { mkdirs() }
+        val citraDir = java.io.File(sysDir, "Citra").apply { mkdirs() }
+        val low = src.name.lowercase()
+        return try {
+            when {
+                low.endsWith(".cia") -> {
+                    val citraSo = "${applicationInfo.nativeLibraryDir}/libcitra_libretro_android.so"
+                    val ok = PrettaCoreBridge.nativeInstall3dsCia(citraSo, src.absolutePath, sysDir.absolutePath, filesDir.absolutePath)
+                    if (ok) 1 else 0
+                }
+                low.endsWith(".3dsx") -> {
+                    val sdmc = java.io.File(filesDir, "Citra/sdmc").apply { mkdirs() }
+                    src.copyTo(java.io.File(sdmc, src.name), overwrite = true)
+                    1
+                }
+                consoleTag == "3DS" || low in listOf("boot9.bin", "boot11.bin", "otp.bin", "aes_keys.txt", "seeddb.bin", "shared_font.bin", "movable.sed", "secureinfo_a") -> {
+                    src.copyTo(java.io.File(sysDir, src.name), overwrite = true)
+                    src.copyTo(java.io.File(citraDir, src.name), overwrite = true)
+                    1
+                }
+                consoleTag == "DSi" || src.length() > 100_000_000L -> {
+                    val dstName = when {
+                        src.length() > 100_000_000L -> "dsi_nand.bin"
+                        low == "bios7.bin" || low == "dsi_bios7.bin" -> "dsi_bios7.bin"
+                        low == "bios9.bin" || low == "dsi_bios9.bin" -> "dsi_bios9.bin"
+                        low == "firmware.bin" || low == "dsi_firmware.bin" -> "dsi_firmware.bin"
+                        else -> src.name
+                    }
+                    src.copyTo(java.io.File(sysDir, dstName), overwrite = true)
+                    1
+                }
+                else -> {
+                    src.copyTo(java.io.File(sysDir, src.name), overwrite = true)
+                    1
+                }
+            }
+        } catch (_: Exception) { 0 }
+    }
+
 }

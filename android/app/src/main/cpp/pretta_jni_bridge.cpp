@@ -1312,7 +1312,6 @@ static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::st
         copyPackFile(g_sysDir + "/ds_pack/bios9.bin", g_sysDir + "/bios9.bin");
         copyPackFile(g_sysDir + "/ds_pack/firmware.bin", g_sysDir + "/firmware.bin");
     }
-    installCoreCrashGuard();
     p_retro_init();
     g_coreInited = true;
             auto readFileBytes = [](const std::string& p, std::vector<uint8_t>& out, size_t maxBytes) -> bool {
@@ -1656,29 +1655,6 @@ static void nativeStepFrameRecover() {
     g_recoverActive = prevActive;
 }
 
-static thread_local sigjmp_buf t_coreJmpBuf;
-static thread_local volatile sig_atomic_t t_inCoreCall = 0;
-
-static void coreCrashSignalHandler(int sig) {
-    if (t_inCoreCall) {
-        t_inCoreCall = 0;
-        siglongjmp(t_coreJmpBuf, sig);
-    }
-    signal(sig, SIG_DFL);
-    raise(sig);
-}
-
-static void installCoreCrashGuard() {
-    static bool installed = false;
-    if (installed) return;
-    installed = true;
-    struct sigaction sa{};
-    sa.sa_handler = coreCrashSignalHandler;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-    sigaction(SIGSEGV, &sa, nullptr);
-    sigaction(SIGABRT, &sa, nullptr);
-}
 
 static double g_lastStepTimeMs = 0.0;
 static double g_avgFps = 60.0;
