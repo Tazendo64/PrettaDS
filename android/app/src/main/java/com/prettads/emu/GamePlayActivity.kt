@@ -690,7 +690,9 @@ class GamePlayActivity : AppCompatActivity() {
         padLayer.addView(realPadBtn("L", 10, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("R", 11, false, 100).apply { layoutParams = FrameLayout.LayoutParams(110, 76, Gravity.TOP or Gravity.END).apply { rightMargin = 28; topMargin = 24 } })
         padLayer.addView(realPadBtn("ZL", 12, false, 80).apply { layoutParams = FrameLayout.LayoutParams(96, 62, Gravity.TOP or Gravity.START).apply { leftMargin = 28; topMargin = 108 } })
-        if (romUriStr == "BIOS_BOOT_DS" || romUriStr == "BIOS_BOOT_DSI") {
+        val curRomUri = intent.getStringExtra("rom_uri") ?: ""
+        val curConsoleTag = intent.getStringExtra("console_tag") ?: ""
+        if (curRomUri == "BIOS_BOOT_DS" || curRomUri == "BIOS_BOOT_DSI") {
             val btnCartSlot1 = Button(this).apply {
                 text = "CARTUCHO"
                 textSize = 11f
@@ -700,7 +702,7 @@ class GamePlayActivity : AppCompatActivity() {
                 setOnClickListener {
                     val dsGames = PrettaStore.filteredGames("ALL", false).filter {
                         val fn = it.fileName.lowercase()
-                        fn.endsWith(".nds") || fn.endsWith(".dsi") || (romUriStr == "BIOS_BOOT_DS" && fn.endsWith(".gba"))
+                        fn.endsWith(".nds") || fn.endsWith(".dsi") || (curRomUri == "BIOS_BOOT_DS" && fn.endsWith(".gba"))
                     }
                     val names = dsGames.map { g ->
                         val tag = if (g.fileName.lowercase().endsWith(".gba")) "[Slot-2 GBA] " else "[Slot-1 DS] "
@@ -731,7 +733,7 @@ class GamePlayActivity : AppCompatActivity() {
                 }
             }
             padLayer.addView(btnCartSlot1, FrameLayout.LayoutParams(150, 56, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 24 })
-        } else if (consoleTag.equals("DS", true) || consoleTag.equals("NDS", true)) {
+        } else if (curConsoleTag.equals("DS", true) || curConsoleTag.equals("NDS", true)) {
             val btnSlot2 = Button(this).apply {
                 text = "SLOT-2"
                 textSize = 11f
@@ -740,7 +742,7 @@ class GamePlayActivity : AppCompatActivity() {
                 setPadding(12, 4, 12, 4)
                 setOnClickListener {
                     val gbaGames = PrettaStore.filteredGames("ALL", false).filter {
-                        it.consoleTag.equals("GBA", true) || it.fileName.lowercase().endsWith(".gba")
+                        it.curConsoleTag.equals("GBA", true) || it.fileName.lowercase().endsWith(".gba")
                     }
                     val names = (listOf("Expulsar Slot-2 (Vacio)", "Memory Expansion Pak (RAM)") + gbaGames.map { "GBA: ${it.title}" }).toTypedArray()
                     android.app.AlertDialog.Builder(this@GamePlayActivity)
@@ -764,7 +766,7 @@ class GamePlayActivity : AppCompatActivity() {
             }
             padLayer.addView(btnSlot2, FrameLayout.LayoutParams(130, 56, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 24 })
         }
-        if (consoleTag.equals("3DS", true) || romUriStr == "BIOS_BOOT_3DS") {
+        if (curConsoleTag.equals("3DS", true) || curRomUri == "BIOS_BOOT_3DS") {
             val btnHome3ds = Button(this).apply {
                 text = "HOME"
                 textSize = 11f
