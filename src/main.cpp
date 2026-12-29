@@ -1162,7 +1162,7 @@ int main(int argc, char* argv[]) {
                     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
                     if (ext == ".cia") {
                         std::string err;
-                        if (state.core.LoadCoreAndRom(citraCore, entry.path().string(), state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
+                        if (state.core.LoadCoreAndRom(citraCore, entry.path().string(), state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves")) {
                             state.core.Unload();
                             installed++;
                         }
@@ -1179,10 +1179,10 @@ int main(int argc, char* argv[]) {
             std::string citraCore = GetCorePathForConsole(state);
             if (!hmApp.empty() && fs::exists(citraCore)) {
                 std::string err;
-                if (state.core.LoadCoreAndRom(citraCore, hmApp, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
+                if (state.core.LoadCoreAndRom(citraCore, hmApp, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves")) {
                     g_suite.statusLog = "Menu HOME 3DS activo (multi-CIA listo)";
                 } else {
-                    g_suite.statusLog = "Error HOME 3DS: " + err;
+                    g_suite.statusLog = "Error al abrir Menu HOME 3DS";
                 }
             } else {
                 g_suite.statusLog = "Instala primero los .CIA del sistema en ~/PrettaDS/roms";
@@ -1192,7 +1192,7 @@ int main(int argc, char* argv[]) {
             if (ImGui::Button("Hot-Swap Slot-2 (Expulsar GBA)")) {
                 state.core.SaveState(9);
                 std::string err;
-                state.core.LoadCoreAndRom(GetCorePathForConsole(state), state.romFolder + "/" + state.selectedRom, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err);
+                state.core.LoadCoreAndRom(GetCorePathForConsole(state), state.romFolder + "/" + state.selectedRom, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves");
                 state.core.LoadState(9);
                 g_suite.statusLog = "Slot-2 expulsado en vivo sin perder partida";
             }
