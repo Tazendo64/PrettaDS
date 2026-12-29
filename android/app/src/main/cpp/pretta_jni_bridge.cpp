@@ -542,6 +542,7 @@ static bool g_sdCardEnabled = true;
 
 static int g_cpuClockPercent = 100;
 static std::string g_slot2GbaPath;
+static std::string g_lastRomPath; // ROM cargada, la usa nativeHotSwapSlot2
 static char g_miiNick[32] = "Pretta";
 static int g_camMode = 0;
 
@@ -1153,6 +1154,7 @@ struct CoreLock {
 
 static jboolean nativeLoadGameImpl(const std::string& corePathStr, const std::string& romStr,
                                    const std::string& sysDirStr, const std::string& saveDirStr) {
+    g_lastRomPath = romStr.rfind("BIOS_BOOT", 0) == 0 ? std::string() : romStr;
     const char* corePath = corePathStr.empty() ? "" : corePathStr.c_str();
     const char* romPath = romStr.empty() ? "" : romStr.c_str();
     const char* sysDir = sysDirStr.empty() ? "" : sysDirStr.c_str();
@@ -2059,6 +2061,9 @@ Java_com_prettads_emu_PrettaCoreBridge_nativeGetSlot2GbaPath(JNIEnv* env, jobjec
 extern "C" JNIEXPORT void JNICALL
 Java_com_prettads_emu_PrettaCoreBridge_nativeSetSlot2Gba(JNIEnv* env, jobject, jstring jPath) {
     if (!jPath) { g_slot2GbaPath.clear(); return; }
+    const char* s = env->GetStringUTFChars(jPath, nullptr);
+    if (s) { g_slot2GbaPath = s; env->ReleaseStringUTFChars(jPath, s); }
+}
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_prettads_emu_PrettaCoreBridge_nativeHotSwapSlot2(JNIEnv* env, jobject, jstring jGbaPath) {
@@ -2120,9 +2125,6 @@ Java_com_prettads_emu_PrettaCoreBridge_nativeHotSwapSlot2(JNIEnv* env, jobject, 
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
-    const char* s = env->GetStringUTFChars(jPath, nullptr);
-    if (s) { g_slot2GbaPath = s; env->ReleaseStringUTFChars(jPath, s); }
-}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_prettads_emu_PrettaCoreBridge_nativeSetMiiNickname(JNIEnv* env, jobject, jstring jNick) {
