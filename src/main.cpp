@@ -1162,7 +1162,7 @@ int main(int argc, char* argv[]) {
                     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
                     if (ext == ".cia") {
                         std::string err;
-                        if (state.core.LoadGame(citraCore, entry.path().string(), state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
+                        if (state.core.LoadCoreAndGame(citraCore, entry.path().string(), state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
                             state.core.Unload();
                             installed++;
                         }
@@ -1179,7 +1179,7 @@ int main(int argc, char* argv[]) {
             std::string citraCore = GetCorePathForConsole(state);
             if (!hmApp.empty() && fs::exists(citraCore)) {
                 std::string err;
-                if (state.core.LoadGame(citraCore, hmApp, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
+                if (state.core.LoadCoreAndGame(citraCore, hmApp, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err)) {
                     g_suite.statusLog = "Menu HOME 3DS activo (multi-CIA listo)";
                 } else {
                     g_suite.statusLog = "Error HOME 3DS: " + err;
@@ -1190,11 +1190,11 @@ int main(int argc, char* argv[]) {
         }
         if (state.currentConsole == ConsoleType::DS || state.currentConsole == ConsoleType::DSi) {
             if (ImGui::Button("Hot-Swap Slot-2 (Expulsar GBA)")) {
-                std::vector<uint8_t> snap;
-                state.core.SaveStateToMemory(snap);
+                std::string tmpSnap = state.homeDir + "/PrettaDS/saves/.hotswap_tmp.state";
+                state.core.SaveState(tmpSnap);
                 std::string err;
-                state.core.LoadGame(GetCorePathForConsole(state), state.romFolder + "/" + state.selectedRom, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err);
-                if (!snap.empty()) state.core.LoadStateFromMemory(snap);
+                state.core.LoadCoreAndGame(GetCorePathForConsole(state), state.romFolder + "/" + state.selectedRom, state.homeDir + "/PrettaDS/system", state.homeDir + "/PrettaDS/saves", err);
+                if (fs::exists(tmpSnap)) { state.core.LoadState(tmpSnap); fs::remove(tmpSnap); }
                 g_suite.statusLog = "Slot-2 expulsado en vivo sin perder partida";
             }
         }
